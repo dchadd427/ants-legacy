@@ -7,13 +7,16 @@ export/**
 !export/overlay/**
 export/overlay/.gitkeep
 
-# .: root files
+# .: root files (AGENTS.md, README.md, SECURITY.md, .gitattributes, .gitignore, .github/CODEOWNERS and .github/dependabot.yml read differently in the public repository: their public versions are in export/overlay/)
 .dockerignore
+.gitattributes
+.gitignore
 AGENTS.md
 Dockerfile
 Dockerfile.*
 README.md
 SECURITY.md
+build_site.sh
 docker-*
 
 # .github
@@ -32,10 +35,11 @@ docker/turn-entrypoint.sh
 docker/turnserver.conf
 docker/web-log.sh
 
-# docs: documents of the running service
+# docs: documents of the running service (ARCHITECTURE.md lists the server's folders in the one block of its tree: its public version is export/overlay/docs/ARCHITECTURE.md)
 docs/ADDRESS_LIMITS.md
 docs/ANALYTICS.md
 docs/ANT_3D_MODELS.md
+docs/ARCHITECTURE.md
 docs/HISTORY_SERVICE.md
 docs/HOME_*
 docs/HUB.md
@@ -71,23 +75,18 @@ src/ants_thumb/**
 tests/data/address_limits_mutants.json
 tests/data/admin_*
 tests/data/ai_skills_mutants.json
-tests/data/auto_shape_mutants.json
 tests/data/bot_admin_*
 tests/data/bot_match_mode_mutants.json
 tests/data/bot_names_blocklist.txt
-tests/data/bot_names_wire_mutants.json
 tests/data/ci_workflow_mutants.json
-tests/data/closed_hill_187_mutants.json
-tests/data/countdown_hold_mutants.json
 tests/data/death_map_mutants.json
 tests/data/docker_layers_mutants.json
-tests/data/game_bar_mutants.json
 tests/data/history_*
+!tests/data/history_fresh_mutants.json
 tests/data/home_*
 tests/data/hub_*
-tests/data/last_side_mutants.json
-tests/data/library_guard_mutants.json
 tests/data/live_*
+!tests/data/live_delay_mutants.json
 tests/data/lobby_budget_mutants.json
 tests/data/lobby_chat_mutants.json
 tests/data/lobby_direct_mutants.json
@@ -97,45 +96,36 @@ tests/data/map_card_mutants.json
 tests/data/map_library_mutants.json
 tests/data/map_maker_link_mutants.json
 tests/data/map_pages_mutants.json
-tests/data/map_pictures_mutants.json
 tests/data/mapmaker_ai_mutants.json
 tests/data/mapmaker_focus_*
-tests/data/mapmaker_rules_mutants.json
-tests/data/mapmaker_submit_mutants.json
+!tests/data/mapmaker_focus_browser_mutants.json
+!tests/data/mapmaker_focus_mutants.json
 tests/data/match_stats_mutants.json
 tests/data/name_*
-tests/data/names_game_mutants.json
 tests/data/nginx_*
 tests/data/online_*
-tests/data/order_budget_mutants.json
-tests/data/original_maps_mutants.json
-tests/data/p2p_core_mutants.json
+!tests/data/online_limit_mutants.json
 tests/data/player_name_mutants.json
-tests/data/public_rooms_mutants.json
-tests/data/ready_up_mutants.json
 tests/data/rejoin_key_mutants.json
-tests/data/rematch_mutants.json
 tests/data/replay_activity_mutants.json
 tests/data/replay_budget_mutants.json
 tests/data/replay_counts_mutants.json
-tests/data/replay_embed_mutants.json
 tests/data/replay_likes_*
 tests/data/replay_note_mutants.json
-tests/data/replay_open_mutants.json
 tests/data/replay_plays_mutants.json
 tests/data/result_file_mutants.json
 tests/data/room_*
+!tests/data/room_fog_mutants.json
 tests/data/server_*
-tests/data/shape_table_mutants.json
-tests/data/site_nav_mutants.json
+!tests/data/server_room_no_addresses_mutants.json
 tests/data/special_ants_mutants.json
-tests/data/start_card_mutants.json
-tests/data/state_hash_mutants.json
-tests/data/submissions_mutants.json
 tests/data/test_*
+!tests/data/test_speed_mutants.json
 tests/data/trusted_proxies_mutants.json
 tests/data/turn_relay_mutants.json
 tests/data/web_*
+!tests/data/web_app_manifest_mutants.json
+!tests/data/web_buttons_mutants.json
 
 # tests/scripts: tests of the server, the hub, the site, the stack
 tests/scripts/admin_pass.py
@@ -150,6 +140,7 @@ tests/scripts/login_*
 tests/scripts/map_pages_rig.py
 tests/scripts/measure_tick_rate.py
 tests/scripts/mini_websocket.js
+tests/scripts/site_pages.py
 tests/scripts/stack_command.py
 tests/scripts/submissions_server_check.py
 tests/scripts/test_ai_skills.py
@@ -174,6 +165,7 @@ tests/scripts/test_turn_relay.py
 tests/scripts/test_web_activity.py
 tests/scripts/test_web_admin.py
 tests/scripts/test_web_analytics.py
+tests/scripts/test_web_build_site.py
 tests/scripts/test_web_changelog.sh
 tests/scripts/test_web_countdown.sh
 tests/scripts/test_web_death_*
@@ -189,6 +181,7 @@ tests/scripts/test_web_likes.py
 tests/scripts/test_web_live.sh
 tests/scripts/test_web_lobby.py
 tests/scripts/test_web_lobby_*
+tests/scripts/test_web_local_time_pages.py
 tests/scripts/test_web_log.py
 tests/scripts/test_web_map_fetch.sh
 tests/scripts/test_web_map_library.py
@@ -207,6 +200,7 @@ tests/scripts/test_web_rematch_title.py
 tests/scripts/test_web_report.py
 tests/scripts/test_web_room_*
 tests/scripts/test_web_seo.py
+tests/scripts/test_web_site_hooks.py
 tests/scripts/test_web_site_nav.py
 tests/scripts/test_web_stats.py
 tests/scripts/test_web_without_docker.py
@@ -250,15 +244,8 @@ tests/scripts/web_routes_check.py
 tests/scripts/web_site_*
 tests/scripts/web_stats_check.js
 
-# tests/test_app: tests of the server, the hub, the site, the stack
-tests/test_app/network_app_fixtures.hpp
-tests/test_app/shaped_link_fixtures.hpp
-tests/test_app/start_menu_app_fixtures.hpp
-tests/test_app/test_network_*
-tests/test_app/test_prediction_link.cpp
-tests/test_app/test_rejoin_app.cpp
-tests/test_app/test_start_menu_app.cpp
-tests/test_app/test_start_menu_app_*
+# tests/test_app_server: the application's tests that run a real room manager (built by cmake/private.cmake)
+tests/test_app_server/**
 
 # tests/test_ctl: tests of the server, the hub, the site, the stack
 tests/test_ctl/**
@@ -322,17 +309,15 @@ web/replay_activity.*
 web/replay_likes.js
 web/replay_plays.js
 web/replay_stats.css
-web/site_*
+web/site_nav.*
 
-# planned new files of the split: the private halves of pure-move document splits, the hook files that the public CMake and run_tests.sh include when present, the moved server-linked app tests, the private halves of split mutant files
+# planned new files of the split: the private halves of pure-move document splits, the hook files that the public CMake and run_tests.sh include when present, the private halves of split mutant files
 cmake/private.cmake
 tests/suites_server.sh
-tests/test_app_server/**
 tests/private/**
 docs/private/**
 web/site/**
 THIRD_PARTY_NOTICES_SERVER.md
-CHANGELOG_SERVER.md
 tests/data/*_server_mutants.json
 tests/scripts/costs_private.py
 tests/scripts/test_runners_private.py

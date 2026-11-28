@@ -7,8 +7,10 @@ Which files go to the public repository, and the checks that keep every file on 
 | `allowlist.txt` | the paths that the export copies to the public repository (the game, its protocol, bots, replays, assets, the game page and the Map Maker page, and the tests of those) |
 | `private.txt` | the paths that stay here and are never exported (the game server and its libraries, the history service, the hub, the site pages, the Docker stack and deploy files, the tests that need those, and this folder) |
 | `classify.py` | the check: every tracked file is on exactly one of the two lists. It also prints the two path lists (`--list public`, `--list private`) and the allow-list as `git filter-repo` path regexes (`--filter-repo-paths`) |
-| `check_export.py` | the scan of words: which public text files still name something private. **Report only** for now |
-| `overlay/` | public versions of files that must read differently in the public repository (`AGENTS.md`, `README.md`, `SECURITY.md`, the CI workflow): `overlay/<path>` is exported as `<path>`. It is empty today; `overlay/.gitkeep` only keeps the folder and is never exported |
+| `check_export.py` | the scan of words: which public text files still name something private (**report only** for now), and with `--links` the check of the links of the tree that the export makes, with the changelog as `public_changelog.py` writes it (not report only: see below) |
+| `public_changelog.py` | the public `CHANGELOG.md`, made from this one: it leaves out the paragraphs "For operators" and the lines "Details" (the commit range of this repository) and every entry that has nothing else; `check_export.py` reads its text. The first export and the sync of every release (step 13 of the split) write the public file with it; nobody keeps that file by hand |
+| `split_mutants.py` | the split of a list of mutants into a public half and a private half (below); with no argument it checks every list and changes nothing |
+| `overlay/` | public versions of files that must read differently in the public repository: `overlay/<path>` is exported as `<path>`. Today `README.md`, `AGENTS.md`, `SECURITY.md`, `.gitignore`, `.gitattributes`, `.github/CODEOWNERS`, `.github/dependabot.yml` and `docs/ARCHITECTURE.md` (the CI workflow comes with its own change), and files that only the public repository has (`ci/web_check.sh`, below); `overlay/.gitkeep` only keeps the folder and is never exported |
 
 `export/` itself is private (`private.txt`): the public repository does not describe this one. The lists are the one place that says what is public; no other file repeats them.
 
@@ -18,10 +20,11 @@ Which files go to the public repository, and the checks that keep every file on 
 python3 export/classify.py             # exit 1 and a line per file when a file is on neither list or on both
 python3 export/classify.py --dead      # also the patterns that match no file
 python3 export/check_export.py         # the scan of words (exit 0 always); --list names the files, --tsv FILE writes them
+python3 export/check_export.py --links # also the links of the exported tree (exit 1 on a problem)
 ```
 
-`./run_tests.sh --fast` runs both as suite 5.3, and CI runs them in the Linux job. The check reads `git ls-files`, so a new file is checked once it is added to the index.
-`tests/scripts/test_export_lists.py` runs the check on made-up trees (the pattern rules, the overlay, both failures) and on this repository.
+`./run_tests.sh --fast` runs both (with `--links`) as suite 5.3, and CI runs them in the Linux job. The check reads `git ls-files`, so a new file is checked once it is added to the index.
+`tests/scripts/test_export_lists.py` runs the check on made-up trees (the pattern rules, the overlay, both failures, the links) and on this repository; `tests/scripts/test_export_docs.py` holds the root files and documents of the overlay to what they must say.
 
 ## Which list a file goes on
 
@@ -30,8 +33,25 @@ A new file that is on neither list fails the check, and nobody guesses: put it o
 - **Public** when it is part of the game: the simulation, the network protocol and the client's side of it, the bots, replays, assets, the application, the game page and the Map Maker page and their scripts, the original's data, the players' maps, and a test or document of those that runs and reads without anything private.
 - **Private** when it belongs to the running service (the game server, the history service, the database, the control door, the hub, the site pages, the Docker stack, the deploy files), is a test or a document of those, or needs one of them to run (a test that starts a real server or links its library).
 - A file that must read differently in the public repository is two files: the private one where it is, and the public one under `overlay/`.
-- A file of mutants (`tests/data/*_mutants.json`) is public when no mutant of it changes a private file (a private test may still be the one that catches some of them: the file's note and the command lines of those mutants are reworded later); it is private when any mutant changes a private file.
+- A list of mutants (`tests/data/NAME_mutants.json`) holds only mutants that a tree without the private files can run: see "Lists of mutants" below.
 - A script or a test that only names a private file in a comment is still public: the scan of words lists it, and the change that cuts the mention is made on its own.
+
+## Lists of mutants
+
+A mutant is public when everything it touches is public: the file it changes, every path in its `test` command (a program, a script, a page or a data file that the command is given) and every CMake target in its `build`. A list that has public and private mutants is split by `python3 export/split_mutants.py --write NAME` (the table says what it will do; `--why` says why each mutant is private; `--public-note NAME=TEXT` or `--notes FILE` gives the public half its own note, which must not name anything private):
+
+| File | Holds | List |
+|---|---|---|
+| `tests/data/NAME_mutants.json` | the public mutants, the note, and the `defaults` and `baseline` that they need | public: its line goes on `allowlist.txt` (and comes off `private.txt`, or gets a `!` line there when a pattern of that list matches it) |
+| `tests/data/NAME_server_mutants.json` | the private mutants, byte for byte as they were, and the whole of the old note | private, by the one pattern `tests/data/*_server_mutants.json` |
+
+A list with no public mutant stays whole, as `NAME_mutants.json`, on `private.txt`. `tools/mutate.py` reads `NAME_mutants.json` together with `NAME_server_mutants.json` when it is there (so does `tests/scripts/mutant_specs.py` for the tests that run some mutants themselves), and a tree that has only the first half runs that. `tests/scripts/test_mutant_specs.py` checks that every mutant of both halves applies; `tests/scripts/test_export_split_mutants.py` fails when a list is mixed or on the wrong list, which is how a new list with a private mutant in it is found.
+
+## The web build, and the Web check of the public repository
+
+`build_web.sh` is public and builds the game page, the Map Maker, the sprite and sound catalog and the map core into `dist/`; the pages load the stub `web/site_hooks.js` and nothing of a site. `build_site.sh` (private) is the site's build: it runs `build_web.sh`, reads the stamps that it left in `build_web/stamps.sh` and adds the site's files, with `web/site/` in the stub's place. `tools/serve_web.py` (public) serves a `dist/` of either with the headers and page addresses of the site.
+
+`overlay/ci/web_check.sh` is the Web check that the public repository's CI runs, as `ci/web_check.sh`, in the pinned Emscripten image: a fresh `build_web.sh`, then `tests/scripts/web_dist_check.py` on the files and on what `tools/serve_web.py` answers, then the map core's module run in node with the Map Maker's checks. It is an overlay file because nothing under `export/` is exported (the check of the lists says so) and the public CI must have the script. `tests/scripts/test_web_build.py` runs it, and the public `build_web.sh`, on a tree of the public files alone with Emscripten stood in for; to run it on the exported tree for real, copy the files that `classify.py --list public` names to a folder (each from `overlay/<name>` when that file is there, else from `<name>`) and run `ci/web_check.sh` there (`ANTS_TREE=DIR` names the tree).
 
 ## The hooks: private files that the public files read when they are there
 
@@ -39,16 +59,43 @@ The exported tree has no server, so the build and the test runners of the public
 
 | Private file | Read by | What it holds |
 |---|---|---|
-| `cmake/private.cmake` | `CMakeLists.txt` (`include(cmake/private.cmake OPTIONAL)`, at its end) | the game server's libraries, programs and tests: SQLite, the database layer, the control interface, the server, the history service, the picture maker, `tests/test_db`, `test_ctl`, `test_server` |
+| `cmake/private.cmake` | `CMakeLists.txt` (`include(cmake/private.cmake OPTIONAL)`, at its end) | the game server's libraries, programs and tests: SQLite, the database layer, the control interface, the server, the history service, the picture maker, `tests/test_db`, `test_ctl`, `test_server`, and `test_app_server` (the application tests that run a real room manager) |
 | `tests/suites_server.sh` | `run_tests.sh` (`define_suites`, before the E2E suite) | the `suite` lines of the server's tests and scripts; `--fast` and the tier options select them like any other |
 | `tests/scripts/costs_private.py` | `tests/scripts/run_python_tests.py` (at import) | the `COSTS`, `SHARDS` and `LINUX_ONLY` entries of the python tests that the exported tree does not have |
+| `web/site/site_hooks.js`, `web/site/mapmaker_site.js` | the pages: `web/shell.html`, `web/mapmaker.html` and `asset_catalog/index.html` load `/site_hooks.js` twice (the public file `web/site_hooks.js` is a stub that does nothing; the image's two `COPY web/site/...` lines and `build_web.sh` serve the folder's files at the root, so the site's file takes the stub's place) | the site's half of the seam ([`PLAY_IN_BROWSER.md`](../docs/PLAY_IN_BROWSER.md#the-seam-to-a-site)): the styles and scripts of the bar, the counter, the hub's socket, the match history and the Map Maker's AI and sending of maps; the hooks of the game page; the Map Maker's buttons |
 
-`tests/scripts/test_runners_private.py` holds the checks of these two runners that name private suites or tests; `test_run_tests.py` and `test_run_python_tests.py` check the rest and the hooks themselves.
+`tests/scripts/test_runners_private.py` holds the checks of these two runners that name private suites or tests; `test_run_tests.py` and `test_run_python_tests.py` check the rest and the hooks themselves. `tests/scripts/test_web_site_hooks.py` holds the checks of the site's half of the seam (the other tests of the site's scripts read the pages with its tags written in, through `tests/scripts/site_pages.py`); `tests/scripts/test_web_seam.py` is public: it runs the pages with the stub alone and checks that every file that they name is in the public tree.
 
 ## The scan of words
 
 `check_export.py` counts, in every public text file, the mentions of private headers and targets, private paths and documents, private web files and tools, the program `ants_server`, the web server and the stack, and private test targets (the list `KINDS` in the script; add a name when a new private name appears). It prints the number of files and hits, by kind and by area. It does not fail until the mentions have been cut from the public files; then `--strict` makes it the gate of the export.
 
+## The files that read differently
+
+A file that must read differently in the public repository is two files: the working copy (on `private.txt`) and the public version under `overlay/`, which the export puts at the working copy's name. When one changes, ask whether the other must change with it:
+
+| File | What the public version leaves out or says otherwise |
+|---|---|
+| `README.md` | the documents of the server and the site; the badge and the links of the public repository. Its "Current version" line moves with the working copy's (`tools/release.py` writes both) |
+| `AGENTS.md` | the working repository's own workflow (branches, deploy, the maintainer's reports): it says that this repository is a copy; the rules keep their numbers, which the code cites |
+| `SECURITY.md` | the scope: the game and the web client |
+| `.gitignore`, `.gitattributes` | the lines of the server's and the site's folders (`test_export_docs.py` holds each to the working copy: the public one has only lines of it, and fewer) |
+| `.github/CODEOWNERS`, `.github/dependabot.yml` | the maintainer on every line, no container file; GitHub Actions only |
+| `docs/ARCHITECTURE.md` | the folders, layers and programs of the server and the site (the one block of its tree mixes them); the same sections |
+
+A file that is the same in both is written so that it names nothing private: `THIRD_PARTY_NOTICES.md` has no server code (`THIRD_PARTY_NOTICES_SERVER.md`, private, has it, and the site's Legal page names it for visitors), and a public document links no private one: where a private page holds the detail, the sentence says what it is in general terms ("the game server's documentation"), never a link or a file name. `CHANGELOG.md` is one file here and the public one is made from it by `public_changelog.py`, so it keeps its paragraphs for operators and its commit ranges; a line for players that links a private document is reworded in the file itself, because the links check reads the text that the script makes.
+
 ## What is not here yet
 
-The scripts that make the export itself (the first export with history, the export of a release, the full check of the exported tree) and the public overlay files are added by later changes.
+The scripts that make the export itself (the first export with history, the export of a release, the full check of the exported tree) and the overlay file of the CI workflow are added by later changes.
+
+## Left over from the site seam (step 6)
+
+What the seam left in the public files, for steps 7 to 9 of the split:
+
+- `build_web.sh` copies private files (the bar's and the counter's among them, and the folder of the site's half) without asking whether they are there; a tree without them cannot build the web folder. Step 7 guards each copy.
+- `web/front/player_name.js` asks the hub (`/hub/me`) for the name of a person who is logged in; step 8 or 9 moves that ask behind a hook or out of the public file. Nothing changed in its behavior here.
+- With the stub alone the bar's markup (Home, Matches, Map maker, Discord) stays in the pages and has no style, because the bar's CSS is the site's: a public bar is a decision for later.
+- The CSS of the AI button and of the screens for sending a map is still in `web/front/mapmaker.css`, `MapStore.createSent` is still in `mapmaker_store.js`, the page's description names "submit it for approval", and the name step's markup of the game page still has the link to the login.
+- The pages tell the scan of words (`check_export.py`, kind `site-seam`) nothing of the seam's files any more; a public file that names the site's half again is counted there.
+- The browser checks that serve the pages themselves (`web_site_nav_browser.js`, `web_replay_open_browser.js`, `web_live_check.py`) serve the site's folder at the root, as the image does; a tree without the folder runs them with the stub, and the hooks' checks then hold trivially.

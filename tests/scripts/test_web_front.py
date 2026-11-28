@@ -278,7 +278,8 @@ class TheFolder(unittest.TestCase):
             self.assertLess(len(data), SUBMIT_BUDGET, "%s is %d bytes" % (name, len(data)))
             self.assertLess(len(gzip.compress(data, 9)), SUBMIT_GZIP_BUDGET, "%s gzipped" % name)
             self.assertNotIn(name, read("web", "mapmaker.html"), "a lazily loaded script has no tag in the page")
-            self.assertIn("'front/%s'" % name, read("web", "front", "mapmaker_app.js"), "the page loads it itself, when it is needed")
+            self.assertIn("'front/%s'" % name, read("web", "site", "mapmaker_site.js"), "the site's part of the page loads it itself, when it is needed")
+            self.assertNotIn(name, read("web", "front", "mapmaker_app.js"), "the page itself does not name it")
 
     def test_the_ants_box_is_loaded_on_demand_and_has_budgets_of_its_own(self):
         import gzip
@@ -337,9 +338,9 @@ class TheFolder(unittest.TestCase):
             self.assertNotIn(name, read("web", "mapmaker.html"), "a lazily loaded file has no tag in the page")
         self.assertLess(raw, AI_BUDGET, "Connect an AI's two scripts and its style are %d bytes" % raw)
         self.assertLess(zipped, AI_GZIP_BUDGET, "and %d bytes gzipped" % zipped)
-        app = read("web", "front", "mapmaker_app.js")
+        site = read("web", "site", "mapmaker_site.js")
         for ask in ("c.href = 'front/mapmaker_ai.css';", "t.src = 'front/mapmaker_ai_tools.js';", "p.src = 'front/mapmaker_ai.js';"):
-            self.assertIn(ask, app, "the page loads all three itself, when the button is pressed: the tools first, then the part that needs them")
+            self.assertIn(ask, site, "the site's part of the page loads all three itself, when the button is pressed: the tools first, then the part that needs them")
 
     def test_play_this_map_is_loaded_on_demand_and_has_budgets_of_its_own(self):
         import gzip
@@ -409,7 +410,7 @@ class TheFolder(unittest.TestCase):
 
     def test_the_notices_name_the_copy(self):
         notices = read("THIRD_PARTY_NOTICES.md")
-        for needle in ("web/front/", "LibreFranklin-Medium.ttf", "LibreFranklin-OFL.txt", "tools/front_page_art/make_art.py"):
+        for needle in ("web/front/", "LibreFranklin-Medium.ttf", "LibreFranklin-OFL.txt"):
             self.assertIn(needle, notices, needle)
 
 
@@ -822,7 +823,7 @@ class ThePageUsesTheArt(unittest.TestCase):
 
     def test_nothing_is_loaded_from_another_site(self):
         scripts = re.findall(r'<script[^>]*\bsrc="([^"]*)"', self.page)
-        self.assertEqual(scripts, ["alert_core.js", "rejoin_key.js", "update_notice.js", "analytics.js"] + ["front/" + name for name in SCRIPT_FILES] + ["shapes.js", "map_files.js", "home/home.js"])      # (the seat-key reader (web/rejoin_key.js), the update notice's script (web/update_notice.js), the folder's scripts, in this order, then the pages' table of the shapes (web/shapes.js) and the game page's file-fetching script (web/map_files.js, warm()), and no other)
+        self.assertEqual(scripts, ["local_time.js", "alert_core.js", "rejoin_key.js", "update_notice.js", "analytics.js"] + ["front/" + name for name in SCRIPT_FILES] + ["shapes.js", "map_files.js", "home/home.js"])      # (the seat-key reader (web/rejoin_key.js), the update notice's script (web/update_notice.js), the folder's scripts, in this order, then the pages' table of the shapes (web/shapes.js) and the game page's file-fetching script (web/map_files.js, warm()), and no other)
         self.assertEqual(len(re.findall(r"<script\b(?![^>]*ld\+json)", self.page)), len(scripts) + 1)       # (and the one inline script that is the page's; the structured data in the head runs nothing)
         self.assertNotRegex(self.page, r'<script[^>]*type="module"')
         for name in SCRIPT_FILES:

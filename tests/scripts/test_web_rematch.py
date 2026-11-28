@@ -2,7 +2,7 @@
 """The pages' side of the rematch of a lobby room (web/front/rematch.js and rematch.css, wired into web/shell.html and web/lobby.html; run by ./run_tests.sh --fast, with the other python tests of
 tests/scripts, and by the CI). When the rules end the match that a lobby room began, the game server opens a lobby room with the same code at once, with the match's plan and a seat kept for each person
 of the match who played in a browser (docs/SERVER.md "Lobby rooms"); the game page shows "The match is over" under the picture with "Back to the room" and "Back to Ants & Uncles", and the front page that the first button opens shows
-"Back from the match." at the top, with the words of each color and the note under START (docs/PLAY_IN_BROWSER.md "After a match").
+"Back from the match." at the top, with the words of each color and the note under START (docs/private/PLAY_IN_BROWSER_HOME.md "After a match").
 
   - tests/scripts/web_rematch_check.js runs the library without a browser, on tables and with a small fake of the DOM (a name is TEXT: the fake throws when markup is assigned), the game page's strip
     with the real client of web/front/lobby_net.js on a fake socket; it reads the game's own text of a match that is over from tests/data/match_over.txt (test_network_app N5.99 holds the game to it);
@@ -13,15 +13,16 @@ of the match who played in a browser (docs/SERVER.md "Lobby rooms"); the game pa
     check fail; the C++ ones are run by tools/mutate.py (the deep tier).
 The node check needs node; without it these tests are skipped and say so.
 """
-import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(REPO, "tests", "scripts")
 FRONT = os.path.join(REPO, "web", "front")
 CHECK = os.path.join(SCRIPTS, "web_rematch_check.js")
@@ -168,14 +169,14 @@ class TheChecksAreNotVacuous(unittest.TestCase):
     """the mutants of tests/data/rematch_mutants.json that need no build, on a COPY of the files, one at a time: each must make its check fail (a command that exits non-zero), and the copy with
     nothing changed must pass, so that a failure is the change's"""
 
-    FILES = ("web/front/rematch.js", "web/front/lobby_net.js", "web/front/lobby_rules.js", "web/front/name_letters.js", "web/front/player_name.js", "web/front/lobby_chat.js", "web/front/game_modes.js", "web/front/game_type.js", "web/front/room_fog.js", "web/front/room_sheet.js", "web/front/seat_menu.js", "web/lobby.html", "web/rejoin_key.js", "web/alert_core.js", "web/shell.html", "web/shapes.js", "tests/data/match_over.txt", "tests/data/replay_players.txt", "tests/data/lobby_messages.txt", "tests/data/ping_quality_table.json",
+    FILES = ("web/front/rematch.js", "web/front/lobby_net.js", "web/front/lobby_rules.js", "web/front/name_letters.js", "web/front/player_name.js", "web/front/lobby_chat.js", "web/front/game_modes.js", "web/front/game_type.js", "web/front/room_fog.js", "web/front/room_sheet.js", "web/front/seat_menu.js", "web/lobby.html", "web/local_time.js", "tests/scripts/quiet_time.js", "web/rejoin_key.js", "web/alert_core.js", "web/shell.html", "web/shapes.js", "tests/data/match_over.txt", "tests/data/replay_players.txt", "tests/data/lobby_messages.txt", "tests/data/ping_quality_table.json",
              "tests/scripts/web_rematch_check.js", "tests/scripts/web_lobby_rules_check.js", "tests/scripts/web_lobby_client_check.js", "tests/scripts/web_lobby_net_check.js", "tests/scripts/web_name_check.js", "tests/scripts/web_page_harness.js", "web/home/home.js", "web/home/games.js", "web/home/alerts.js", "web/home/alerts.css",
              "include/ants_net/flood.hpp", "include/ants_net/protocol.hpp")      # (the client check reads the server's limits, the rules check the server's sentences and the table of the ping scale)
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(REPO, "tests", "data", "rematch_mutants.json"), encoding="utf-8") as f:
-            cls.spec = json.load(f)
+        import mutant_specs  # noqa: E402  (here and not at the top: the copies in which the mutants run have this file but not that one)
+        cls.spec = mutant_specs.load(os.path.join(REPO, "tests", "data", "rematch_mutants.json"))
         cls.pages = [m for m in cls.spec["mutants"] if "build" not in m]
         cls.folder = tempfile.mkdtemp(prefix="ants_rematch_mutants.")
         for name in cls.FILES:

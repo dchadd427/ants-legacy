@@ -1,5 +1,5 @@
 {
- "note": "Mutants of the page that opens a replay file of your own (docs/REPLAYS.md \"A file of your own\") for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): web/replay_page.js (the size, the checksum, the hand-off, the strip, the card of a map that the game refuses, the header), web/matches.html, web/shell.html (the card, the wrapping of text that cannot wrap), web/map_files.js (the count of the starting ants of a carried map) and the constant of include/ants_replay/replay.hpp against tests/scripts/web_replay_open_check.js (node: the code on the real file, on every cut and every flipped bit of its head, on a fake IndexedDB and a fake page) and the static checks of tests/scripts/test_web_replay_open.py. Run from the checkout: python3 tools/mutate.py tests/data/replay_open_mutants.json --keep-going --jobs 1 --timeout 300. Every mutant must be caught; the same test file runs the list in the quick tier on a copy. Each `why` names what the mutant loses.",
+ "note": "Mutants of the page that opens a replay file of your own (docs/REPLAYS.md \"A file of your own\") for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): web/replay_page.js (the size, the checksum, the hand-off, the strip, the card of a map that the game refuses, the header), web/shell.html (the card, the wrapping of text that cannot wrap), web/map_files.js (the count of the starting ants of a carried map) and the constant of include/ants_replay/replay.hpp against tests/scripts/web_replay_open_check.js (node: the code on the real file, on every cut and every flipped bit of its head, on a fake IndexedDB and a fake page) and the static checks of tests/scripts/test_web_replay_open.py. Run from the checkout: python3 tools/mutate.py tests/data/replay_open_mutants.json --keep-going --jobs 1 --timeout 300. Every mutant must be caught; the same test file runs the list in the quick tier on a copy. Each `why` names what the mutant loses.",
  "mutants": [
   {
    "id": "size_is_not_asked_before_the_file_is_read",
@@ -226,30 +226,6 @@
    "why": "bytes that were changed in the storage reach the game"
   },
   {
-   "id": "the_chooser_has_an_accept_filter",
-   "file": "web/matches.html",
-   "old": "<input type=\"file\" id=\"open-file\" class=\"sr\" tabindex=\"-1\" aria-hidden=\"true\">",
-   "new": "<input type=\"file\" id=\"open-file\" accept=\".antsrep\" class=\"sr\" tabindex=\"-1\" aria-hidden=\"true\">",
-   "test": "python3 tests/scripts/test_web_replay_open.py TheStrip ThePlayer",
-   "why": "a phone greys out the file"
-  },
-  {
-   "id": "the_strip_is_not_wired",
-   "file": "web/matches.html",
-   "old": "setTimeout: window.setTimeout, clearTimeout: window.clearTimeout }).wire();",
-   "new": "setTimeout: window.setTimeout, clearTimeout: window.clearTimeout });",
-   "test": "python3 tests/scripts/test_web_replay_open.py TheStrip ThePlayer",
-   "why": "the strip does nothing"
-  },
-  {
-   "id": "the_player_opens_in_a_new_tab",
-   "file": "web/matches.html",
-   "old": "go: function (url) { window.location.assign(url); }",
-   "new": "go: function (url) { window.open(url); }",
-   "test": "python3 tests/scripts/test_web_replay_open.py TheStrip ThePlayer",
-   "why": "a popup that a browser blocks"
-  },
-  {
    "id": "the_page_fetches_the_file_for_a_local_address",
    "file": "web/shell.html",
    "old": "fetched = OWN ? OWN.read() : Promise.resolve({ error: 'gone' });",
@@ -316,8 +292,8 @@
   {
    "id": "the_stats_of_a_local_file_are_asked_for",
    "file": "web/shell.html",
-   "old": "ANTS_REPLAY_FILE && typeof fetch === 'function') window.AntsHistory.replayStats",
-   "new": "(ANTS_REPLAY_FILE || ANTS_OWN_MODE) && typeof fetch === 'function') window.AntsHistory.replayStats",
+   "old": "ANTS_REPLAY_FILE && antsSite.replayStats) antsSite.replayStats",
+   "new": "(ANTS_REPLAY_FILE || ANTS_OWN_MODE) && antsSite.replayStats) antsSite.replayStats",
    "test": "python3 tests/scripts/test_web_replay_open.py TheStrip ThePlayer",
    "why": "the site is asked about a match that it never saw"
   },
@@ -544,14 +520,6 @@
    "new": ".rm-card p { margin: 0 0 10px; font-size: 16px; line-height: 1.4; color: var(--ink); }",
    "test": "python3 tests/scripts/test_web_replay_open.py ThePlayer",
    "why": "the name of a map in a card makes the page scroll sideways on a phone"
-  },
-  {
-   "id": "the_fuzz_script_is_not_in_the_tree",
-   "file": "docs/ARCHITECTURE.md",
-   "old": "│   │   ├── web_replay_open_fuzz.sh     # Changed maps and heads of a recording through the native readers (no crash, no hang)\n",
-   "new": "",
-   "test": "python3 tests/scripts/test_web_replay_open.py TheDocument",
-   "why": "a script that nobody can find from the tree of the sources"
   },
   {
    "id": "a_file_of_exactly_the_limit_is_too_big",

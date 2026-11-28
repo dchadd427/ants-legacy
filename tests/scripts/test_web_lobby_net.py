@@ -25,10 +25,12 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(REPO, "tests", "scripts")
 MODULE = os.path.join(REPO, "web", "front", "lobby_net.js")
 SHELL = os.path.join(REPO, "web", "shell.html")
@@ -102,7 +104,7 @@ class TheBudgetChecksAreNotVacuous(unittest.TestCase):
     (a command that exits non-zero), and the copy with nothing changed must pass, so that a failure is the change's. The chat's own are in lobby_chat_mutants.json (test_web_lobby_chat.py)."""
 
     FILES = ("web/front/lobby_net.js", "web/rejoin_key.js", "web/alert_core.js", "tests/scripts/web_lobby_client_check.js", "tests/data/lobby_messages.txt", "include/ants_net/flood.hpp",      # (the check reads the golden messages and, from the header, the server's limits)
-             "web/lobby.html", "web/shell.html", "web/front/lobby_rules.js", "web/front/name_letters.js", "web/front/player_name.js", "web/front/lobby_chat.js", "web/front/rematch.js", "web/front/game_modes.js", "web/front/game_type.js", "web/front/room_fog.js", "web/front/room_sheet.js", "web/front/seat_menu.js", "web/shapes.js", "tests/scripts/web_name_check.js", "tests/scripts/web_page_harness.js", "web/home/home.js", "web/home/games.js", "web/home/alerts.js", "web/home/alerts.css")      # (and the page in a fake browser: a team press that the page's pace refuses)
+             "web/lobby.html", "web/local_time.js", "tests/scripts/quiet_time.js", "web/shell.html", "web/front/lobby_rules.js", "web/front/name_letters.js", "web/front/player_name.js", "web/front/lobby_chat.js", "web/front/rematch.js", "web/front/game_modes.js", "web/front/game_type.js", "web/front/room_fog.js", "web/front/room_sheet.js", "web/front/seat_menu.js", "web/shapes.js", "tests/scripts/web_name_check.js", "tests/scripts/web_page_harness.js", "web/home/home.js", "web/home/games.js", "web/home/alerts.js", "web/home/alerts.css")      # (and the page in a fake browser: a team press that the page's pace refuses)
 
     @classmethod
     def setUpClass(cls):
@@ -164,8 +166,8 @@ class ThePublicRoomChecksAreNotVacuous(TheBudgetChecksAreNotVacuous):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        with open(os.path.join(REPO, "tests", "data", "public_rooms_mutants.json"), encoding="utf-8") as f:
-            cls.spec = {"mutants": [m for m in json.load(f)["mutants"] if m["file"] == "web/front/lobby_net.js"]}
+        import mutant_specs  # noqa: E402  (here and not at the top: the copies in which the mutants run have this file but not that one)
+        cls.spec = {"mutants": [m for m in mutant_specs.load(os.path.join(REPO, "tests", "data", "public_rooms_mutants.json"))["mutants"] if m["file"] == "web/front/lobby_net.js"]}
 
     def test_the_list_is_whole(self):
         ids = [m["id"] for m in self.spec["mutants"]]
@@ -184,8 +186,8 @@ class TheReadyChecksAreNotVacuous(TheBudgetChecksAreNotVacuous):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        with open(os.path.join(REPO, "tests", "data", "ready_up_mutants.json"), encoding="utf-8") as f:
-            cls.spec = {"mutants": [m for m in json.load(f)["mutants"] if m["file"].startswith("web/") and "web_lobby_rules_check" not in m["test"]]}      # (the rules' own are run in test_web_lobby_rules.py)
+        import mutant_specs  # noqa: E402  (here and not at the top: the copies in which the mutants run have this file but not that one)
+        cls.spec = {"mutants": [m for m in mutant_specs.load(os.path.join(REPO, "tests", "data", "ready_up_mutants.json"))["mutants"] if m["file"].startswith("web/") and "web_lobby_rules_check" not in m["test"]]}      # (the rules' own are run in test_web_lobby_rules.py)
 
     def test_the_list_is_whole(self):
         ids = [m["id"] for m in self.spec["mutants"]]

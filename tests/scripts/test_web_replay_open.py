@@ -13,17 +13,19 @@ mode (web/shell.html at play.html?local=<id>) and the code that they share (web/
     runs the same list in the quick tier on a copy of the files): every one is a way to lose a promise (the size is not checked, the checksum is not, a drop that is not taken over, a file that is sent to the
     server, a record that is kept for ever ...).
 """
-import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
 CHECK_JS = os.path.join(REPO, "tests", "scripts", "web_replay_open_check.js")
+SEAM_CHECK = os.path.join(REPO, "tests", "scripts", "web_seam_check.js")
 FIXTURE = os.path.join(REPO, "tests", "data", "replay_bots_tiny.antsrep")
 
 
@@ -127,13 +129,17 @@ class ThePlayer(unittest.TestCase):
 
     def test_the_file_is_the_record_and_nothing_is_fetched_for_it(self):
         has(self, "fetched = OWN ? OWN.read() : Promise.resolve({ error: 'gone' });", self.glue)
-        self.assertEqual(re.findall(r"fetch\(([^,)]*)", self.glue), ["'/replays'", "'/live/' + LIVE_ID", "'/replays/' + file", "'/replays/' + FILE"])      # (the list of the pages' requests: none of them is made for a file of your own)
+        self.assertEqual(re.findall(r"fetch\(([^,)]*)", self.glue), ["'/live/' + LIVE_ID", "'/replays/' + file", "'/replays/' + FILE"])      # (the list of the page's own requests: none of them is made for a file of your own; the list of the kept matches is the site's hook's)
         has(self, "if (got.error) return;                    // (its card is up already)", self.glue)                    # (no record, no game)
         has(self, "if (got.error === 'gone' || got.error === 'again') card(got.error);", self.glue)
-        has(self, "window.AntsHistory.replayStats", self.page)
-        self.assertIn("ANTS_REPLAY_FILE && typeof fetch === 'function') window.AntsHistory.replayStats", self.page)           # (the stats are asked for by the server's own file name, which a local address has none of)
         has(self, "var OWN = ", self.glue.replace("var LIVE_ID = ANTS_LIVE_ID, OWN = ", "var OWN = "))
         self.assertIn("ANTS_OWN_MODE ? R.ownPageOf(window, ", self.glue)
+
+    @unittest.skipUnless(NODE, "node is not installed: the page's asking of the site for the stats of a recording was NOT run (tests/scripts/web_seam_check.js)")
+    def test_the_site_is_asked_for_the_stats_of_a_recording_of_its_own_store_and_never_of_a_file_of_yours(self):
+        """the page's line that asks the site's hook is RUN on fakes (web_seam_check.js): the stats are asked for by the server's own file name, which a local address has none of"""
+        done = subprocess.run([NODE, SEAM_CHECK, os.path.join(REPO, "web", "site_hooks.js"), os.path.join(REPO, "web", "shell.html")], capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_a_file_of_your_own_has_no_copy_link_no_stats_and_no_download(self):
         has(self, "body.ownfile [data-dl], body.ownfile #copy-btn, body.ownfile #stats-btn { display: none !important; }", self.page)
@@ -241,13 +247,13 @@ class TheChecksAreNotVacuous(unittest.TestCase):
     FILES = ("web/replay_page.js", "web/matches.html", "web/matches.css", "web/shell.html", "web/map_files.js", "docs/REPLAYS.md", "docs/ARCHITECTURE.md", "tools/check_hygiene.py", ".gitattributes",
              "include/ants_replay/replay.hpp", "src/ants_replay/player.cpp", "src/ants_sim/movement_tables_data.inc",
              "web/lobby.html", "web/match.html",
-             "tests/scripts/web_replay_open_check.js", "tests/scripts/web_map_files_check.js", "tests/scripts/replay_file_tools.js", "tests/scripts/test_web_replay_open.py",
+             "tests/scripts/web_replay_open_check.js", "tests/scripts/web_map_files_check.js", "tests/scripts/replay_file_tools.js", "tests/scripts/test_web_replay_open.py", "tests/scripts/web_seam_check.js", "web/site_hooks.js",
              "tests/data/replay_bots_tiny.antsrep", "tests/data/replay_head.hex", "tests/data/replay_tmap.hex", "Community-Maps/eze jungal.lvl") + tuple("Original-Ants/Maps/%s.LVL" % m for m in ("TINY", "SMALL", "MEDIUM", "GAUNTLET", "TREASURE", "ISLANDS")) + tuple("Community-Maps/" + n for n in sorted(os.listdir(os.path.join(REPO, "Community-Maps"))) if n.lower().endswith(".lvl") and n != "eze jungal.lvl")       # (the library, for the check that no map of it is refused)
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(REPO, "tests", "data", "replay_open_mutants.json"), encoding="utf-8") as f:
-            cls.spec = json.load(f)
+        import mutant_specs  # noqa: E402  (here and not at the top: the copies in which the mutants run have this file but not that one)
+        cls.spec = mutant_specs.load(os.path.join(REPO, "tests", "data", "replay_open_mutants.json"))
         cls.folder = tempfile.mkdtemp(prefix="ants_open_mutants.")
         for name in cls.FILES:
             target = os.path.join(cls.folder, *name.split("/"))
