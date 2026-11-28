@@ -54,7 +54,7 @@ The changelog page (`/changelog`), the Legal page (`/legal`) and Sprites and sou
 
 - **Every date and time on a page is the visitor's own, on a 12-hour clock.** The zone is the browser's, and the clock is "7:32 AM" or "7:32 PM" (12 AM at midnight, 12 PM at noon) whatever the device's language or hour setting says, and whatever zone the maintainer or the server is in. One file writes all of them, `web/local_time.js` (`AntsTime`, loaded by every page that shows a time before the scripts that use it): the clock of a moment, "Today", "Yesterday" or "Tomorrow" or the date (with the year only when it is not this one) with the time, the whole date for a tip, the visitor's calendar day, and the build's own time. A page never writes a time by itself, and a test fails a page that does (`tests/scripts/test_web_local_time.py`).
 - **The build's time** (the last line of the Menu, the footer of the game page) is stamped by the build in Pacific time ("2026-11-28 07:44 PT") and said by each page in the visitor's own zone ("Nov 28, 10:44 AM"); `AntsTime` works the stamp's moment out with the United States' change between standard and daylight time. Text that is no stamp (a page that was never built) is left as it is.
-- **The game page** says when a match that is watched began or ended ("Started 8:21 AM", "Yesterday, 11:50 PM") the same way. What the site's other pages do with it: [`private/PLAY_IN_BROWSER_HOME.md`](private/PLAY_IN_BROWSER_HOME.md#dates-and-times-on-the-site).
+- **The game page** says when a match that is watched began or ended ("Started 8:21 AM", "Yesterday, 11:50 PM") the same way. What the site's other pages do with it is in the site's own documentation.
 - Tests: [`TESTING_PYTHON.md`](TESTING_PYTHON.md).
 
 ## The seam to a site
