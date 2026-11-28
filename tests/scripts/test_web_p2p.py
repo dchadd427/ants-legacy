@@ -26,7 +26,8 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import size_limits  # noqa: E402
-import web_without_docker as wd  # noqa: E402  (it replays the Dockerfile's steps)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 
 SCRIPT = os.path.join(REPO, "web", "p2p.js")
 CHECK = os.path.join(REPO, "tests", "scripts", "web_p2p_check.js")
@@ -105,6 +106,7 @@ def words_of(line):
 
 def image_holds(name):
     """The bytes that the image has at /usr/share/nginx/html/<name> from the Dockerfile's COPY steps of web/ (replayed by tools/web_without_docker.py), or None."""
+    import web_without_docker as wd  # noqa: E402  (here and not at the top: only the site's tree has it)
     steps = wd.parse_dockerfile(read("Dockerfile"))
     last = max(step.stage for step in steps)
     fs = tempfile.mkdtemp(prefix="ants_p2p_image.")
@@ -138,35 +140,42 @@ class ThePageAndTheImage(unittest.TestCase):
         self.assertEqual(len(called), 1, "the page's arguments ask AntsP2p for the player's setting, in one script")
         self.assertLess(loaded[0], called[0], "loaded before it is called")
 
+    @needs("Dockerfile", "tools/web_without_docker.py")
     def test_the_image_has_the_file(self):
         with open(SCRIPT, "rb") as f:
             source = f.read()
         self.assertEqual(image_holds("p2p.js"), source, "the Dockerfile's COPY steps of web/ put web/p2p.js in /usr/share/nginx/html")
 
-    def test_the_local_web_build_copies_it_and_the_ci_check_of_the_image_lists_it(self):
+    def test_the_local_web_build_copies_it(self):
         copied = []
         for line in read("build_web.sh").splitlines():
             words = words_of(line)
             if words[:2] == ["cp", "-f"] and len(words) > 3:
                 copied += [(word, words[-1]) for word in words[2:-1]]
         self.assertIn(("${SCRIPT_DIR}/web/p2p.js", "${DIST_DIR}/"), copied)
+
+    @needs(".github/workflows/ci.yml", "Dockerfile")
+    def test_the_ci_check_of_the_image_lists_it(self):
         listed = []
         for line in read(".github", "workflows", "ci.yml").splitlines():
             if "ls -l index.html" in line:
                 listed += [word for command in words_of(line)[-1:] for word in command.split()]
         self.assertIn("p2p.js", listed, "the image check of the CI lists the files that the page needs")
 
+    @needs("docker/nginx.conf")
     def test_nginx_serves_it_by_the_rule_for_scripts_that_revalidates(self):
         words, body = location_of(re.sub(r"(?m)#.*$", "", read("docker", "nginx.conf")), "/p2p.js")
         self.assertIsNotNone(words)
         self.assertIn('add_header Cache-Control "no-cache, must-revalidate" always;', body, "the location %s" % words)
         self.assertNotIn("expires", body)
 
+    def test_the_page_reads_the_setting_by_its_name(self):
+        self.assertIn("var SETTING = 'ants.direct';", self.js)
+
+    @needs("web/front/lobby_direct.js")
     def test_the_setting_is_the_one_the_room_writes(self):
         """the page reads `ants.direct` and the room (web/front/lobby_direct.js) writes it: one name in two files, and a different one would leave every player on the relay without a word"""
-        self.assertIn("var SETTING = 'ants.direct';", self.js)
-        room = read("web", "front", "lobby_direct.js")
-        self.assertIn("'ants.direct'", room)
+        self.assertIn("'ants.direct'", read("web", "front", "lobby_direct.js"))
 
     def test_it_is_within_its_download_budget(self):
         data = self.js.encode("utf-8")

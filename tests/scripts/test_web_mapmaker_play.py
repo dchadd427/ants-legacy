@@ -20,6 +20,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs, present  # noqa: E402
 FRONT = os.path.join(REPO, "web", "front")
 CHECK = os.path.join(REPO, "tests", "scripts", "web_mapmaker_play_check.js")
 NODE = shutil.which("node")
@@ -113,7 +114,9 @@ class ThePlayChecks(unittest.TestCase):
         import mutant_specs  # noqa: E402  (here and not at the top: the copies in which the mutants run have this file but not that one)
         spec = mutant_specs.load(os.path.join(REPO, "tests", "data", "mapmaker_play_mutants.json"))
         tests = {m["test"] for m in spec["mutants"]}
-        self.assertEqual(tests, {"node tests/scripts/web_mapmaker_play_check.js", "node tests/scripts/web_lobby_check.js web/shell.html web/lobby.html", "python3 -m unittest tests.scripts.test_web_report.ThePagesOwnCode", "python3 -m unittest tests.scripts.test_web_mapmaker_play.ThePageWiring"})
+        checks = {"node tests/scripts/web_mapmaker_play_check.js", "python3 -m unittest tests.scripts.test_web_mapmaker_play.ThePageWiring"}
+        site_checks = {"node tests/scripts/web_lobby_check.js web/shell.html web/lobby.html", "python3 -m unittest tests.scripts.test_web_report.ThePagesOwnCode"}       # (of the mutants that tests/data/mapmaker_play_server_mutants.json holds, a tree that has them)
+        self.assertEqual(tests, checks | site_checks if present("tests/data/mapmaker_play_server_mutants.json") else checks)
         for m in spec["mutants"]:
             if m["file"] in ("web/shell.html", "web/front/mapmaker_app.js", "web/mapmaker.html", "web/front/mapmaker_dialog.js"):
                 self.assertNotIn("play_check", m["test"], m["id"])
@@ -214,6 +217,7 @@ class ThePageWiring(unittest.TestCase):
         css = read("web", "front", "mapmaker_play.css")
         self.assertNotRegex(css, r"https?://|@import|url\(")
 
+    @needs("docker/nginx.conf")
     def test_both_pages_share_the_opener_policy_that_the_hand_over_needs(self):
         conf = read("docker", "nginx.conf")
         self.assertIn('add_header Cross-Origin-Opener-Policy "same-origin" always;', conf.split("location = /catalog")[0], "set for the whole server: the map maker and the game page keep their opener")

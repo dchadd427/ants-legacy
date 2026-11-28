@@ -22,6 +22,8 @@ from unittest import mock
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs, present  # noqa: E402
 import community_maps  # noqa: E402
 import library_guard  # noqa: E402
 import map_previews  # noqa: E402
@@ -343,7 +345,7 @@ class ThePythonTools(Layout):
                 map_previews.update(elsewhere, out, never_called)
         # and the command: the default folder is the library itself
         done = subprocess.run([sys.executable, os.path.join(REPO, "tools", "map_previews.py"), self.community, "--ants", sys.executable], capture_output=True, text=True, timeout=120)
-        if "Pillow" not in done.stderr and "PIL" not in done.stderr:
+        if "Pillow" not in done.stderr and "PIL" not in done.stderr and present("tools/front_page_art/make_art.py"):          # (the pictures are drawn by the site's tool: a tree without it stops at the import, before the folder is looked at)
             self.assertEqual(done.returncode, 2)
             self.assertIn("map library", done.stderr)
         self.assertUntouched()
@@ -356,6 +358,7 @@ class ThePythonTools(Layout):
             self.assertIn("nothing written", done.stderr, what)
         self.assertUntouched()
 
+    @needs("tools/front_page_art/make_art.py")
     def test_make_art_refuses_the_library(self):
         try:
             import PIL  # noqa: F401

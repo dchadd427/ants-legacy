@@ -21,8 +21,11 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "tools"))
-from hub import name_letters  # noqa: E402
-import gen_name_letters  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
+if os.path.isfile(os.path.join(REPO, "hub", "name_letters.py")):            # (the table is the site's: a tree without it has the outputs of the generator and nothing to hold them to)
+    from hub import name_letters  # noqa: E402
+    import gen_name_letters  # noqa: E402
 
 FONT = os.path.join(REPO, "Original-Ants", "LibreFranklin-Medium.ttf")
 WEB_FONT = os.path.join(REPO, "web", "front", "LibreFranklin-Medium.ttf")
@@ -87,6 +90,7 @@ def table_code_points():
     return {cp for ranges in name_letters.ALPHABETS.values() for first, last in ranges for cp in range(first, last + 1)}
 
 
+@needs("hub/name_letters.py")
 class TheGenerator(unittest.TestCase):
     def test_the_committed_tables_are_what_the_generator_makes(self):
         run = subprocess.run([sys.executable, GENERATOR, "--check"], capture_output=True, text=True)
@@ -116,6 +120,7 @@ class TheGenerator(unittest.TestCase):
             self.assertIn("overlap", run.stderr)
 
 
+@needs("hub/name_letters.py")
 class TheFont(unittest.TestCase):
     def test_the_game_and_the_web_game_use_one_font_file(self):
         with open(FONT, "rb") as a, open(WEB_FONT, "rb") as b:
@@ -149,6 +154,7 @@ class TheFont(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node is not installed: the page's twin of the table is not run")
+@needs("hub/name_letters.py")
 class TheScript(unittest.TestCase):
     def test_the_page_and_the_table_agree_on_every_code_point_and_every_case(self):
         expected = json.dumps([[first, last, index] for index, ranges in enumerate(name_letters.ALPHABETS.values()) for first, last in ranges])

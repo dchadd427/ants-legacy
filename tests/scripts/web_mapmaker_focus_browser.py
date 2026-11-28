@@ -32,7 +32,7 @@ import http.server
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from web_aspect_check import Browser, NotReachable, Tab                      # noqa: E402
-from web_hidden_check import find_browser, free_port                         # noqa: E402
+from devtools_client import find_browser, free_port                         # noqa: E402
 import quick_http                                                           # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))

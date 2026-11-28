@@ -105,7 +105,6 @@ tests/data/name_*
 tests/data/nginx_*
 tests/data/online_*
 !tests/data/online_limit_mutants.json
-tests/data/player_name_mutants.json
 tests/data/rejoin_key_mutants.json
 tests/data/replay_activity_mutants.json
 tests/data/replay_budget_mutants.json
@@ -187,6 +186,7 @@ tests/scripts/test_web_map_library.py
 tests/scripts/test_web_map_maker_link.py
 tests/scripts/test_web_map_picker.*
 tests/scripts/test_web_mapmaker_ai.py
+tests/scripts/test_web_mapmaker_submit.py
 tests/scripts/test_web_match_stats.py
 tests/scripts/test_web_matches.*
 tests/scripts/test_web_name.py
@@ -194,6 +194,7 @@ tests/scripts/test_web_pages_classic.py
 tests/scripts/test_web_plays.py
 tests/scripts/test_web_prediction.sh
 tests/scripts/test_web_rejoin.*
+tests/scripts/test_web_replay_open.sh
 tests/scripts/test_web_rematch.*
 tests/scripts/test_web_rematch_title.py
 tests/scripts/test_web_report.py
@@ -202,6 +203,7 @@ tests/scripts/test_web_seo.py
 tests/scripts/test_web_site_hooks.py
 tests/scripts/test_web_site_nav.py
 tests/scripts/test_web_stats.py
+tests/scripts/test_web_update_notice.sh
 tests/scripts/test_web_without_docker.py
 tests/scripts/testmaps_server_check.py
 tests/scripts/web_activity_check.js
@@ -222,6 +224,8 @@ tests/scripts/web_host_return_browser.js
 tests/scripts/web_hub_here_check.js
 tests/scripts/web_likes_check.js
 tests/scripts/web_live_*
+!tests/scripts/web_live_rig.py
+!tests/scripts/web_live_stub.js
 tests/scripts/web_lobby_*
 tests/scripts/web_map_fetch_check.py
 tests/scripts/web_map_library_check.js
@@ -236,12 +240,14 @@ tests/scripts/web_page_harness.js
 tests/scripts/web_plays_check.js
 tests/scripts/web_prediction_check.py
 tests/scripts/web_rejoin_*
+tests/scripts/web_replay_open_browser.js
 tests/scripts/web_rematch_*
 tests/scripts/web_report_check.js
 tests/scripts/web_room_*
 tests/scripts/web_routes_check.py
 tests/scripts/web_site_*
 tests/scripts/web_stats_check.js
+tests/scripts/web_update_notice_browser.py
 
 # tests/test_app_server: the application's tests that run a real room manager (built by cmake/private.cmake)
 tests/test_app_server/**

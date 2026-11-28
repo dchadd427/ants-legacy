@@ -26,6 +26,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
+from private_files import needs  # noqa: E402
 SCRIPT = os.path.join(REPO, "tools", "ci_light.sh")
 GIT_ENV = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@example.org")
@@ -398,6 +400,7 @@ class Decision(unittest.TestCase):
         for name in ("push", "workflow_dispatch"):                                            # (a push and a manual run are never light, whatever BASE_REF says)
             self.assertFalse(self.decide(head, EVENT=name, BASE_REF="home-next")[0], name)
 
+    @needs(".github/workflows/ci.yml", "Dockerfile")                 # (the work repository's workflow: the public repository has a workflow of its own)
     @unittest.skipUnless(yaml, "PyYAML is needed")
     def test_the_jobs_that_run_for_each_kind_of_change(self):
         sys.path.insert(0, HERE)
@@ -482,6 +485,7 @@ def cpp_reads():
     return found
 
 
+@needs(".github/workflows/ci.yml", "Dockerfile")                     # (what the skipped jobs of the work repository's workflow read: the game server's suites among them)
 class TheSkippedJobsReadNoLightFile(unittest.TestCase):
     """A light pull request skips the macOS job and the Windows jobs. What these build and run: the game, the server and the test programs, ctest (all of it, on all three systems), the tool
     self-tests, the E2E runner and, on macOS, the two script suites (tests/scripts/test_start_game.sh, test_ants_server.sh with the node checks it runs). The files of the light kinds that any of

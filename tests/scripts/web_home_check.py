@@ -7,7 +7,7 @@ Nobody; players are dragged between colors), the map, the picture's shape (Pictu
 opens somebody's link, or types a code into Join by code (the Games list of Home), is asked for a name first. START hands every browser that is in the room to the game page, which takes its seat with the key that the lobby page
 wrote to the browser's storage; START with nobody else in the match plays a game on this computer. Needs a running web page that has nginx's routes (the web image of this tree: `docker build -t ants-beta .`,
 run it on a port), a Chromium-based browser and Python 3, and, because the check hosts a private room (a plain visit is Home and makes no room), the site's /ws leading to a game server: --ws-port is the port that it leads to, and the check starts the
-native `ants_server` of this tree there (as web_rejoin_check.py does). The DevTools protocol is spoken with the client of web_hidden_check.py, standard library only. Each part opens the site in a throwaway
+native `ants_server` of this tree there (as web_rejoin_check.py does). The DevTools protocol is spoken with the client of devtools_client.py, standard library only. Each part opens the site in a throwaway
 headless browser (its own profile and port; nothing of yours is touched), the parts with several people in one browser each. Parts:
 
   * front    the page at "/" on a first visit (a room of its own: a new code of six letters and numbers from the alphabet without look-alikes, the link with it, Copy link (there is no other way to play on the page);
@@ -65,7 +65,7 @@ from web_front_room import host_a_private_room                                  
 # and the front page hands a shape on to the game only when the player picked one.
 FIRST = aspect.first_visit_of(1440, 900, 1440, 900)
 FIRST_ID = FIRST.replace(":", "-")
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 PARTS = ("front", "lobby", "play", "solo", "leave", "friend", "old", "game")

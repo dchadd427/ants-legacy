@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the python tests of tests/scripts side by side (suite 5.2 of ./run_tests.sh, and the CI).
 
-usage: run_python_tests.py [--dir DIR] [--jobs N] [--list] [--shard K/N] [--skip-linux-only]
+usage: run_python_tests.py [--dir DIR] [--jobs N] [--list] [--shard K/N] [--skip-linux-only] [--only GLOB[,GLOB...]]
 
 The result is that of `python3 -m unittest discover -s tests/scripts -p 'test_*.py'`: every test runs and the exit status is 1 when any failed. What differs is the time: every
 test CLASS of every test_*.py file runs in a process of its own, N at a time (N = the number of cores, at most 8), so that the slowest class and not the sum of all of them
@@ -12,10 +12,12 @@ The CI splits the work two ways, and a plain run (no option) is still every test
   --shard K/N          only the groups of slice K of N (K from 1): the groups go, the most expensive first, each to the slice that has the least so far (COSTS), so the N slices take about the same
                        time, and every group is in exactly one slice. The Linux job runs all the slices (its python legs); together they are every test.
   --skip-linux-only    leave out the groups of LINUX_ONLY (see there): the macOS job runs the rest, the Linux job runs them with everything else.
+  --only GLOB,...      only the groups of the test files whose names (without .py) match a glob, e.g. `test_web_game*,test_web_replay*` (the public repository's web check runs the page tests this way)
 """
 import argparse
 import ast
 import concurrent.futures
+import fnmatch
 import glob
 import os
 import re
@@ -163,7 +165,8 @@ def run_unit(label, dotted, root, shim=None):
     done = subprocess.run([sys.executable, "-m", "unittest", dotted], capture_output=True, text=True, cwd=root, env=env)
     text = done.stdout + done.stderr
     ran = re.search(r"^Ran (\d+) tests? in", text, re.M)
-    return {"label": label, "status": done.returncode, "tests": int(ran.group(1)) if ran else 0, "seconds": time.monotonic() - started, "output": text}
+    skipped = re.search(r"^(?:OK|FAILED) \([^)]*\bskipped=(\d+)", text, re.M)
+    return {"label": label, "status": done.returncode, "tests": int(ran.group(1)) if ran else 0, "skipped": int(skipped.group(1)) if skipped else 0, "seconds": time.monotonic() - started, "output": text}
 
 
 ANNOTATION = re.compile(r"^::(?:warning|notice)\b.*$", re.M)
@@ -189,6 +192,7 @@ def main(argv):
     parser.add_argument("--list", action="store_true", help="print what would run (one class or file per line) and exit")
     parser.add_argument("--shard", metavar="K/N", help="run only slice K of N (K from 1) of the groups: the slices take about the same time and together they are every group")
     parser.add_argument("--skip-linux-only", action="store_true", help="leave out the groups of LINUX_ONLY (the page tests that the macOS job leaves to Linux)")
+    parser.add_argument("--only", metavar="GLOB[,GLOB...]", help="only the groups of the test files whose names (without .py) match one of the globs")
     args = parser.parse_args(argv[1:])
     directory = os.path.abspath(args.dir)
     root = os.path.abspath(os.path.join(directory, "..", ".."))
@@ -199,6 +203,12 @@ def main(argv):
         return 2
     if args.skip_linux_only:
         work = [w for w in work if base_of(w[0]) not in LINUX_ONLY]
+    if args.only is not None:
+        globs = [g for g in args.only.split(",") if g]
+        work = [w for w in work if any(fnmatch.fnmatchcase(base_of(w[0]).split(".")[0], g) for g in globs)]
+        if not work:
+            print("run_python_tests: --only %s matches no test file of %s" % (args.only, directory), file=sys.stderr)
+            return 2
     shard = None
     if args.shard is not None:
         picked = re.fullmatch(r"(\d+)/(\d+)", args.shard)
@@ -229,6 +239,9 @@ def main(argv):
     which = (" of slice %d/%d" % shard) if shard else ""
     print("\nRan %d tests in %d groups%s in %.1fs (side by side; one after the other they take %.1fs)" % (
         sum(r["tests"] for r in results), len(results), which, time.monotonic() - started, sum(r["seconds"] for r in results)))
+    skipped = sum(r["skipped"] for r in results)
+    if skipped:
+        print("%d of them skipped (a test that cannot run here says why: python3 -m unittest -v tests.scripts.NAME)" % skipped)
     if failed:
         print("FAILED: %s" % ", ".join(r["label"] for r in failed))
         return 1

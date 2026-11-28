@@ -6,7 +6,7 @@
 #
 #   ANTS_WEB_URL=http://127.0.0.1:19980/ tests/scripts/test_web_aspect.sh [--quick] [--shots DIR]
 #
-# The page is the web image (`docker build -t ants-beta .`, run it on a port; the game server is not needed); a Chromium-based browser (CHROME=/path/to/it to name one) and python3
+# The page is the web build (`./build_web.sh`; `tools/serve_web.py -- tests/scripts/test_web_aspect.sh` serves dist/ and runs this, or any server that serves that folder; the game server is not needed); a Chromium-based browser (CHROME=/path/to/it to name one) and python3
 # are needed, nothing else. Without them, or without ANTS_WEB_URL, it says so and exits 0. Exit status: 0 every check passed (or the check could not be made because the
 # environment is not there: no browser, nothing answering at the address: it says so); 1 a check failed, or the page or the browser broke down while it was checked (a page
 # that hangs or crashes is a failure, never a skip). The script's own exit statuses are checked first (--exit-codes of web_aspect_check.py: a closed port is a skip, a page

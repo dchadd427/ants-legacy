@@ -6,7 +6,7 @@ release B), the game page comes back to its seat by itself (a reload, a restart 
 can show that the whole chain works: the page's storage, the game's WebSocket through nginx, the server, the catch-up, the other player's screen.
 
 Needs the web image of this tree on a port (`docker build -t ants-beta .`; its nginx passes /ws and /busy to the game server's WebSocket port: --ws-port is that port), the native `ants_server` of
-this tree (--server), a Chromium-based browser and Python 3; nothing else (the DevTools protocol is spoken with the client of web_hidden_check.py, standard library only). The check starts the server
+this tree (--server), a Chromium-based browser and Python 3; nothing else (the DevTools protocol is spoken with the client of devtools_client.py, standard library only). The check starts the server
 itself, with the options of docker-compose.stack.yml (the site's own: the demo rooms, and NO reconnect option: what holds the seats is the default) on ports of its own, and every player is a
 browser of its own (its own profile: its own local storage, as a player's own computer has; nothing of yours is touched). Parts (--only NAME):
 
@@ -50,7 +50,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from web_aspect_check import Browser, NotReachable                           # noqa: E402
-from web_hidden_check import find_browser, free_port                         # noqa: E402
+from devtools_client import find_browser, free_port                         # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 PARTS = ("reload", "restart", "rejoin", "leave", "none")

@@ -25,6 +25,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 SHELL = os.path.join(REPO, "web", "shell.html")
 SCRIPT = os.path.join(REPO, "web", "game_menu.js")
 STYLE = os.path.join(REPO, "web", "game_menu.css")
@@ -82,12 +83,15 @@ class ThePage(unittest.TestCase):
         self.assertIn("a phone has no Esc, so there you leave fullscreen first to open the settings menu", self.page)
         self.assertIn("<kbd>Esc</kbd>&#8197;deselect, then the settings menu", self.page)
 
+    def test_the_web_build_carries_the_script_and_the_style(self):
+        self.assertIn('web/game_menu.js" "${SCRIPT_DIR}/web/game_menu.css" "${DIST_DIR}/"', read(os.path.join(REPO, "build_web.sh")))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
     def test_the_image_carries_the_script_and_the_style(self):
         dockerfile = read(os.path.join(REPO, "Dockerfile"))
         for name in ("game_menu.js", "game_menu.css"):
             self.assertIn("COPY web/%s /usr/share/nginx/html/%s" % (name, name), dockerfile)
         self.assertIn("admin_page.js game_menu.js game_menu.css &&", read(os.path.join(REPO, ".github", "workflows", "ci.yml")))
-        self.assertIn('web/game_menu.js" "${SCRIPT_DIR}/web/game_menu.css" "${DIST_DIR}/"', read(os.path.join(REPO, "build_web.sh")))
 
 
 class TheScript(unittest.TestCase):

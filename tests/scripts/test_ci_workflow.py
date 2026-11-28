@@ -38,7 +38,12 @@ import tempfile
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 WORKFLOW = os.path.join(REPO, ".github", "workflows", "ci.yml")
+# This is the work repository's workflow (the Linux jobs, the images, the stack). The public repository has a workflow of its own, a file of another shape (the exported tree has the Dockerfile on neither side), and a tree
+# without the Dockerfile skips every class of this file instead of holding that workflow to rules that are not its own.
+PRIVATE = needs(".github/workflows/ci.yml", "Dockerfile")
 
 
 def read(path):
@@ -46,7 +51,7 @@ def read(path):
         return f.read()
 
 
-TEXT = read(WORKFLOW)
+TEXT = read(WORKFLOW) if os.path.isfile(WORKFLOW) else ""
 LINES = TEXT.splitlines()
 
 
@@ -62,6 +67,7 @@ def job_ids():
     return [m.group(1) for l in LINES[jobs_at + 1:] for m in [re.match(r"^  ([a-z0-9_-]+):\s*$", l)] if m]
 
 
+@PRIVATE
 class RequiredChecks(unittest.TestCase):
     def test_the_five_required_job_names(self):
         names = {}
@@ -95,6 +101,7 @@ class RequiredChecks(unittest.TestCase):
         self.assertIn("cancel-in-progress: true", head)
 
 
+@PRIVATE
 class NoDeploy(unittest.TestCase):
     """CI does not deploy: the site follows main through the host's own automatic update (docs/WORKFLOW.md)."""
 
@@ -117,6 +124,7 @@ class NoDeploy(unittest.TestCase):
         self.assertIn("  cancel-in-progress: true\n", TEXT)
 
 
+@PRIVATE
 class SameSuitesAsTheRunner(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -255,6 +263,7 @@ def sweep_log(findings):
     return "\n".join(lines) + "\n"
 
 
+@PRIVATE
 @unittest.skipUnless(shutil.which("bash"), "bash is needed")
 class TheCommunityMapsFailTheirStep(unittest.TestCase):
     """The step of the Linux and macOS jobs and suite 2.18.1 of ./run_tests.sh are run against made-up programs: a sweep or a check that fails fails them, and the other tools still run."""
@@ -385,6 +394,7 @@ class TheCommunityMapsFailTheirStep(unittest.TestCase):
         self.assertIn("line 99", out)
 
 
+@PRIVATE
 class Windows(unittest.TestCase):
     def test_ninja_under_the_msvc_environment_with_sccache(self):
         block = "\n".join(job_block("windows_tests"))
@@ -440,6 +450,7 @@ def checkouts_that_keep_credentials(text):
     return found
 
 
+@PRIVATE
 class Actions(unittest.TestCase):
     def test_every_action_is_first_party_at_a_major_version_or_pinned_to_a_commit(self):
         uses = re.findall(r"^\s+- uses: (\S+)|^\s+uses: (\S+)", TEXT, re.M)
@@ -502,6 +513,7 @@ def step_if(step):
     return next((l.split("if: ", 1)[1] for l in step if re.match(r"^        if: ", l) or re.match(r"^      - if: ", l)), None)
 
 
+@PRIVATE
 class TheJobsBehindTheRequiredNames(unittest.TestCase):
     """"Linux (GCC)" and "macOS (Apple clang)" are small jobs behind which the legs of linux_tests and macos_tests run: they must fail when ANY leg did not pass, because a job that is
     skipped counts as passing for a required check, and so would a name that nothing reports."""
@@ -605,6 +617,7 @@ class TheJobsBehindTheRequiredNames(unittest.TestCase):
                     self.assertTrue(re.search(r"name: (Install|Restore|Configure|Build|Keep the test logs)|uses: actions/checkout", head), head)
 
 
+@PRIVATE
 class TheLinuxImage(unittest.TestCase):
     """The Linux jobs run on Ubuntu 24.04 (GCC 13), not on `ubuntu-latest`, so that the compiler under the required check changes only with the workflow: the default image is Ubuntu 26.04 with GCC 15
     now, which the code also builds with. The jobs that build and the small job behind "Linux (GCC)" stay on one image; moving to another is a change of the workflow and of this test."""
@@ -614,6 +627,7 @@ class TheLinuxImage(unittest.TestCase):
             self.assertEqual([l for l in job_block(job) if l.startswith("    runs-on:")], ["    runs-on: ubuntu-24.04"], job)
 
 
+@PRIVATE
 class LightChecks(unittest.TestCase):
     """A pull request that changes pages, documents and page tests only (tools/ci_light.sh decides, tests/scripts/test_ci_light.py tests it) skips the macOS and Windows builds."""
 
@@ -683,6 +697,7 @@ class LightChecks(unittest.TestCase):
         self.assertIn("finish false", script.split('if [ "${EVENT:-}" != pull_request ]; then', 1)[1].splitlines()[1])
 
 
+@PRIVATE
 class Documents(unittest.TestCase):
     """What the documents say about the pipeline is what the files do (the documents name them instead of restating them where they can; these are the facts that they must state)."""
 
@@ -723,6 +738,7 @@ except ImportError:                                                             
     yaml = None
 
 
+@PRIVATE
 @unittest.skipUnless(yaml, "PyYAML is needed")
 class Structure(unittest.TestCase):
     @classmethod
@@ -1127,6 +1143,7 @@ def problems_of_swallowed_failures(doc):
 CHECKS_OF_THE_WORKFLOW = (problems_of_the_legs, problems_of_the_names, problems_of_the_aggregates, problems_of_ctest, problems_of_the_light_checks, problems_of_swallowed_failures)
 
 
+@PRIVATE
 @unittest.skipUnless(yaml, "PyYAML is needed")
 class TheLegsRunTheirTests(unittest.TestCase):
     @classmethod
@@ -1195,6 +1212,7 @@ class TheLegsRunTheirTests(unittest.TestCase):
         self.assertEqual([leg["os"] for leg in legs_of(windows)], ["windows-2022", "windows-2022", "windows-latest", "windows-latest"])        # (both compilers for every event: a name never passes without its compiler)
 
 
+@PRIVATE
 @unittest.skipUnless(yaml, "PyYAML is needed")
 class TheChecksCanFail(unittest.TestCase):
     """The checks above are not vacuous: a copy of ci.yml with one breakage in it is judged (the breakages are the ones a reader of the file could make by a slip of the pen)."""
@@ -1353,6 +1371,7 @@ class TheChecksCanFail(unittest.TestCase):
         problems = self.judged("      - uses: actions/checkout@v7\n\n      - name: Restore the compiler cache\n        uses: actions/cache@v6\n        with:\n          path: .sccache\n", "      - uses: actions/checkout@v7\n\n      - name: Restore the compiler cache\n        if: ${{ needs.changes.outputs.light != 'true' }}\n        uses: actions/cache@v6\n        with:\n          path: .sccache\n", problems_of_the_light_checks) if False else []
 
 
+@PRIVATE
 class TheCiMachinesHavePyYAML(unittest.TestCase):
     def test_the_linux_jobs_of_the_ci_check_the_structure_of_the_workflow(self):
         """The checks above are skipped without PyYAML, which would leave the legs unchecked without a word: on the Linux machines of the CI it must be there (the job installs python3-yaml)."""

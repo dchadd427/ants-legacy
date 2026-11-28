@@ -13,11 +13,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CHECK_JS = os.path.join(REPO, "tests", "scripts", "web_replay_check.js")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 
 
 def read(*parts):
@@ -50,7 +53,8 @@ class TheLink(unittest.TestCase):
     PAGES = (("the front page", "lobby.html", "How it works"),)
     HISTORY = ("matches.html", "match.html")
 
-    def test_every_page_with_the_footer_links_has_matches_once_and_no_link_to_the_live_page(self):
+    @needs("web/lobby.html")
+    def test_the_front_page_footer_has_matches_once_and_no_link_to_the_live_page(self):
         for name, file, before in self.PAGES:
             found = footer_links(read("web", file))
             texts = [f[2] for f in found]
@@ -60,27 +64,36 @@ class TheLink(unittest.TestCase):
             self.assertEqual({f[2]: f[0] for f in found}["Matches"], "/matches", name)
             self.assertIn('id="watch-link"', [f for f in found if f[2] == "Matches"][0][1], name)
             self.assertFalse({"Watch matches", "Watch live", "Watch replays"} & set(texts), name)               # (the old names are gone)
+
+    @needs("web/matches.html", "web/match.html")
+    def test_the_pages_of_the_match_history_mark_their_place_in_the_bar_and_the_tab_agrees(self):
         for file, label in (("matches.html", "Matches"), ("match.html", "Matches")):
             page = read("web", file)
             row = re.search(r'<nav aria-label="Pages">(.*?)</nav>', page, re.S).group(1)
             links = re.findall(r'<a class="btn[a-z ]*" href="([^"]+)"([^>]*)>(?:<span>)?([^<]+)', row)
             self.assertEqual([l[2] for l in links][1:3], ["Matches", "Map maker"], file)                  # (the bar's row: Home, Matches, Map maker, ...)
             self.assertIn('aria-current="page"', [l for l in links if l[2] == label][0][1], file)       # (a page marks its own place)
-        game = read("web", "shell.html")
-        self.assertIn("""document.querySelector('.sb nav a[href="/matches"]').setAttribute('aria-current', 'page');""", game)     # (the game page in replay or live mode says where the player is, in the bar's Menu)
-        self.assertNotIn("<footer", game)
         for file, title in (("matches.html", "Matches"), ("match.html", "Match")):
             self.assertIn("<title>%s \u2014 Ants (1998)@@SITE_TITLE@@</title>" % title, read("web", file))     # (the tab's title agrees with the link)
 
-    def test_the_site_own_tab_on_the_front_page_and_the_history(self):
+    def test_the_game_page_has_no_footer_and_says_in_the_menu_where_the_player_is(self):
+        game = read("web", "shell.html")
+        self.assertIn("""document.querySelector('.sb nav a[href="/matches"]').setAttribute('aria-current', 'page');""", game)     # (the game page in replay or live mode says where the player is, in the bar's Menu)
+        self.assertNotIn("<footer", game)
+
+    @needs("web/lobby.html")
+    def test_the_front_page_matches_link_opens_in_this_tab(self):
         for name, file, _ in self.PAGES:
             link = [f for f in footer_links(read("web", file)) if f[2] == "Matches"][0]
             self.assertNotIn("target=", link[1], name)                                                      # (the site's own page: this tab)
+
+    def test_the_game_pages_bar_links_are_plain_links(self):
         game = read("web", "shell.html")
         glue = game[game.index("<!-- BEGIN replay glue"):game.index("<!-- END replay glue")]
         self.assertNotIn("removeAttribute('target')", game)                                                 # (the bar's links are plain links: web/game_bar.js opens them in a new tab while a match is played, tests/scripts/test_web_game_bar.py)
         self.assertNotIn("watch-link", glue)
 
+    @needs("web/lobby.html")
     def test_the_header_of_the_front_page_has_the_button_at_the_right(self):
         lobby = read("web", "lobby.html")
         header = re.search(r'<header class="mast">(.*?)</header>', lobby, re.S).group(1)
@@ -104,7 +117,8 @@ class TheLink(unittest.TestCase):
 
     def test_the_words_on_the_screens_say_player_never_friend(self):
         for path in (("web", "matches.html"), ("web", "match.html"), ("web", "history_page.js"), ("web", "replay_page.js")):
-            self.assertNotRegex(read(*path), r"(?i)friend", path[-1])
+            if os.path.isfile(os.path.join(REPO, *path)):                                                       # (the pages of the match history are the site's)
+                self.assertNotRegex(read(*path), r"(?i)friend", path[-1])
         shell = read("web", "shell.html")
         start = shell.index("<!-- BEGIN replay glue")
         end = shell.index("<!-- END replay glue")
@@ -511,12 +525,18 @@ class TheCopyLinkButtonsOwnCode(unittest.TestCase):
 
 
 class TheFiles(unittest.TestCase):
-    def test_the_file_name_shape_is_the_same_in_the_page_the_nginx_rules_and_the_store(self):
-        page = read("web", "replay_page.js")
-        self.assertIn(r"/^ants-[A-Za-z0-9_]{1,24}-[0-9]{8}-[0-9]{6}Z(-[0-9]{1,4})?\.antsrep$/", page)
+    def test_the_file_name_shape_is_the_one_of_the_page(self):
+        self.assertIn(r"/^ants-[A-Za-z0-9_]{1,24}-[0-9]{8}-[0-9]{6}Z(-[0-9]{1,4})?\.antsrep$/", read("web", "replay_page.js"))
+
+    @needs("docker/nginx.conf")
+    def test_the_file_name_shape_is_the_same_in_the_nginx_rules(self):
         nginx = read("docker", "nginx.conf")
         self.assertIn(r"ants-[A-Za-z0-9_]{1,24}-[0-9]{8}-[0-9]{6}Z(-[0-9]{1,4})?\.antsrep", nginx)
 
+    def test_the_web_build_carries_the_script_of_the_replay_page(self):
+        self.assertIn('"${SCRIPT_DIR}/web/replay_page.js"', read("build_web.sh"))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
     def test_the_image_the_ci_and_the_local_web_build_carry_the_files_of_the_replay_pages(self):
         dockerfile, ci = read("Dockerfile"), read(".github", "workflows", "ci.yml")
         build = "".join(read(name) for name in sorted(os.listdir(REPO)) if re.fullmatch(r"build_[a-z]+\.sh", name))          # (the web build, and the script of a site's build beside it when the tree has one)

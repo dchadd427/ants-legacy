@@ -191,6 +191,7 @@ tests/data/others_confirmed_mutants.json
 tests/data/own_hop_mutants.json
 tests/data/p2p_core_mutants.json
 tests/data/p2p_mutants.json
+tests/data/player_name_mutants.json
 tests/data/pathmgr_gap_mutants.json
 tests/data/ping_quality_table.json
 tests/data/pointer_lock_mutants.json
@@ -234,10 +235,12 @@ tests/e2e/**
 
 # tests/scripts: tests of the game
 tests/scripts/browser_process.py
+tests/scripts/devtools_client.py
 tests/scripts/fake_media.js
 tests/scripts/lvl_core_check.js
 tests/scripts/mutant_shard.py
 tests/scripts/mutant_specs.py
+tests/scripts/private_files.py
 tests/scripts/process_state.py
 tests/scripts/quick_http.py
 tests/scripts/replay_file_tools.js
@@ -260,6 +263,7 @@ tests/scripts/test_mutate_tool.py
 tests/scripts/test_name_letters.py
 tests/scripts/test_order_writers.py
 tests/scripts/test_portable_paths.py
+tests/scripts/test_private_files.py
 tests/scripts/test_quick_http.py
 tests/scripts/test_release_tool.py
 tests/scripts/test_repair_maps.py
@@ -293,12 +297,15 @@ tests/scripts/test_web_picture_in_settings.py
 tests/scripts/test_web_player_name.py
 tests/scripts/test_web_quiet_dialog.py
 tests/scripts/test_web_replay.py
-tests/scripts/test_web_replay_*
+tests/scripts/test_web_replay_bar.py
+tests/scripts/test_web_replay_lock.sh
+tests/scripts/test_web_replay_map.sh
+tests/scripts/test_web_replay_open.py
 tests/scripts/test_web_seam.py
 tests/scripts/test_web_shapes.py
 tests/scripts/test_web_touch.*
 tests/scripts/test_web_touch_*
-tests/scripts/test_web_update_*
+tests/scripts/test_web_update_notice.py
 tests/scripts/test_web_wake_*
 tests/scripts/web_aspect_*
 tests/scripts/web_auto_shape_check.js
@@ -312,6 +319,8 @@ tests/scripts/web_edge_*
 tests/scripts/web_game_bar_check.js
 tests/scripts/web_game_menu_*
 tests/scripts/web_hud_fullscreen_check.js
+tests/scripts/web_live_rig.py
+tests/scripts/web_live_stub.js
 tests/scripts/web_map_files_check.js
 tests/scripts/web_mapmaker_address_check.js
 tests/scripts/web_mapmaker_ants_check.js
@@ -348,11 +357,17 @@ tests/scripts/web_p2p_check.js
 tests/scripts/web_picture_*
 tests/scripts/web_player_name_check.js
 tests/scripts/web_quiet_dialog_check.js
-tests/scripts/web_replay_*
+tests/scripts/web_replay_bar_check.js
+tests/scripts/web_replay_check.js
+tests/scripts/web_replay_lock_check.py
+tests/scripts/web_replay_map_check.py
+tests/scripts/web_replay_open_check.js
+tests/scripts/web_replay_open_fuzz.py
+tests/scripts/web_replay_open_fuzz.sh
 tests/scripts/web_seam_check.js
 tests/scripts/web_shape_picker_check.js
 tests/scripts/web_touch_*
-tests/scripts/web_update_*
+tests/scripts/web_update_notice_check.js
 tests/scripts/web_wake_*
 
 # tests/test_ai: tests of the game

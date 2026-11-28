@@ -26,6 +26,8 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import size_limits  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 
 SHELL = os.path.join(REPO, "web", "shell.html")
 SCRIPT = os.path.join(REPO, "web", "touch_keys.js")
@@ -50,14 +52,17 @@ class ThePage(unittest.TestCase):
     def setUp(self):
         self.page = read(SHELL)
 
-    def test_the_image_and_the_build_carry_the_files(self):
+    def test_the_page_and_the_web_build_carry_the_files(self):
         for name in ("touch_keys.js", "touch_keys.css"):
             self.assertIn(name, self.page)
+        self.assertIn('web/touch_keys.js" "${SCRIPT_DIR}/web/touch_keys.css" "${DIST_DIR}/"', read(os.path.join(REPO, "build_web.sh")))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
+    def test_the_image_carries_the_files(self):
         dockerfile = read(os.path.join(REPO, "Dockerfile"))
         for name in ("touch_keys.js", "touch_keys.css"):
             self.assertIn("COPY web/%s /usr/share/nginx/html/%s" % (name, name), dockerfile)
         self.assertIn("changelog.html touch_keys.js touch_keys.css", read(os.path.join(REPO, ".github", "workflows", "ci.yml")))
-        self.assertIn('web/touch_keys.js" "${SCRIPT_DIR}/web/touch_keys.css" "${DIST_DIR}/"', read(os.path.join(REPO, "build_web.sh")))
 
     def test_the_budgets(self):
         raw = len(read_bytes(SCRIPT)) + len(read_bytes(STYLE))

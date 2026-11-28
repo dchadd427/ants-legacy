@@ -172,6 +172,23 @@ class TheCheck(unittest.TestCase):
         self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
         self.assertIn("placeholder", failed.stdout)
 
+    def test_the_python_phase_runs_the_tests_of_the_game_page_the_replay_pages_and_the_map_maker_on_the_real_core_and_fails_with_them(self):
+        self.assertEqual(self.run_check("build").returncode, 0)
+        runner = os.path.join(self.tree, "tests", "scripts", "run_python_tests.py")
+        os.makedirs(os.path.dirname(runner), exist_ok=True)
+        with open(runner, "w") as f:                                    # (a stand-in for the runner: it says what it was asked and ends as the environment says)
+            f.write("import os, sys\nopen('runner.said', 'w').write(' '.join(sys.argv[1:]) + '|' + os.environ.get('ANTS_LVL_CORE_DIR', ''))\nsys.exit(int(os.environ.get('RUNNER_STATUS', '0')))\n")
+        done = subprocess.run(["bash", "ci/web_check.sh", "python"], cwd=self.tree, env=self.env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        said = read(os.path.join(self.tree, "runner.said"))
+        arguments, core = said.split("|")
+        self.assertEqual(arguments, "--only test_web_game*,test_web_replay*,test_web_mapmaker*")
+        self.assertEqual(os.path.realpath(core), os.path.realpath(os.path.join(self.tree, "dist")))
+        failed = subprocess.run(["bash", "ci/web_check.sh", "python"], cwd=self.tree, env=dict(self.env, RUNNER_STATUS="1"), capture_output=True, text=True, timeout=300)
+        self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
+        shutil.rmtree(os.path.join(self.tree, "dist"))
+        self.assertEqual(self.run_check("python").returncode, 1)         # (no dist/: the build phase comes first)
+
     def test_a_word_that_is_no_phase_and_a_folder_that_is_no_tree_are_refused_with_status_2(self):
         self.assertEqual(self.run_check("deploy").returncode, 2)
         with tempfile.TemporaryDirectory() as empty:

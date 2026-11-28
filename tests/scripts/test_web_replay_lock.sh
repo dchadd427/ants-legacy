@@ -5,8 +5,8 @@
 # itself (no game server is needed); the recording is the match of four computer players that tests/test_app/test_replay_app.cpp makes (ANTS_BOT_MATCH_OUT=FILE writes it).
 #
 #   ANTS_BOT_MATCH_OUT=/tmp/match.antsrep ANTS_TEST_FILTER=RA8.8 ./build/tests/test_app/test_replay_app
-#   ANTS_CAMERA_REPLAY=/tmp/match.antsrep tools/web_without_docker.py -- tests/scripts/test_web_replay_lock.sh [--shots DIR]
-#   (with Docker: ANTS_WEB_URL=http://127.0.0.1:19980/ ANTS_CAMERA_REPLAY=... tests/scripts/test_web_replay_lock.sh)
+#   ANTS_CAMERA_REPLAY=/tmp/match.antsrep tools/serve_web.py -- tests/scripts/test_web_replay_lock.sh [--shots DIR]
+#   (any other server of dist/: ANTS_WEB_URL=http://127.0.0.1:8080/ ANTS_CAMERA_REPLAY=... tests/scripts/test_web_replay_lock.sh)
 #
 # A Chromium-based browser (CHROME=/path/to/it to name one) and python3 are needed, nothing else. Without them, without ANTS_WEB_URL or without a recording it says so and exits 0. Exit status: 0
 # every check passed (or the check could not be made because the environment is not there); 1 a check failed, or the page or the browser broke down while it was checked.

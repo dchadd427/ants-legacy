@@ -22,7 +22,14 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools"))
-import changelog_to_html  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs, present, private_text  # noqa: E402
+try:
+    import changelog_to_html  # noqa: E402
+except ModuleNotFoundError as missing:                      # (the generator of the changelog page is the site's)
+    if missing.name != "changelog_to_html":
+        raise
+    changelog_to_html = None
 import size_limits  # noqa: E402
 
 NODE = shutil.which("node")
@@ -41,17 +48,18 @@ def changelog_page():
     return changelog_to_html.convert(read("CHANGELOG.md"), changelog_to_html.DEFAULT_REPO_BLOB, version="v0.0.0", build_id="0000000")
 
 
-# name -> (the page, whether it has a window: the game page and the admin page have none). The page of every address that carries the site's version.
-STAMPED = {
-    "lobby": (read("web", "lobby.html"), True),
+# name -> (the page, whether it has a window: the game page and the admin page have none). The page of every address that carries the site's version: the pages that this tree has (the front page, the
+# match pages, the legal page, the admin page and the changelog page are the site's).
+STAMPED = {name: (text, window) for name, (text, window) in {
+    "lobby": (private_text("web", "lobby.html"), True),
     "game": (read("web", "shell.html"), False),
-    "matches": (read("web", "matches.html"), True),
-    "match": (read("web", "match.html"), True),
-    "legal": (read("web", "legal.html"), True),
+    "matches": (private_text("web", "matches.html"), True),
+    "match": (private_text("web", "match.html"), True),
+    "legal": (private_text("web", "legal.html"), True),
     "mapmaker": (read("web", "mapmaker.html"), True),
-    "admin": (read("web", "admin.html"), False),
-    "changelog": (changelog_page(), True),
-}
+    "admin": (private_text("web", "admin.html"), False),
+    "changelog": (changelog_page() if changelog_to_html else None, True),
+}.items() if text is not None}
 
 
 class ThePages(unittest.TestCase):
@@ -88,11 +96,16 @@ class ThePages(unittest.TestCase):
 
 
 class TheFiles(unittest.TestCase):
-    def test_the_dockerfile_the_local_build_and_the_ci_put_the_files_in_the_image(self):
-        docker, local, ci = read("Dockerfile"), read("build_web.sh"), read(".github", "workflows", "ci.yml")
+    def test_the_local_build_puts_the_files_in_the_folder(self):
+        local = read("build_web.sh")
+        for name in ("update_notice.css", "update_notice.js"):
+            self.assertIn("web/%s" % name, local, name)
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
+    def test_the_dockerfile_and_the_ci_put_the_files_in_the_image(self):
+        docker, ci = read("Dockerfile"), read(".github", "workflows", "ci.yml")
         for name in ("update_notice.css", "update_notice.js"):
             self.assertEqual(docker.count("COPY web/%s /usr/share/nginx/html/%s\n" % (name, name)), 1, name)
-            self.assertIn("web/%s" % name, local, name)
             self.assertIn(" " + name + " ", ci, name)
         self.assertIn("whats_new.json", ci)                                                       # (the image check lists the data file too)
 
@@ -176,6 +189,7 @@ class TheChecksAreNotVacuous(unittest.TestCase):
         self.assertEqual(missed, [], "the check did not see these changes")
 
 
+@needs("tests/scripts/web_update_notice_browser.py")                  # (the opt-in check over the site's pages: the notice is checked on each of them)
 class TheBrowserCheck(unittest.TestCase):
     def test_a_bad_command_line_is_a_bad_command_line(self):
         done = subprocess.run([sys.executable, BROWSER_CHECK, "--no-such-option"], capture_output=True, text=True, timeout=60)

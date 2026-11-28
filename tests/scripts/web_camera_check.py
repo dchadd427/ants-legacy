@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The camera of a replay in a REAL browser with the REAL game (opt-in; see tests/scripts/test_web_camera.sh and docs/REPLAYS.md "Watching a replay", the camera).
 
-Needs the web page of this tree (`tools/web_without_docker.py -- tests/scripts/test_web_camera.sh` builds and serves it where there is no Docker), a Chromium-based browser, Python 3 and a recording of a
+Needs the web page of this tree (`./build_web.sh`, then `tools/serve_web.py -- tests/scripts/test_web_camera.sh` serves it), a Chromium-based browser, Python 3 and a recording of a
 match with fights in it (ANTS_CAMERA_REPLAY or --replay: the match of four computer players that tests/test_app/test_replay_app.cpp makes writes one when ANTS_BOT_MATCH_OUT names a file).
 No game server is needed: the check answers the page's `fetch('/replays/<file>')` itself and the page hands the file to the real game, as it does with the server's. The DevTools protocol is
-spoken with the client of web_hidden_check.py (standard library only); the browser has its own profile and port.
+spoken with the client of devtools_client.py (standard library only); the browser has its own profile and port.
 
 Two profiles, each in a real page: a DESKTOP (1440 x 900, a mouse) and a PHONE (390 x 844, a touch screen, the DevTools protocol's multi-touch). What it checks:
 
@@ -30,7 +30,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import web_aspect_check as aspect                                            # noqa: E402
 from web_aspect_check import Browser, NotReachable, Tab, screen_of_canvas    # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 from web_touch_check import Fingers, wait_for                                # noqa: E402
 
 NAME = "ants-TREASURE-20261011-120000Z.antsrep"

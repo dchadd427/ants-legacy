@@ -7,9 +7,12 @@ the vendored dr_mp3.h guards its own use of a builtin with the compiler's macros
 """
 import os
 import re
+import sys
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 FOLDERS = ["src", "include", "tests", "tools"]
 EXTENSIONS = (".cpp", ".hpp", ".h", ".cc", ".c", ".mm")
 VENDORED = {"include/ants_app/dr_mp3.h"}
@@ -58,8 +61,12 @@ class NoCompilerBuiltins(unittest.TestCase):
     def test_the_sources_are_found(self):
         names = [relative for relative, _ in sources()]
         self.assertIn("tests/test_net/test_lockstep.cpp", names)
-        self.assertIn("src/ants_server/room.cpp", names)
+        self.assertIn("src/ants_net/lockstep.cpp", names)
         self.assertNotIn("include/ants_app/dr_mp3.h", names)
+
+    @needs("src/ants_server/room.cpp")
+    def test_the_sources_of_the_game_server_are_found_where_there_are_any(self):
+        self.assertIn("src/ants_server/room.cpp", [relative for relative, _ in sources()])
 
     def test_no_source_uses_a_builtin(self):
         used = []

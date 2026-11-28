@@ -26,12 +26,14 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SCRIPTS = os.path.join(REPO, "tests", "scripts")
 MODULE = os.path.join(REPO, "web", "front", "player_name.js")
-LOBBY = os.path.join(REPO, "web", "lobby.html")
+PAGE = os.path.join(REPO, "web", "shell.html")                     # (carries the NAME block that the check runs; the front page of a site carries the same text: tests/scripts/web_name_check.js holds the two to each other)
 CHECK = os.path.join(SCRIPTS, "web_player_name_check.js")
 SPEC = os.path.join(REPO, "tests", "data", "player_name_mutants.json")
 NODE = shutil.which("node")
 sys.path.insert(0, os.path.join(REPO, "tools"))
 from size_limits import SCRIPT_BUDGET, SCRIPT_GZIP_BUDGET  # noqa: E402  (every byte budget: tools/size_limits.py)
+sys.path.insert(0, SCRIPTS)
+from private_files import present  # noqa: E402
 
 
 def read(path):
@@ -96,7 +98,7 @@ class TheScript(unittest.TestCase):
 @unittest.skipUnless(NODE, "node is not installed: the name that a person plays under was NOT run (tests/scripts/web_player_name_check.js)")
 class TheCheckThatNodeRuns(unittest.TestCase):
     def test_every_check_holds(self):
-        status, out = run_node(CHECK, MODULE, LOBBY)
+        status, out = run_node(CHECK, MODULE, PAGE)
         self.assertEqual(status, 0, out[-3000:])
         self.assertRegex(out, r"\b[1-9][0-9]* checks, 0 failed")
 
@@ -107,18 +109,21 @@ class TheChecksAreNotVacuous(unittest.TestCase):
     pass, so that a failure is the change's. The whole list runs with tools/mutate.py; the quick tier runs the ones of QUICK (every rule has one) and keeps the list well made."""
 
     FILES = ("tools/size_limits.py", "web/front/name_letters.js", "web/front/player_name.js", "web/lobby.html", "web/rejoin_key.js", "web/alert_core.js", "web/shell.html", "web/front/lobby_rules.js", "web/front/lobby_net.js", "web/front/lobby_chat.js", "web/front/rematch.js", "web/front/game_modes.js", "web/front/game_type.js", "web/front/room_fog.js", "web/front/room_sheet.js", "web/front/seat_menu.js",
-             "web/shapes.js", "web/home/home.js", "web/home/games.js", "web/home/alerts.js", "web/home/alerts.css", "tests/scripts/web_player_name_check.js", "tests/scripts/web_name_check.js", "tests/scripts/web_page_harness.js")
+             "web/shapes.js", "web/home/home.js", "web/home/games.js", "web/home/alerts.js", "web/home/alerts.css", "tests/scripts/web_player_name_check.js", "tests/scripts/web_name_check.js", "tests/scripts/web_page_harness.js")       # (the files that are in the tree: the pages of a site are the site's)
     QUICK = ("fit_without_nfc", "fit_keeps_what_the_wire_refuses", "fit_cuts_a_long_name", "fit_ignores_the_checker", "me_prefers_the_other_name", "me_guest_is_failed", "guest_five_digits", "guest_not_kept_in_storage",
-             "login_not_asked_again", "guest_answer_cached_again", "take_back_keeps_the_guest_name", "question_not_shared", "known_for_a_login", "no_limit_on_the_wait", "late_answer_is_heard", "not_found_is_a_failure", "request_without_the_cookie", "clock_called_as_a_method",
-             "page_seat_connects_without_the_name", "page_name_of_a_new_seat_is_the_rooms", "page_connect_skips_open", "page_rejoin_with_a_name", "page_card_not_read_only", "name_block_lobby_goes_on_without_the_button",
-             "name_block_lobby_hands_on_what_was_typed", "shell_gate_gives_no_name_to_the_game")
+             "login_not_asked_again", "guest_answer_cached_again", "question_not_shared", "known_for_a_login", "no_limit_on_the_wait", "late_answer_is_heard", "not_found_is_a_failure", "request_without_the_cookie", "clock_called_as_a_method")
+    QUICK_PAGES = ("take_back_keeps_the_guest_name", "page_seat_connects_without_the_name", "page_name_of_a_new_seat_is_the_rooms", "page_connect_skips_open", "page_rejoin_with_a_name", "page_card_not_read_only", "name_block_lobby_goes_on_without_the_button",
+                   "name_block_lobby_hands_on_what_was_typed", "shell_gate_gives_no_name_to_the_game")                  # (the mutants of the pages' use of the script: the half of the list that has the front page)
 
     @classmethod
     def setUpClass(cls):
-        with open(SPEC, encoding="utf-8") as f:
-            cls.spec = json.load(f)
+        import mutant_specs  # noqa: E402  (both halves of the list, a tree that has the second)
+        cls.spec = mutant_specs.load(SPEC)
+        cls.quick = cls.QUICK + (cls.QUICK_PAGES if present("tests/data/player_name_server_mutants.json") else ())
         cls.folder = tempfile.mkdtemp(prefix="ants_player_name_mutants.")
         for name in cls.FILES:
+            if not os.path.isfile(os.path.join(REPO, *name.split("/"))):
+                continue
             os.makedirs(os.path.dirname(os.path.join(cls.folder, *name.split("/"))), exist_ok=True)
             shutil.copy(os.path.join(REPO, *name.split("/")), os.path.join(cls.folder, *name.split("/")))
 
@@ -138,7 +143,7 @@ class TheChecksAreNotVacuous(unittest.TestCase):
             self.assertEqual(text.count(m["old"]), 1, "%s: %r is not in %s exactly once" % (m["id"], m["old"][:60], m["file"]))
             self.assertNotEqual(m["old"], m["new"], m["id"])
             self.assertTrue(m["test"].startswith("node tests/scripts/"), m["id"])
-        for needed in self.QUICK:
+        for needed in self.quick:
             self.assertIn(needed, ids, "the quick tier names a mutant that the list does not have: " + needed)
 
     def test_the_copy_with_nothing_changed_passes_every_command(self):
@@ -149,7 +154,7 @@ class TheChecksAreNotVacuous(unittest.TestCase):
     def test_the_quick_mutants_are_seen(self):
         missed = []
         for m in self.spec["mutants"]:
-            if m["id"] not in self.QUICK:
+            if m["id"] not in self.quick:
                 continue
             path = os.path.join(self.folder, *m["file"].split("/"))
             text = read(path)

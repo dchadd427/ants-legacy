@@ -18,6 +18,8 @@ import sys
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 SHELL = os.path.join(REPO, "web", "shell.html")
 SCRIPT = os.path.join(REPO, "web", "countdown_button.js")
 CHECK_JS = os.path.join(REPO, "tests", "scripts", "web_countdown_check.js")
@@ -66,10 +68,13 @@ class ThePage(unittest.TestCase):
         self.assertRegex(in_match.group(1), r"&& !\(Module\._ants_probe && Module\._ants_probe\(60\) >= 0\)$", "a running match whose countdown card is up is not a match to lock the pointer for")
         self.assertIn("if (!isRealFullscreen() && !inMatch) return;", handler, "the browser's fullscreen takes the lock as ever")
 
+    def test_the_web_build_carries_the_script(self):
+        self.assertIn('web/countdown_button.js" "${DIST_DIR}/"', read(os.path.join(REPO, "build_web.sh")))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
     def test_the_image_carries_the_script(self):
         self.assertIn("COPY web/countdown_button.js /usr/share/nginx/html/countdown_button.js", read(os.path.join(REPO, "Dockerfile")))
         self.assertIn("countdown_button.js changelog.html", read(os.path.join(REPO, ".github", "workflows", "ci.yml")))
-        self.assertIn('web/countdown_button.js" "${DIST_DIR}/"', read(os.path.join(REPO, "build_web.sh")))
 
 
 class TheScript(unittest.TestCase):
@@ -107,6 +112,7 @@ class ThePagesOwnCode(unittest.TestCase):
         self.assertIn("0 failures", done.stdout)
 
 
+@needs("tests/scripts/web_countdown_check.py", "tests/scripts/test_web_countdown.sh")          # (the check starts a game server: it is a part of the site's tree)
 class TheBrowserCheck(unittest.TestCase):
     def test_a_missing_page_address_is_status_2(self):
         done = subprocess.run([sys.executable, BROWSER_CHECK], capture_output=True, text=True, timeout=60)
