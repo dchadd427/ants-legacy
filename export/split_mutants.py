@@ -3,7 +3,8 @@
 
     export/split_mutants.py [--repo DIR] [--allow FILE] [--private FILE] [--write] [--public-note NAME=TEXT ...] [--notes FILE] [--why] [NAME ...]
 
-A mutant is PUBLIC when everything it touches is on the public list (export/classify.py): the file it changes, every path in its test command (a test program, a script, a page or a
+A mutant is PUBLIC when everything it touches is on the public list (export/classify.py): the file it changes (not an overlay file under export/overlay/: the exported tree has that file under its
+public name, where the mutant's path does not exist, so a mutant of it is private), every path in its test command (a test program, a script, a page or a
 folder that the command is given), and every CMake target in its `build`. Any other mutant is PRIVATE. A spec whose mutants are all public is left alone; a spec with none stays whole and
 private (its line on export/private.txt); a spec with both is split:
 
@@ -118,6 +119,8 @@ def effective(spec, raw):
 
 def mutant_side(m, sides, targets):
     """('public', None) or ('private', why) for one mutant (its keys after the defaults)"""
+    if m['file'].startswith(C.OVERLAY):                             # the exported tree has an overlay file under its public name only, so a mutant of it cannot run there
+        return 'private', 'changes the overlay file %s' % m['file']
     s, why = side_of_paths([m['file']], sides)
     if s != 'public':
         return 'private', 'changes %s' % why

@@ -10,7 +10,10 @@ Which files go to the public repository, and the checks that keep every file on 
 | `check_export.py` | the scan of words: which public text files still name something private (**report only** for now), and with `--links` the check of the links of the tree that the export makes, with the changelog as `public_changelog.py` writes it (not report only: see below) |
 | `public_changelog.py` | the public `CHANGELOG.md`, made from this one: it leaves out the paragraphs "For operators" and the lines "Details" (the commit range of this repository) and every entry that has nothing else; `check_export.py` reads its text. The first export and the sync of every release (step 13 of the split) write the public file with it; nobody keeps that file by hand |
 | `split_mutants.py` | the split of a list of mutants into a public half and a private half (below); with no argument it checks every list and changes nothing |
-| `overlay/` | public versions of files that must read differently in the public repository: `overlay/<path>` is exported as `<path>`. Today `README.md`, `AGENTS.md`, `SECURITY.md`, `.gitignore`, `.gitattributes`, `.github/CODEOWNERS`, `.github/dependabot.yml` and `docs/ARCHITECTURE.md` (the CI workflow comes with its own change), and files that only the public repository has (`ci/web_check.sh`, below); `overlay/.gitkeep` only keeps the folder and is never exported |
+| `make_tree.py` | the tree that the export makes, in a folder: the public files at their public names, the overlay in place, the public changelog; `--git` makes it a git repository with every file added |
+| `dry_run.sh` | the dry run of the export, as the CI runs it and as it can be run by hand: the lists, the links and the words, then `make_tree.py`, then that tree built and held to its own quick tier (`./run_tests.sh --fast`) |
+| `cutover/ci.yml` | the private workflow of the work repository (Linux only), staged here until the cutover: it is not under `.github/workflows`, so it never runs; see "The two CI files" below |
+| `overlay/` | public versions of files that must read differently in the public repository: `overlay/<path>` is exported as `<path>`. Today `README.md`, `AGENTS.md`, `SECURITY.md`, `.gitignore`, `.gitattributes`, `.github/CODEOWNERS`, `.github/dependabot.yml`, `.github/workflows/ci.yml` and `docs/ARCHITECTURE.md`, and files that only the public repository has (`ci/web_check.sh`, below); `overlay/.gitkeep` only keeps the folder and is never exported |
 
 `export/` itself is private (`private.txt`): the public repository does not describe this one. The lists are the one place that says what is public; no other file repeats them.
 
@@ -47,6 +50,14 @@ A mutant is public when everything it touches is public: the file it changes, ev
 
 A list with no public mutant stays whole, as `NAME_mutants.json`, on `private.txt`. `tools/mutate.py` reads `NAME_mutants.json` together with `NAME_server_mutants.json` when it is there (so does `tests/scripts/mutant_specs.py` for the tests that run some mutants themselves), and a tree that has only the first half runs that. `tests/scripts/test_mutant_specs.py` checks that every mutant of both halves applies; `tests/scripts/test_export_split_mutants.py` fails when a list is mixed or on the wrong list, which is how a new list with a private mutant in it is found.
 
+## The two CI files
+
+The public repository's workflow is `overlay/.github/workflows/ci.yml`: the five required checks on five platforms (Linux GCC, macOS Apple clang, Windows MSVC 2022 and 2026, and **Web (Emscripten)**, which runs `ci/web_check.sh` in the pinned Emscripten image), with the game's tests only: no server, no site, no image, no deploy, no secret. `tests/scripts/test_ci_workflow.py` holds it to its promises (the file it reads is the overlay's here and `.github/workflows/ci.yml` in the exported tree; the machinery that it shares with the tests below is `tests/scripts/ci_workflow.py`).
+
+The work repository's own workflow is Linux only and stays staged in `cutover/ci.yml` until the cutover, because `main`'s branch protection needs the five names of the live `.github/workflows/ci.yml` (today's five-platform workflow) until then. It has the quick tier, the dry run of the export, the tests that CMake labels `private` (`ctest -L private`: `cmake/private.cmake` and `tests/test_app_server/CMakeLists.txt` give the labels), the server's script suites, the python tests of the files that `private.txt` lists (three slices), and the image legs, which are the live file's word for word. Its required names are "Quick tier", "Export dry run", "Linux (private tests)" and "Web (Docker images)". `tests/scripts/test_ci_workflow_private.py` holds the live file and the staged one; a job that both have (the image legs, the dry run) must read the same in both until the cutover, and the test fails when one changes alone.
+
+The live file has one job of the future already: **Export dry run** (`dry_run.sh`), so that a change that breaks the public tree fails in its pull request. It is not a required check. At the cutover the staged file takes the live one's place and the five-platform jobs go to the public repository (steps 13 to 15 of the split).
+
 ## The web build, and the Web check of the public repository
 
 `build_web.sh` is public and builds the game page, the Map Maker, the sprite and sound catalog and the map core into `dist/`; the pages load the stub `web/site_hooks.js` and nothing of a site. `build_site.sh` (private) is the site's build: it runs `build_web.sh`, reads the stamps that it left in `build_web/stamps.sh` and adds the site's files, with `web/site/` in the stub's place. `tools/serve_web.py` (public) serves a `dist/` of either with the headers and page addresses of the site.
@@ -59,7 +70,7 @@ The exported tree has no server, so the build and the test runners of the public
 
 | Private file | Read by | What it holds |
 |---|---|---|
-| `cmake/private.cmake` | `CMakeLists.txt` (`include(cmake/private.cmake OPTIONAL)`, at its end) | the game server's libraries, programs and tests: SQLite, the database layer, the control interface, the server, the history service, the picture maker, `tests/test_db`, `test_ctl`, `test_server`, and `test_app_server` (the application tests that run a real room manager) |
+| `cmake/private.cmake` | `CMakeLists.txt` (`include(cmake/private.cmake OPTIONAL)`, at its end) | the game server's libraries, programs and tests: SQLite, the database layer, the control interface, the server, the history service, the picture maker, `tests/test_db`, `test_ctl`, `test_server`, and `test_app_server` (the application tests that run a real room manager); and the CTest label `private` on every one of those tests (`ctest -L private`), with `db`, `ctl`, `server` and `app_server` for the parts |
 | `tests/suites_server.sh` | `run_tests.sh` (`define_suites`, before the E2E suite) | the `suite` lines of the server's tests and scripts; `--fast` and the tier options select them like any other |
 | `tests/scripts/costs_private.py` | `tests/scripts/run_python_tests.py` (at import) | the `COSTS`, `SHARDS` and `LINUX_ONLY` entries of the python tests that the exported tree does not have |
 | `tools/size_limits_private.py` | `tools/size_limits.py` (the end of the file adds its names when it is there) | the byte budgets of the pages that only this repository has (the front page, the match pages, the map pages, the Map Maker's site half and the tests of them) |
@@ -100,13 +111,14 @@ A file that must read differently in the public repository is two files: the wor
 | `SECURITY.md` | the scope: the game and the web client |
 | `.gitignore`, `.gitattributes` | the lines of the server's and the site's folders (`test_export_docs.py` holds each to the working copy: the public one has only lines of it, and fewer) |
 | `.github/CODEOWNERS`, `.github/dependabot.yml` | the maintainer on every line, no container file; GitHub Actions only |
+| `.github/workflows/ci.yml` | the five platforms and the Web check of the public repository: no job for the game server, the images or the stack, and the python tests of the public files only (the work repository's own workflow is `cutover/ci.yml`) |
 | `docs/ARCHITECTURE.md` | the folders, layers and programs of the server and the site (the one block of its tree mixes them); the same sections |
 
 A file that is the same in both is written so that it names nothing private: `THIRD_PARTY_NOTICES.md` has no server code (`THIRD_PARTY_NOTICES_SERVER.md`, private, has it, and the site's Legal page names it for visitors), and a public document links no private one: where a private page holds the detail, the sentence says what it is in general terms ("the game server's documentation"), never a link or a file name. `CHANGELOG.md` is one file here and the public one is made from it by `public_changelog.py`, so it keeps its paragraphs for operators and its commit ranges; a line for players that links a private document is reworded in the file itself, because the links check reads the text that the script makes.
 
 ## What is not here yet
 
-The scripts that make the export itself (the first export with history, the export of a release, the full check of the exported tree) and the overlay file of the CI workflow are added by later changes.
+The scripts that make the export itself (the first export with history, the export of a release, the full check of the exported tree) are added by later changes; `make_tree.py` and `dry_run.sh` make the tree and check it already.
 
 ## Left over from the site seam (step 6)
 

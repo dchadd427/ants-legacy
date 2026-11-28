@@ -330,6 +330,7 @@ tests/scripts/costs_private.py
 tests/scripts/test_runners_private.py
 tests/scripts/test_hygiene_private.py
 tests/scripts/test_ci_light_private.py
+tests/scripts/test_ci_workflow_private.py
 tests/scripts/test_name_letters_hub.py
 tests/scripts/test_release_tool_site.py
 tools/hygiene_private.py

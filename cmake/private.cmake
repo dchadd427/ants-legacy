@@ -20,3 +20,11 @@ if(NOT EMSCRIPTEN)
         endif()
     endif()
 endif()
+
+# CTest labels: `ctest -L private` runs exactly the tests of this file (the private CI's ctest leg) and nothing of the game's; a part has its own label too (`-L server`, `-L db`, `-L ctl`, `-L app_server`).
+# A label of a directory is a label of each of its tests, apart from a test that has a WORKING_DIRECTORY of its own: tests/test_app_server/CMakeLists.txt gives its four their labels itself.
+if(BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests" AND NOT EMSCRIPTEN)
+    set_property(DIRECTORY tests/test_db PROPERTY LABELS "private;db")
+    set_property(DIRECTORY tests/test_ctl PROPERTY LABELS "private;ctl")
+    set_property(DIRECTORY tests/test_server PROPERTY LABELS "private;server")
+endif()

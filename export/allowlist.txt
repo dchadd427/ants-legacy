@@ -236,6 +236,7 @@ tests/e2e/**
 
 # tests/scripts: tests of the game
 tests/scripts/browser_process.py
+tests/scripts/ci_workflow.py
 tests/scripts/devtools_client.py
 tests/scripts/fake_media.js
 tests/scripts/lvl_core_check.js
