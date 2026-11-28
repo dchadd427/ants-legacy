@@ -26,13 +26,15 @@ Work that is not released yet is written in the same template under a heading th
 `tools/release.py X.Y.Z "title"` turns that heading into "## vX.Y.Z - date - title" and refuses when there is no "## Next" or it is empty.
 -->
 
-## Next
+## v0.23.1 - 2026-11-28 - Times in your own time zone
 
 **For players:**
 - **Every date and time is in your own time zone, on a 12-hour clock.** The times and day dividers of the chat, the match history and the replay pages, the Map Maker's lists, the build's time in the Menu, and the date of your nickname follow your browser's time zone and always show AM or PM, whatever language or clock setting your device has.
 
 **For operators:**
 - The admin page shows every moment (its lists and logs, the Status card, the matches that run, the next and last start of a schedule) in the viewer's own time zone on a 12-hour clock, not in Pacific time. The Analytics tab does too for its moments (when the counter began, the last event, "Updated"); its days stay Pacific days, because the hub keeps one sum for each Pacific day and no hour of an event, and the chart, the table, the range and the list of errors now say "Pacific time". A schedule's times of the day are still the Pacific clock (the server follows the change between standard and daylight time) and are written and typed in 12 hours ("6:30 PM").
+
+**Details:** [commits](https://github.com/dchadd427/ants-server/compare/f1972e96...d17156a8)
 
 ## v0.23.0 - 2026-11-28 - Your own ants stay where you sent them
 
