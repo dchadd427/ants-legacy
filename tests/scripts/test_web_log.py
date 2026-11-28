@@ -66,6 +66,14 @@ def cut_files(folder):
     return sorted((n for n in files_of(folder) if n != "web.log"), key=lambda n: (os.stat(os.path.join(folder, n)).st_mtime_ns, n))
 
 
+def size_of(path):
+    """The size of a file, None while it is not there (a cut has moved the live file and the web server has not opened a new one yet)."""
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return None
+
+
 def lines_of(folder):
     """Every line of the log, the cut files oldest first and the live file last."""
     out = []
@@ -209,11 +217,17 @@ class TheLogFolder(unittest.TestCase):
 
     def test_a_cut_while_the_web_server_is_writing_loses_no_line(self):
         server = Server(self, tick=0.2)
-        for i in range(80):
-            server.request("line%03d" % i)
+        live = os.path.join(self.folder, "web.log")
+        sent = []
+        end = time.time() + 30
+        while (len(sent) < 80 or len(cut_files(self.folder)) < 3) and time.time() < end:      # (the web server writes until three cuts were made while it did: a busy machine that delays the loop only makes this longer)
+            sent.append("line%04d" % len(sent))
+            server.request(sent[-1])
             time.sleep(0.01)
-        self.assertGreaterEqual(len(cut_files(self.folder)), 3)
-        self.assertEqual(lines_of(self.folder), ["line%03d" % i for i in range(80)])
+        self.assertGreaterEqual(len(cut_files(self.folder)), 3, (len(sent), server.said[-3:]))
+        # the loop cuts what is written after the last request at its next tick: the lines are all in the files, for good, when the live file is empty again (the web server has opened it anew, after the cut that took the last lines)
+        self.assertTrue(self.wait_for(lambda: size_of(live) == 0), (files_of(self.folder), server.said[-3:]))
+        self.assertEqual(lines_of(self.folder), sent)
 
     def test_the_web_server_is_told_after_a_real_cut_only(self):
         server = Server(self, tick=0.3)

@@ -933,14 +933,22 @@ ok = ok and d["local"]["total"] == 120 and d["online"]["total"] == 1 and sum(h[1
 sys.exit(0 if ok else 1)'; echo $?)"
 check "the log of the first start says that the counters are new, and the server wrote no site-stats.json" "$(grep -q 'site statistics: the database has none yet, counting from' "$WORK/server.log" && [ ! -e "$STATS_FILE" ] && [ ! -e "$STATS_FILE.tmp" ]; echo $?)"
 STATS_BEFORE="$(db_stats "$STATS_DB" | python3 -c 'import sys, json; d = json.load(sys.stdin); print(d["since"], d["online"]["total"], d["local"]["total"])')"
-start_stats_server() {      # start_stats_server LOG [RESULTS-DIR [OPTION...]]: a server over a results folder (the same one by default), on a WebSocket port of its own (WS2); waits for it
+start_stats_server() {      # start_stats_server LOG [RESULTS-DIR [OPTION...]]: a server over a results folder (the same one by default), on a WebSocket port of its own (WS2); waits for it and for what it says of the statistics
     local log="$1" dir="${2:-$WORK/results}"
     shift 2> /dev/null; shift 2> /dev/null
     WS2="$(free_port)"
     "$SERVER" --maps "$ROOT/Original-Ants/Maps" --port "$(free_port)" --ws-port "$WS2" --results-dir "$dir" "$@" > "$log" 2>&1 &
     SERVER_PID=$!
     for _ in $(seq 1 50); do
-        [ "$(code_of "http://127.0.0.1:$WS2/busy")" = "200" ] && return 0
+        if [ "$(code_of "http://127.0.0.1:$WS2/busy")" = "200" ]; then
+            # the door answers in a pass of the server's loop and what the statistics found is logged at the end of the first pass: a log that is read at once may not have the line yet
+            for _ in $(seq 1 $((50 * TIME_SCALE))); do
+                grep -q 'site statistics: ' "$log" && return 0
+                sleep 0.1
+            done
+            log_tail "the log of the server has no line about the site statistics" "$log"
+            return 1
+        fi
         kill -0 "$SERVER_PID" 2> /dev/null || break
         sleep 0.1
     done
