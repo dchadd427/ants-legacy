@@ -516,7 +516,7 @@ class TheJobsBehindTheRequiredNames(unittest.TestCase):
 
 class TheLinuxImage(unittest.TestCase):
     """The Linux jobs run on Ubuntu 24.04 (GCC 13), not on `ubuntu-latest`, so that the compiler under the required check changes only with the workflow: the default image is Ubuntu 26.04 with GCC 15
-    now, which the code also builds with. The jobs that build and the small job behind "Linux (GCC)" stay on one image; moving to another is a change of the workflow and of this test."""
+    now, whose build stops under -Werror at src/ants_net/turn.cpp (a -Wstringop-overflow warning). The jobs that build and the small job behind "Linux (GCC)" stay on one image; moving to another is a change of the workflow and of this test."""
 
     def test_the_linux_jobs_run_on_ubuntu_24_04_and_not_on_the_default_image(self):
         for job in ("linux_tests", "linux"):
