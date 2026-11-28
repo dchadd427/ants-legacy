@@ -250,7 +250,8 @@ tests/scripts/run_python_tests.py
 tests/scripts/test_bot_names.py
 tests/scripts/test_browser_process.py
 tests/scripts/test_check_doc_move.py
-tests/scripts/test_ci_*
+tests/scripts/test_ci_light.py
+tests/scripts/test_ci_workflow.py
 tests/scripts/test_cmake_*
 tests/scripts/test_community_maps.py
 tests/scripts/test_desktop_icon.py
@@ -447,7 +448,9 @@ tools/ci_light.sh
 tools/community_maps.py
 tools/dump_table4.py
 tools/extract_movement_tables.py
-tools/gen_*
+tools/gen_bot_names.py
+tools/gen_food_footprints.cpp
+tools/gen_name_letters.py
 tools/hud_art/**
 tools/library_*
 tools/lvl_tool.cpp
@@ -506,6 +509,7 @@ web/front/mapmaker_tools.js
 web/front/mapmaker_view.js
 web/front/name_letters.js
 web/front/player_name.js
+web/front/preview_treasure.png
 web/front/rematch.*
 web/front/test_game.js
 web/game_*

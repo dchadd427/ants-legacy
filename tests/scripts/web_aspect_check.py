@@ -355,10 +355,10 @@ PURE_CHECKS = r"""
   ['', '4', '9', '-1', '00', '01', '1 ', 'a', '1.5', '10'].forEach(function (v) { eq(ja('?join=/ws&seat=' + encodeURIComponent(v)), ['--join-url', 'ws://play.example/ws'], 'seat ' + JSON.stringify(v) + ' is refused'); });
   eq(ja('?join=/ws&name=Alice'), ['--join-url', 'ws://play.example/ws', '--name', 'Alice'], 'a name');
   eq(ja('?join=/ws&name=%20%20Bob%20%20'), ['--join-url', 'ws://play.example/ws', '--name', 'Bob'], 'a name is trimmed');
-  eq(ja('?join=/ws&name=Zo%C3%AB'), ['--join-url', 'ws://play.example/ws', '--name', 'Zo'], 'a name keeps printable ASCII only');
+  eq(ja('?join=/ws&name=Zo%C3%AB'), ['--join-url', 'ws://play.example/ws', '--name', 'Zo\u00eb'], 'a name keeps printable ASCII and the letters of the table (front/name_letters.js)');
   eq(ja('?join=/ws&name=a%09b%0Ac'), ['--join-url', 'ws://play.example/ws', '--name', 'abc'], 'control characters are dropped from a name');
   eq(ja('?join=/ws&name=' + 'n'.repeat(40)), ['--join-url', 'ws://play.example/ws', '--name', 'n'.repeat(32)], 'a name is cut at 32 characters');
-  eq(ja('?join=/ws&name=%C3%AB%C3%AB'), ['--join-url', 'ws://play.example/ws'], 'a name with nothing printable left is left out');
+  eq(ja('?join=/ws&name=%E2%82%AC%E2%82%AC'), ['--join-url', 'ws://play.example/ws'], 'a name with nothing printable and no letter of the table left is left out');
   eq(ja('?join=/ws&name=%20%20'), ['--join-url', 'ws://play.example/ws'], 'a name of blanks is left out');
   ['1', '0', 'true', '', '2', 'yes'].forEach(function (v) { eq(J('?embed=' + v, false, 'h'), { args: [] }, 'embed=' + v + ' is nothing (the pages that were framed are gone: no frame, no audio argument)'); });
   eq(ja('?embed=1&join=/ws&room=r'), ['--join-url', 'ws://play.example/ws', '--room', 'r'], 'embed and join together: the embed is left out');

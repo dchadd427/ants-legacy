@@ -9,8 +9,8 @@
 #   CHANGELOG.md, README.md
 #   tests/data/*_mutants.json   the lists of mutants (a file in a folder below tests/data is not one)
 #   tests/scripts/test_web_*, tests/scripts/web_*      the tests of the pages and their checks (a file in a folder below tests/scripts is not one), except the files named below
-# Anything else makes it `full`: VERSION, CMakeLists.txt, cmake/, src/, include/, tools/, hub/, the Dockerfiles and compose files, .github/, third_party/, Community-Maps/, Original-Ants/,
-# run_tests.*, the C++ tests, the other tests of tests/scripts (the macOS job runs most of them and the two shell suites), and every path not listed. Unknown is full. A run that is not a
+# Anything else makes it `full`: VERSION, CMakeLists.txt, cmake/, src/, include/, tools/, the build and deploy files, .github/, third_party/, Community-Maps/, Original-Ants/,
+# run_tests.*, the C++ tests, the other tests of tests/scripts (the macOS job runs most of them and the shell suites), and every path not listed. Unknown is full. A run that is not a
 # pull request (a push to main, a manual run), a commit that is not a full commit id, a history without a merge base with the base, a failing git and a pull request with no
 # changed file are full too. So is every pull request whose base branch is main, whatever it changes, and one whose base branch is not named (BASE_REF empty or with a character that a branch
 # name of this repository does not use): the full checks are the gate of main, and the light checks are for the branches that feed it.
@@ -19,10 +19,11 @@
 # A pull request that gets another base branch is judged again: the workflow's `pull_request` trigger has the type `edited`, which a change of base is one of, and the run that starts has the new base commit.
 #
 # Light means: the macOS job and both Windows jobs have nothing to build (the Linux jobs and the web job run as always). Those jobs build the game and run the C++ tests (ctest, on all three
-# systems), the tool self-tests, the E2E runner and, on macOS, the two shell suites; the files of the light kinds that THESE read or run are the exceptions in is_light below, so that no light
-# file is read by a program or a shell suite of the skipped jobs (a test, tests/scripts/test_ci_light.py, finds the C++ tests and the shell suites that name a file of web/ or docs/ and fails when
-# one is not in that list). What macOS also reads is checked by its python tests (the document, version and spec checks read every document, page and list of mutants; the page tests read the
-# pages): Linux runs all of the python tests in a light run too, and the next full run (a pull request into main, a push to main) runs them on macOS (docs/WORKFLOW.md, "Light checks for web and document pull requests").
+# systems), the tool self-tests, the E2E runner and, on macOS, the shell suites; the files of the light kinds that THESE read or run are the exceptions, so that no light file is read by a
+# program or a shell suite of the skipped jobs. A tree whose skipped jobs read such files lists them in tools/ci_light_private.sh (is_read_by_skipped_jobs), where a test finds the C++ tests and
+# the shell suites that name a file of web/ or docs/ and fails when one is not listed; a tree whose skipped jobs read none has no such file. What macOS also reads is checked by its python tests
+# (the document, version and spec checks read every document, page and list of mutants; the page tests read the pages): Linux runs all of the python tests in a light run too, and the next
+# full run (a pull request into main, a push to main) runs them on macOS (docs/WORKFLOW.md, "Light checks for web and document pull requests").
 # The decision and every changed file are printed (the paths in a quoted form, so that no line of the log can begin with a workflow command), and `light=true` or `light=false` is appended to
 # the file that GITHUB_OUTPUT names. The commit ids come from the environment (never from an argument or a command line built from text of the pull request); the exit status is 0 whatever
 # the decision.
@@ -41,22 +42,21 @@ finish() {      # finish true|false REASON
     exit 0
 }
 
+# The light kinds that a program of the skipped jobs reads are named by tools/ci_light_private.sh, which defines is_read_by_skipped_jobs PATH (0 when the path is one of them).
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" > /dev/null 2>&1 && pwd)
+if [ -f "$here/ci_light_private.sh" ]; then
+    . "$here/ci_light_private.sh"
+else
+    is_read_by_skipped_jobs() { return 1; }
+fi
+
 is_light() {    # is_light PATH: 0 when the path is one of the light kinds and no program of the macOS and Windows jobs reads it
+    # ---- of the light kinds, and read or run by the jobs that a light pull request skips ----
+    if is_read_by_skipped_jobs "$1"; then
+        return 1
+    fi
+    # ---- the light kinds ----
     case "$1" in
-        # ---- of the light kinds, and read or run by the jobs that a light pull request skips ----
-        # the pictures of the six original maps (ctest, on all three systems: test_map_list needs them) and the rules of the lobby page (the server script of the macOS job:
-        # a grep and the page harness)
-        web/front/lobby_rules.js | web/front/preview_*.png) return 1 ;;
-        # the server script of the macOS job (tests/scripts/test_ants_server.sh): it reads the two pages, web_fill_check.js runs their code, and web_lobby_server_check.js and
-        # web_lobby_handoff_check.js run the lobby page against the real server and the native game, and web_lobby_four_colors_check.js plays its four colors (with web_home_games_rig.js), in the fake browser of web_page_harness.js (shapes.js; the scripts of front/ and home/ that the
-        # harness loads: the seat-key reader, the codec of the protocol, the name of the person, the chat, the rematch strip, the game modes and types, the map picker, Home and the Games list)
-        web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 1 ;;
-        web/front/lobby_net.js | web/front/name_letters.js | web/front/lobby_chat.js | web/front/player_name.js | web/front/rematch.js | web/front/game_modes.js | web/front/game_type.js | web/front/room_fog.js | web/front/room_sheet.js | web/front/seat_menu.js | web/front/map_picker.js) return 1 ;;
-        web/home/home.js | web/home/games.js) return 1 ;;
-        # the alerts (docs/HOME_SCREEN.md "Alerts"): the page harness loads the shared script, and the front page's part when it loads the parts after the first paint
-        web/alert_core.js | web/home/alerts.js) return 1 ;;
-        tests/scripts/web_fill_check.js | tests/scripts/web_lobby_server_check.js | tests/scripts/web_lobby_handoff_check.js | tests/scripts/web_lobby_four_colors_check.js | tests/scripts/web_home_games_rig.js | tests/scripts/web_page_harness.js) return 1 ;;
-        # ---- the light kinds ----
         web/* | docs/*) return 0 ;;
         CHANGELOG.md | README.md) return 0 ;;
         tests/data/*/*) return 1 ;;

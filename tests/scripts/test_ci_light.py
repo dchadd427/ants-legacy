@@ -5,14 +5,13 @@ It is run on real git repositories made here (a base commit, a pull request's co
 the case of names (macOS, Windows) cannot make `Web/a.js` and `web/a.js` one file: the decision, the file list it prints, the line it appends to GITHUB_OUTPUT.
 The rules are the ones that docs/WORKFLOW.md states; what these tests hold:
   - every changed file must be a page, a document, a list of mutants or a page test for `light`; one other file makes it `full`, whatever else changes with it, and an unknown path is full;
-  - of those kinds, the files that the jobs a light pull request skips read or run are full (the C++ tests of ctest, the E2E runner and the macOS script suites read a few pages: they are
-    listed here with who reads them, and a scan of the sources finds a read that is not listed);
+  - of those kinds, the files that the jobs a light pull request skips read or run are full: a tree names them in tools/ci_light_private.sh (a tree whose skipped jobs read none has no such file),
+    and the script asks that file first (a made-up one here; the working repository's own list is held by a test of its own, with a scan of the sources for a read that is not listed);
   - what is compared is the pull request's own change (against the MERGE BASE: a base that moved on, with a change of its own, does not make the pull request full), a renamed file counts under
     both names (a source file renamed into docs/ is full), a deleted file counts;
   - the change is compared with the pull request's OWN base only (the base commit that the run is given), not with main: a pull request against a branch that holds code which main lacks is judged
     by what it adds to that branch; the workflow runs again when a pull request is edited (a new base branch is an edit), and the run then has the new base commit;
-  - a table of change types (documents, pages, the hub, python tests, nginx and compose files, C++ sources, CMake, the workflow and the tools) gives the answer for each and the jobs of the workflow
-    that run for it (TheChangeTypes);
+  - a table of change types (documents, pages, python tests, C++ sources, CMake, the workflow and the tools) gives the answer for each;
   - anything that is not a pull request with two full commit ids and at least one changed file is full, and the script never fails (a failing git is full);
   - the log cannot be made to carry a workflow command (a path is printed quoted, after a word), and the commit ids are only taken from the environment.
 """
@@ -26,71 +25,30 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, HERE)
-from private_files import needs  # noqa: E402
 SCRIPT = os.path.join(REPO, "tools", "ci_light.sh")
 GIT_ENV = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@example.org")
 
-LIGHT = ["web/index.js", "web/front/x.css", "web/a/b/c/d.html", "docs/WORKFLOW.md", "docs/legacy/x.c", "docs/img/p.png", "CHANGELOG.md", "README.md", "tests/data/home_chat_mutants.json",
-         "tests/data/x_mutants.json", "tests/scripts/test_web_home_chat.py", "tests/scripts/test_web_aspect.sh", "tests/scripts/web_home_chat_check.js", "tests/scripts/web_routes_check.py",
-         "tests/scripts/web_home_screen_check.js", "tests/scripts/test_web_lobby_net.py", "web/home/chat.js", "web/home/home.css", "web/home/games.css", "web/front/lobby_chat.css",
-         "web/front/mapmaker_app.js", "web/front/bot_names.js", "web/front/preview_notes.txt", "web/matches.html", "web/history_page.js"]
-# Of the light kinds and nevertheless full, with who reads them (the jobs that a light pull request skips: ctest on all three systems, and the script suites of the macOS job). The scan in
-# TheSkippedJobsReadNoLightFile finds the reads in the sources; this table is what it compares them with, and each file here must be full in tools/ci_light.sh.
-RULES_JS, LOBBY_NET_JS = "web/front/lobby_rules.js", "web/front/lobby_net.js"
-NATIVE_READS = {
-    RULES_JS: "test_ants_server.sh (a grep, and the page harness)",
-    "web/front/preview_tiny.png": "ctest: test_map_list (the six original maps: tiny, small, medium, gauntlet, treasure, islands)",
-    "web/front/preview_islands.png": "ctest: test_map_list",
-    "web/lobby.html": "test_ants_server.sh (a grep, web_fill_check.js, the page harness)",
-    "web/shell.html": "test_ants_server.sh (a grep, web_fill_check.js)",
-    "web/shapes.js": "test_ants_server.sh: web_lobby_server_check.js",
-    "web/rejoin_key.js": "test_ants_server.sh: the page harness (web_name_check.js and the lobby checks load it as the page does)",
-    LOBBY_NET_JS: "test_ants_server.sh: web_lobby_server_check.js, web_lobby_handoff_check.js, the page harness",
-    "web/front/player_name.js": "test_ants_server.sh: the page harness",
-    "web/front/name_letters.js": "test_ants_server.sh: the page harness (the letters of a name, which the codec and the person read)",
-    "web/front/lobby_chat.js": "test_ants_server.sh: the page harness",
-    "web/front/rematch.js": "test_ants_server.sh: the page harness",
-    "web/front/game_modes.js": "test_ants_server.sh: the page harness",
-    "web/front/game_type.js": "test_ants_server.sh: the page harness",
-    "web/front/room_fog.js": "test_ants_server.sh: the page harness",
-    "web/front/room_sheet.js": "test_ants_server.sh: the page harness",
-    "web/front/seat_menu.js": "test_ants_server.sh: the page harness",
-    "web/front/map_picker.js": "test_ants_server.sh: the page harness (the checks that ask for the picker)",
-    "web/home/home.js": "test_ants_server.sh: the page harness",
-    "web/home/games.js": "test_ants_server.sh: the page harness (the Games list)",
-    "web/home/alerts.js": "test_ants_server.sh: the page harness (the alerts sheet and the join alert)",
-    "web/alert_core.js": "test_ants_server.sh: the page harness (the switches and the tab alert that the page loads)",
-    "tests/scripts/web_fill_check.js": "test_ants_server.sh",
-    "tests/scripts/web_lobby_server_check.js": "test_ants_server.sh",
-    "tests/scripts/web_lobby_handoff_check.js": "test_ants_server.sh",
-    "tests/scripts/web_lobby_four_colors_check.js": "test_ants_server.sh",
-    "tests/scripts/web_home_games_rig.js": "test_ants_server.sh: web_lobby_four_colors_check.js",
-    "tests/scripts/web_page_harness.js": "test_ants_server.sh: web_lobby_server_check.js",
-}
-FULL = ["VERSION", "CMakeLists.txt", "cmake/x.cmake", "src/ants_sim/a.cpp", "include/ants_sim/a.hpp", "tools/ci_light.sh", "tools/mutate.py", "hub/server.py", "Dockerfile", "Dockerfile.server",
-        "Dockerfile.hub", "docker/nginx.conf", "docker-compose.stack.yml", ".github/workflows/ci.yml", ".github/FUNDING.yml", "third_party/sqlite/x.c", "Community-Maps/Map.lvl",
-        "Original-Ants/Maps/TINY.LVL", "run_tests.sh", "run_tests.bat", "build_web.sh", "start_game.sh", "AGENTS.md", "LICENSE", "THIRD_PARTY_NOTICES.md", ".gitignore", ".dockerignore", "a_new_file",
-        "tests/test_sim/test_x.cpp", "tests/common/x.hpp", "tests/e2e/x.cpp", "tests/CMakeLists.txt",
-        "tests/scripts/test_hub_login.py", "tests/scripts/test_ants_server.sh", "tests/scripts/test_start_game.sh", "tests/scripts/e2e_deadlines.sh", "tests/scripts/quick_http.py",
-        "tests/scripts/run_python_tests.py", "tests/scripts/test_ci_workflow.py", "tests/scripts/fake_hub.js", "tests/scripts/lvl_core_check.js", "tests/scripts/sub/web_x.js",
-        "tests/scripts/sub/test_web_x.py", "tests/scripts/README", "tests/scripts/test_web_x.txt.orig/y", "tests/data/game_menu_match.json", "tests/data/x.csv",
+LIGHT = ["web/index.js", "web/front/x.css", "web/a/b/c/d.html", "docs/WORKFLOW.md", "docs/legacy/x.c", "docs/img/p.png", "CHANGELOG.md", "README.md", "tests/data/x_mutants.json",
+         "tests/data/y_mutants.json", "tests/scripts/test_web_x.py", "tests/scripts/test_web_aspect.sh", "tests/scripts/web_x_check.js", "tests/scripts/web_routes_check.py",
+         "web/front/mapmaker_app.js", "web/front/bot_names.js", "web/x.html", "web/x.js"]
+FULL = ["VERSION", "CMakeLists.txt", "cmake/x.cmake", "src/ants_sim/a.cpp", "include/ants_sim/a.hpp", "tools/ci_light.sh", "tools/mutate.py", ".github/workflows/ci.yml", ".github/FUNDING.yml",
+        "third_party/lib/x.c", "Community-Maps/Map.lvl", "Original-Ants/Maps/TINY.LVL", "run_tests.sh", "run_tests.bat", "build_web.sh", "start_game.sh", "AGENTS.md", "LICENSE",
+        "THIRD_PARTY_NOTICES.md", ".gitignore", ".dockerignore", "a_new_file", "tests/test_sim/test_x.cpp", "tests/common/x.hpp", "tests/e2e/x.cpp", "tests/CMakeLists.txt",
+        "tests/scripts/test_x.py", "tests/scripts/test_x.sh", "tests/scripts/test_start_game.sh", "tests/scripts/e2e_deadlines.sh", "tests/scripts/quick_http.py",
+        "tests/scripts/run_python_tests.py", "tests/scripts/test_ci_workflow.py", "tests/scripts/fake_x.js", "tests/scripts/lvl_core_check.js", "tests/scripts/sub/web_x.js",
+        "tests/scripts/sub/test_web_x.py", "tests/scripts/README", "tests/scripts/test_web_x.txt.orig/y", "tests/data/x.json", "tests/data/x.csv",
         "tests/data/lvl_core/x_mutants.json", "tests/data/sub/x_mutants.json", "tests/data/mutants.json", "tests/data/x_mutants.json.bak", "webx/a.js", "docsx/a.md", "README.md.old",
-        "CHANGELOG.md/x", "x/web/a.js", "x/docs/a.md", "Web/a.js", "DOCS/a.md", "asset_catalog/x.png", "tools/web/x.js", "tests/scripts/mini_websocket.js"] + sorted(NATIVE_READS)
+        "CHANGELOG.md/x", "x/web/a.js", "x/docs/a.md", "Web/a.js", "DOCS/a.md", "asset_catalog/x.png", "tools/web/x.js", "tests/scripts/mini_websocket.js"]
 
 
-# What each kind of change does in the workflow: the files of a typical pull request of that kind, the answer of the script, and the jobs of the workflow that then do NOT run (the others run).
-# macos_tests and windows_tests are the only jobs that a light answer skips; their small jobs (macos, windows_2022, windows_2026) run and say so, and every other job of the workflow runs.
-SKIPPED_WHEN_LIGHT = ["macos_tests", "windows_tests"]
+# What each kind of change does in the workflow: the files of a typical pull request of that kind, and the answer of the script (the jobs that the answer skips are held by a test of the working
+# repository's workflow).
 CHANGE_TYPES = [
     ("documents only", ["docs/WORKFLOW.md", "CHANGELOG.md"], True),
-    ("web pages only", ["web/home/chat.css", "web/home/chat.js", "web/front/mapmaker_app.js"], True),
-    ("page tests and their mutant lists only", ["tests/scripts/test_web_home_chat.py", "tests/data/home_chat_mutants.json"], True),
-    ("a page that the macOS script suite reads", ["web/lobby.html"], False),
-    ("the hub only", ["hub/server.py", "Dockerfile.hub"], False),
-    ("python tests only (not page tests)", ["tests/scripts/test_hub_login.py"], False),
-    ("nginx and compose files only", ["docker/nginx.conf", "docker-compose.stack.yml"], False),
+    ("web pages only", ["web/x.css", "web/x.js", "web/front/mapmaker_app.js"], True),
+    ("page tests and their mutant lists only", ["tests/scripts/test_web_x.py", "tests/data/x_mutants.json"], True),
+    ("python tests only (not page tests)", ["tests/scripts/test_x.py"], False),
     ("C++ in src/", ["src/ants_app/main.cpp"], False),
     ("C++ of the simulation", ["src/ants_sim/a.cpp", "include/ants_sim/a.hpp"], False),
     ("CMake", ["CMakeLists.txt", "cmake/x.cmake"], False),
@@ -98,13 +56,6 @@ CHANGE_TYPES = [
     ("the tools", ["tools/ci_light.sh", "tools/mutate.py"], False),
     ("a document and one source file", ["docs/WORKFLOW.md", "src/a.cpp"], False),
 ]
-
-
-try:
-    import yaml
-except ImportError:                                                                        # (macOS runners have no PyYAML: the table of the script alone is checked there)
-    yaml = None
-
 
 
 class Gitlink:
@@ -118,8 +69,11 @@ def run(cmd, cwd, **kwargs):
     return subprocess.run(cmd, cwd=cwd, env=kwargs.pop("env", GIT_ENV), capture_output=True, text=True, **kwargs)
 
 
-@unittest.skipUnless(shutil.which("bash") and shutil.which("git"), "bash and git are needed")
-class Decision(unittest.TestCase):
+class Rig:
+    """The repositories of a test: the helpers that a test of the decision uses (the working repository's own test uses them too, with its own pages)."""
+
+    script = SCRIPT
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -169,7 +123,7 @@ class Decision(unittest.TestCase):
             del environment[name]
         if os.path.exists(self.out_file):
             os.remove(self.out_file)
-        done = subprocess.run(["bash", SCRIPT], cwd=self.root, env=environment, capture_output=True, text=True, timeout=120)
+        done = subprocess.run(["bash", self.script], cwd=self.root, env=environment, capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, "the script never fails: " + done.stdout + done.stderr)
         lines = []
         if os.path.exists(self.out_file):
@@ -182,6 +136,8 @@ class Decision(unittest.TestCase):
     def classes(self, out):
         return {m.group(2): m.group(1) for m in re.finditer(r"(?m)^  (light|FULL) +(\S+)$", out)}
 
+@unittest.skipUnless(shutil.which("bash") and shutil.which("git"), "bash and git are needed")
+class Decision(Rig, unittest.TestCase):
     def test_the_light_kinds_are_light_together(self):
         head = self.pull_request({path: "pr change of %s\n" % path for path in LIGHT})
         light, out, _ = self.decide(head)
@@ -196,19 +152,11 @@ class Decision(unittest.TestCase):
         self.assertEqual(self.classes(out), {path: "FULL" for path in FULL}, out)
 
     def test_a_pull_request_of_one_file_that_is_not_light_is_full(self):
-        for path in ("VERSION", "CMakeLists.txt", "src/ants_sim/a.cpp", "tools/mutate.py", ".github/workflows/ci.yml", "tests/scripts/test_hub_login.py", "tests/test_sim/test_x.cpp", "Dockerfile"):
+        for path in ("VERSION", "CMakeLists.txt", "src/ants_sim/a.cpp", "tools/mutate.py", ".github/workflows/ci.yml", "tests/scripts/test_x.py", "tests/test_sim/test_x.cpp", "tests/scripts/test_x.sh"):
             light, out, _ = self.decide(self.pull_request({path: "x\n"}))
             self.assertFalse(light, path)
             self.assertEqual(self.classes(out), {path: "FULL"}, out)
 
-    def test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes(self):
-        for path, readers in sorted(NATIVE_READS.items()):
-            with self.subTest(path):
-                light, out, _ = self.decide(self.pull_request({"docs/a.md": "b\n", "README.md": "y\n", path: "changed\n"}))
-                self.assertFalse(light, "%s is read by %s, and a light pull request skips those jobs:\n%s" % (path, readers, out))
-                self.assertEqual(self.classes(out), {"docs/a.md": "light", "README.md": "light", path: "FULL"}, out)
-        light, out, _ = self.decide(self.pull_request({"web/home/chat.js": "b\n", "web/front/preview_new.txt": "y\n", "web/matches.html": "z\n"}))
-        self.assertTrue(light, "the pages that no skipped job reads stay light:\n" + out)
 
     def test_one_full_file_among_light_ones_makes_it_full_and_is_named(self):
         head = self.pull_request({"docs/a.md": "b\n", "web/a.js": "b\n", "src/a.cpp": "int b;\n", "README.md": "y\n"})
@@ -400,138 +348,24 @@ class Decision(unittest.TestCase):
         for name in ("push", "workflow_dispatch"):                                            # (a push and a manual run are never light, whatever BASE_REF says)
             self.assertFalse(self.decide(head, EVENT=name, BASE_REF="home-next")[0], name)
 
-    @needs(".github/workflows/ci.yml", "Dockerfile")                 # (the work repository's workflow: the public repository has a workflow of its own)
-    @unittest.skipUnless(yaml, "PyYAML is needed")
-    def test_the_jobs_that_run_for_each_kind_of_change(self):
-        sys.path.insert(0, HERE)
-        import test_ci_workflow as workflow
-        with open(workflow.WORKFLOW, encoding="utf-8") as f:
-            doc = yaml.safe_load(f)
-        every = list(doc["jobs"])
-        for name, files, light in CHANGE_TYPES:
-            with self.subTest(name):
-                got, out, _ = self.decide(self.pull_request({path: "changed\n" for path in files}))
-                running = [job for job in every if workflow.job_runs(doc, job, "true" if got else "false", "success")]
-                skipped = sorted(set(every) - set(running))
-                self.assertEqual(skipped, sorted(SKIPPED_WHEN_LIGHT) if light else [], name)
-                # the required names are all reported (by the small jobs, which run for every kind of change)
-                for job in ("changes", "linux", "macos", "windows_2022", "windows_2026", "web", "linux_tests", "web_image", "web_stack"):
-                    self.assertIn(job, running, name)
-                self.assertEqual("macos_tests" in running, not light, name)
-                self.assertEqual("windows_tests" in running, not light, name)
-                # into main every job runs, whatever the change is
-                got, out, _ = self.decide(self.pull_request({path: "changed\n" for path in files}), BASE_REF="main")
-                self.assertEqual([job for job in every if not workflow.job_runs(doc, job, "true" if got else "false", "success")], [], "into main: " + name)
-
-
-LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
-# the files of the light kinds (web/, docs/, the two top documents, the lists of mutants, the page tests), as a literal of C++ or a path of a script
-LIGHT_KIND = re.compile(r"^/?(web|docs)(/|$)|^/?(CHANGELOG|README)\.md$|^/?tests/data/[^/]*_mutants\.json$|^/?tests/scripts/(test_web_|web_)")
-BASES = ("ANTS_SOURCE_DIR", "TEST_DATA_DIR", "ORIGINAL_ASSETS_DIR", "source_dir()")      # (what a test of C++ finds the checkout with: tests/common/ants_test_paths.hpp)
-# The C++ that reads a file of a light kind: (the source, the literals of the line after the base folder) -> a file to try the decision on
-CPP_READS = {
-    ("tests/test_server/test_map_list.cpp", "web|front|preview_|.png"): "web/front/preview_tiny.png",
-}
-
-
-def code_of_cpp(line):
-    """the line of C++ without its // comment (a // inside a string is none)"""
-    in_string, i = False, 0
-    while i < len(line):
-        c = line[i]
-        if in_string:
-            if c == "\\":
-                i += 1
-            elif c == '"':
-                in_string = False
-        elif c == '"':
-            in_string = True
-        elif line.startswith("//", i):
-            return line[:i]
-        i += 1
-    return line
-
-
-def harness_reads(text):
-    """The files of web/ that the page harness loads, by its own calls: loadFront('x.js') is web/front/x.js; loadFile('x.js') is a script at the root of web/ (the seat-key reader, and any
-    root-level script that a later page adds), loadFile('front/x.js') and loadFile('home/x.js') are the scripts of those folders."""
-    found = {"web/front/" + n for n in re.findall(r"loadFront\('([a-z_]+\.js)'", text)}
-    found |= {"web/" + n for n in re.findall(r"loadFile\('((?:(?:home|front)/)?[a-z_]+\.js)'", text)}
-    found |= {"web/" + n for n in re.findall(r"'(home/[a-z_]+\.js)'", text)}
-    return found
-
-
-def cpp_reads():
-    """{(source, literals): line} for every line of C++ in src/, include/, tests/ and tools/ that names a file of a light kind: after the folder of the checkout (ANTS_SOURCE_DIR and the like), or as a
-    literal that begins with web/ or docs/. A path that is built over several lines, or by a function, is not found: the review of a test that reads a page must look for it."""
-    found = {}
-    for folder in ("src", "include", "tests", "tools"):
-        for base, _, names in os.walk(os.path.join(REPO, folder)):
-            for name in names:
-                if not name.endswith((".cpp", ".hpp", ".h", ".inc")):
-                    continue
-                path = os.path.join(base, name)
-                with open(path, encoding="utf-8", errors="replace") as f:
-                    for number, line in enumerate(f, 1):
-                        code = code_of_cpp(line)
-                        starts = [code.index(b) for b in BASES if b in code]
-                        after = LITERAL.findall(code[min(starts):]) if starts else []
-                        if after and LIGHT_KIND.match(after[0]):
-                            found[(os.path.relpath(path, REPO).replace(os.sep, "/"), "|".join(after))] = number
-                        elif not starts:
-                            for literal in LITERAL.findall(code):
-                                if re.match(r"^/?(web|docs)/\S|^/?(CHANGELOG|README)\.md$", literal):
-                                    found[(os.path.relpath(path, REPO).replace(os.sep, "/"), "(no folder) " + literal)] = number
-    return found
-
-
-@needs(".github/workflows/ci.yml", "Dockerfile")                     # (what the skipped jobs of the work repository's workflow read: the game server's suites among them)
-class TheSkippedJobsReadNoLightFile(unittest.TestCase):
-    """A light pull request skips the macOS job and the Windows jobs. What these build and run: the game, the server and the test programs, ctest (all of it, on all three systems), the tool
-    self-tests, the E2E runner and, on macOS, the two script suites (tests/scripts/test_start_game.sh, test_ants_server.sh with the node checks it runs). The files of the light kinds that any of
-    these reads are full in tools/ci_light.sh (NATIVE_READS at the top says which, and by whom); these tests find the reads in the sources, so that a test that starts to read another page fails
-    here until the file is in that list. (The python tests that macOS runs read pages and documents too, as its document, version and spec checks do; Linux runs the same ones.)"""
-
-    def test_the_c_plus_plus_of_ctest_the_tools_and_the_e2e_runner_read_these_pages_and_no_others(self):
-        found = cpp_reads()
-        self.assertEqual(sorted(found), sorted(CPP_READS), "a C++ source names a file of web/ or docs/ (or the like) that is not listed: make the file full in is_light of tools/ci_light.sh, "
-                         "add it to NATIVE_READS and CPP_READS in this test, and say so in docs/WORKFLOW.md")
-        for (source, _), representative in CPP_READS.items():
-            self.assertIn(representative, NATIVE_READS, source)
-
-    def test_a_root_level_script_that_the_harness_loads_is_found_without_a_new_pattern(self):
-        """The scan finds the root-level scripts that a later page adds (a bar, a strip) by the harness's own call, so that a script of the page that no list names fails the test above
-        and stays full (ci_light.sh: an unknown path is full) instead of being light while the macOS suite reads it."""
-        sample = "win.AntsRejoinKey = loadFile('rejoin_key.js', scope).AntsRejoinKey;\nwin.AntsGameBar = loadFile('game_bar.js', scope).AntsGameBar;\nloadFile('home/home.js', scope);\nloadFile('front/x.js', scope);\nloadFront('y.js', scope);"
-        self.assertEqual(sorted(harness_reads(sample)), ["web/front/x.js", "web/front/y.js", "web/game_bar.js", "web/home/home.js", "web/rejoin_key.js"])
-        self.assertNotIn("web/game_bar.js", NATIVE_READS)                    # (so the test above would fail on a harness that loads it, until the file is listed and made full)
-
-    def test_the_shell_suites_the_node_checks_and_the_page_harness_read_these_files_and_no_others(self):
-        found = set()
-        shell = re.compile(r'(?:\$ROOT|\$\{ROOT\})/((?:web|docs)/[A-Za-z0-9_./*-]+|CHANGELOG\.md|README\.md|tests/data/[a-z_]+_mutants\.json|tests/scripts/(?:test_web_|web_)[A-Za-z0-9_.]+)')
-        for name in ("test_ants_server.sh", "test_start_game.sh", "e2e_deadlines.sh"):
-            with open(os.path.join(HERE, name), encoding="utf-8") as f:
-                for line in f:
-                    if not line.lstrip().startswith("#"):
-                        found |= set(shell.findall(line))
-        with open(os.path.join(HERE, "web_page_harness.js"), encoding="utf-8") as f:
-            harness = f.read()
-        found |= harness_reads(harness)
-        for name in ("web_lobby_server_check.js", "web_lobby_handoff_check.js", "web_fill_check.js", "web_lobby_four_colors_check.js"):         # (the node checks that the script suite runs, and what they load)
-            with open(os.path.join(HERE, name), encoding="utf-8") as f:
-                text = f.read()
-            found |= {"web/" + n for n in re.findall(r"path\.join\(webDir, '([^']+)'\)", text)}
-            found |= {"tests/scripts/" + n for n in re.findall(r"require\('\./(web_[a-z_]+\.js)'\)", text)}
-        self.assertEqual(sorted(found), sorted(k for k in NATIVE_READS if not k.startswith("web/front/preview_")),
-                         "a script of the macOS job (or the page harness that it runs) reads a file of a light kind that is not listed, or a listed one is not read any more: tools/ci_light.sh, NATIVE_READS here")
-
-    def test_every_listed_file_is_of_a_light_kind_and_says_who_reads_it(self):
-        self.assertGreater(len(NATIVE_READS), 15)
-        for path, readers in NATIVE_READS.items():
-            self.assertTrue(LIGHT_KIND.match(path), "%s is not of a light kind: it needs no entry" % path)
-            self.assertTrue(readers)
-        for path in NATIVE_READS:                                    # (the decision itself is tried on each of them in Decision)
-            self.assertTrue(os.path.exists(os.path.join(REPO, path)), "%s is listed and not in the repository any more" % path)
+    def test_a_file_that_a_program_of_the_skipped_jobs_reads_is_full_when_the_companion_names_it(self):
+        """tools/ci_light.sh asks is_read_by_skipped_jobs of tools/ci_light_private.sh first, when that file is there, and has no such file's exceptions when it is not (here a copy of the script
+        beside a made-up companion; the working repository's own list is another test's)."""
+        folder = os.path.join(os.path.dirname(self.root), "copy")
+        os.makedirs(os.path.join(folder, "tools"))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        shutil.copy(SCRIPT, os.path.join(folder, "tools", "ci_light.sh"))
+        self.script = os.path.join(folder, "tools", "ci_light.sh")
+        head = self.pull_request({"docs/a.md": "b\n", "web/special.js": "x\n", "web/other.js": "x\n"})
+        light, out, _ = self.decide(head)
+        self.assertTrue(light, "no companion: every page is a light kind\n" + out)
+        with open(os.path.join(folder, "tools", "ci_light_private.sh"), "w", encoding="utf-8") as f:
+            f.write('is_read_by_skipped_jobs() {\n    case "$1" in\n        web/special.js | tests/scripts/web_special_check.js) return 0 ;;\n    esac\n    return 1\n}\n')
+        light, out, _ = self.decide(head)
+        self.assertFalse(light, out)
+        self.assertEqual(self.classes(out), {"docs/a.md": "light", "web/special.js": "FULL", "web/other.js": "light"}, out)
+        self.assertFalse(self.decide(self.pull_request({"tests/scripts/web_special_check.js": "x\n", "README.md": "y\n"}))[0])
+        self.assertTrue(self.decide(self.pull_request({"web/other.js": "x\n", "README.md": "y\n"}))[0])
 
 
 class TheRulesAreWritten(unittest.TestCase):
@@ -540,7 +374,7 @@ class TheRulesAreWritten(unittest.TestCase):
             lines = f.read().splitlines()
         header = "\n".join(line for line in lines[:next(i for i, line in enumerate(lines) if not line.startswith("#"))])
         for needle in ("web/**", "docs/**", "CHANGELOG.md, README.md", "tests/data/*_mutants.json", "tests/scripts/test_web_*", "tests/scripts/web_*", "merge base", "Unknown is full", "ctest",
-                       "the two shell suites", "python tests", "own", "base branch", "`edited`"):
+                       "shell suites", "python tests", "own", "base branch", "`edited`"):
             self.assertIn(needle, header)
 
     def test_the_script_is_executable_and_text(self):

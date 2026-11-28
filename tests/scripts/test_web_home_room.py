@@ -116,7 +116,7 @@ class TheLoader(unittest.TestCase):
 class TheChecksAreNotVacuous(unittest.TestCase):
     """the mutants of tests/data/home_room_mutants.json (the list that tools/mutate.py runs too, with `--keep-going --jobs 1`) on a COPY of the files, one at a time: each must make the checks fail, and the
     copy with nothing changed must pass"""
-    FILES = ["tools/size_limits.py", "web/lobby.html", "web/home/home.js", "web/home/room.css", "web/home/roomchat.js", "web/home/roomchat.css", "tests/scripts/test_web_home_room.py",
+    FILES = ["tools/size_limits.py", "tools/size_limits_private.py", "web/lobby.html", "web/home/home.js", "web/home/room.css", "web/home/roomchat.js", "web/home/roomchat.css", "tests/scripts/test_web_home_room.py",
              "tests/scripts/web_home_roomchat_check.js", "Dockerfile", ".github/workflows/ci.yml"]
 
     @classmethod

@@ -24,14 +24,7 @@ TOOL = os.path.join(REPO, "tools", "release.py")
 CHECK = os.path.join(REPO, "tools", "check_version_consistency.py")
 sys.path.insert(0, os.path.join(REPO, "tools"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from private_files import needs  # noqa: E402
-try:
-    import release as release_module     # noqa: E402
-except ModuleNotFoundError as missing:   # (the tool reads the changelog the way the site's generator does: a tree without that generator has no release tool to test)
-    if missing.name != "changelog_to_html":
-        raise
-    release_module = None
-NEEDS_TOOL = needs("tools/changelog_to_html.py")
+import release as release_module     # noqa: E402
 
 CHANGELOG = """# Changelog
 
@@ -97,7 +90,6 @@ class Scratch(unittest.TestCase):
         return subprocess.run([sys.executable, CHECK, "--root", root or self.root], capture_output=True, text=True)
 
 
-@NEEDS_TOOL
 class Release(Scratch):
     def test_the_draft_becomes_the_release_and_the_three_files_agree(self):
         result = self.release("1.3.0", "The new thing")
@@ -121,20 +113,6 @@ class Release(Scratch):
         self.assertIn('no draft', result.stderr)
         self.assertIn('"## Next"', result.stderr)
         self.assertEqual(self.snapshot(), before)
-
-    def test_a_line_for_players_that_names_the_operators_side_is_refused_and_one_for_operators_is_not(self):
-        for line in ("**The admin page has a tab.** It lists the bots.", "**A setting.** Set `ANTS_SOME_SETTING=0` to switch it off.", "The database moves to schema 9.", "**For the site's admins:** the administration page says why it is closed."):
-            self.make(CHANGELOG % {"draft": "## Next\n\n**For players:**\n- fine\n- %s\n\n" % line})
-            before = self.snapshot()
-            result = self.release("1.3.0", "x")
-            self.assertEqual(result.returncode, 2, line)
-            self.assertIn("For operators", result.stderr, line)
-            self.assertEqual(self.snapshot(), before, line)
-        self.make(CHANGELOG % {"draft": "## Next\n\n**Fixes:**\n- a fix for the database\n\n"})
-        self.assertEqual(self.release("1.3.0", "x").returncode, 2)                      # (the same two labels: Fixes is shown too)
-        self.make(CHANGELOG % {"draft": "## Next\n\n**For players:**\n- fine\n\n**Rules / network:** none. The database moves to schema 9.\n\n**For operators:**\n- The administration page has a tab; set `ANTS_SOME_SETTING=0`.\n\n"})
-        result = self.release("1.3.0", "x")
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_a_release_with_only_operator_lines_is_a_release_and_has_no_warning(self):
         self.make(CHANGELOG % {"draft": "## Next\n\n**For operators:**\n- The administration page has a tab.\n\n"})
@@ -235,7 +213,6 @@ class Release(Scratch):
         self.assertEqual(self.consistent().returncode, 0)
 
 
-@NEEDS_TOOL
 class PacificTime(unittest.TestCase):
     def at(self, text):
         moment = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
@@ -262,7 +239,6 @@ class PacificTime(unittest.TestCase):
             self.assertEqual(release_module.pacific(utc), (local.strftime("%Y-%m-%d"), local.strftime("%H:%M"), local.strftime("%Z")), str(utc))
 
 
-@NEEDS_TOOL
 class TheRealFormats(unittest.TestCase):
     """A scratch copy of the repository's own files with a draft put in: the tool must handle the formats that are really used."""
 
@@ -284,7 +260,6 @@ class TheRealFormats(unittest.TestCase):
         self.assertEqual(subprocess.run([sys.executable, CHECK], capture_output=True, text=True, cwd=REPO).returncode, 0, "the real repository was changed")
 
 
-@NEEDS_TOOL
 @unittest.skipUnless(os.name == "posix", "a fake gh program is a shell script")
 class OpenPullRequest(Scratch):
     def fake_gh(self, exit_status=0):

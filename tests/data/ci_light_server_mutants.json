@@ -1,0 +1,125 @@
+{
+ "note": "The private half of tests/data/ci_light_mutants.json (tools/mutate.py runs it together with the public half): the mutants of files that are not in the public repository, and the ones that only a test that is not there catches. Mutants of tools/ci_light.sh, which decides in the first job of the CI whether a pull request needs all of CI or only the light checks: the files of the light kinds that the skipped jobs read, the kinds themselves, the merge base (the base of the pull request, not main), the output. Each must be noticed by tests/scripts/test_ci_light.py. No build: python3 tools/mutate.py tests/data/ci_light_mutants.json --keep-going --jobs 1, from the repository folder (about 20 seconds for each mutant).",
+ "mutants": [
+  {
+   "id": "the_rules_of_the_lobby_page_are_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/front/lobby_rules.js | web/front/preview_*.png) return 0 ;;",
+   "new": "web/front/preview_*.png) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "ctest_needs_the_pictures_and_they_are_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/front/lobby_rules.js | web/front/preview_*.png) return 0 ;;",
+   "new": "web/front/lobby_rules.js) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_lobby_page_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 0 ;;",
+   "new": "web/shell.html | web/shapes.js | web/rejoin_key.js) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_game_page_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 0 ;;",
+   "new": "web/lobby.html | web/shapes.js | web/rejoin_key.js) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_shape_table_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 0 ;;",
+   "new": "web/lobby.html | web/shell.html | web/rejoin_key.js) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_seat_key_reader_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 0 ;;",
+   "new": "web/lobby.html | web/shell.html | web/shapes.js) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_codec_of_the_lobby_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/front/lobby_net.js | web/front/name_letters.js |",
+   "new": "web/front/name_letters.js |",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_name_script_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/front/lobby_chat.js | web/front/player_name.js | web/front/rematch.js",
+   "new": "web/front/lobby_chat.js | web/front/rematch.js",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_map_picker_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": " | web/front/room_fog.js | web/front/room_sheet.js | web/front/seat_menu.js | web/front/map_picker.js) return 0 ;;",
+   "new": " | web/front/room_fog.js | web/front/room_sheet.js | web/front/seat_menu.js) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "home_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/home/home.js | web/home/games.js) return 0 ;;",
+   "new": "web/home/games.js) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_games_list_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "web/home/home.js | web/home/games.js) return 0 ;;",
+   "new": "web/home/home.js) return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "a_node_check_of_the_server_script_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "tests/scripts/web_fill_check.js | tests/scripts/web_lobby_server_check.js",
+   "new": "tests/scripts/web_fill_check.js",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_page_harness_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": " | tests/scripts/web_page_harness.js) return 0 ;;",
+   "new": ") return 0 ;;",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_four_colors_check_of_the_server_script_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "tests/scripts/web_lobby_four_colors_check.js | tests/scripts/web_home_games_rig.js",
+   "new": "tests/scripts/web_home_games_rig.js",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  },
+  {
+   "id": "the_rig_of_the_four_colors_check_is_light",
+   "file": "tools/ci_light_private.sh",
+   "old": "tests/scripts/web_lobby_four_colors_check.js | tests/scripts/web_home_games_rig.js",
+   "new": "tests/scripts/web_lobby_four_colors_check.js",
+   "test": "python3 tests/scripts/test_ci_light_private.py",
+   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+  }
+ ]
+}

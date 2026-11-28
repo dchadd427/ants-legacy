@@ -296,6 +296,7 @@ web/front/mapmaker_ai_tools.js
 web/front/mapmaker_submit.js
 web/front/name_parts.css
 web/front/preview_*
+!web/front/preview_treasure.png
 web/front/qh_*
 web/front/room_*
 web/front/seat_*
@@ -327,3 +328,11 @@ THIRD_PARTY_NOTICES_SERVER.md
 tests/data/*_server_mutants.json
 tests/scripts/costs_private.py
 tests/scripts/test_runners_private.py
+tests/scripts/test_hygiene_private.py
+tests/scripts/test_ci_light_private.py
+tests/scripts/test_name_letters_hub.py
+tests/scripts/test_release_tool_site.py
+tools/hygiene_private.py
+tools/size_limits_private.py
+tools/ci_light_private.sh
+tools/gen_name_letters_private.py
