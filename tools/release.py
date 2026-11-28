@@ -7,7 +7,8 @@ usage: release.py X.Y.Z "title" [--date YYYY-MM-DD] [--dry-run] [--root DIR] [--
   - the top draft section of CHANGELOG.md, the one headed "## Next" (above the newest release; the template at the top of that file), becomes
     "## vX.Y.Z - DATE - title"; the tool refuses, with a message, when there is no such section or it is empty
   - the lines under "**For players:**" and "**Fixes:**" of the draft must not name the operator's side (the administration page, a setting, an environment variable, the database: they go under
-    "**For operators:**"), because the site's "What's new" window shows those two labels to everybody (tools/changelog_to_html.py); the tool refuses a draft that does
+    "**For operators:**"), because the site's "What's new" window shows those two labels to everybody; where the site's reader of the changelog is (the working repository), the tool refuses a
+    draft that does
   - the README's "Current version: vX.Y.Z" names the new version (the date of the heading is today's Pacific date unless --date says otherwise); so does the README of another
     tree that this one keeps beside it, when there is one
   - tools/check_version_consistency.py must be happy before the files are changed (else nothing is touched) and is run again when they are written
@@ -28,8 +29,13 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import changelog_to_html as changelog                # noqa: E402  (the same folder)
 import check_version_consistency as consistency     # noqa: E402  (the same folder)
+try:
+    import changelog_to_html as changelog           # noqa: E402  (the same folder: the site's reader of the changelog, which only the working repository has)
+except ModuleNotFoundError as missing:
+    if missing.name != "changelog_to_html":
+        raise
+    changelog = None
 
 SEMVER = r"[0-9]+\.[0-9]+\.[0-9]+"
 README_RE = re.compile(r"(Current version:\s*\*{0,2}\s*v)(%s)\b" % SEMVER)
@@ -192,8 +198,8 @@ def run(args, root):
         new[OTHER_README] = replace_once(README_RE, old[OTHER_README], lambda m: m.group(1) + version, OTHER_README, "'Current version: vX.Y.Z' line")
     if "**For players:**" not in entry and "**For operators:**" not in entry:
         print('release: warning: the draft has no "**For players:**" paragraph (the template at the top of CHANGELOG.md)', file=sys.stderr)
-    named = [line for found in changelog.shipped_lines("## v%s - %s - %s\n\n%s\n" % (version, date, title, entry)) for line in changelog.operator_side(found[0], found[2], found[3])]
-    if named:        # the "What's new" window of the site shows these two labels to everybody (tools/changelog_to_html.py)
+    named = [line for found in changelog.shipped_lines("## v%s - %s - %s\n\n%s\n" % (version, date, title, entry)) for line in changelog.operator_side(found[0], found[2], found[3])] if changelog else []
+    if named:        # the "What's new" window of the site shows these two labels to everybody (the site's reader of the changelog knows what is the operator's side)
         raise Refused('the draft names the operator\'s side under "For players" or "Fixes": move it under "**For operators:**" (the template at the top of CHANGELOG.md)\n  ' + "\n  ".join(named))
 
     with tempfile.TemporaryDirectory() as scratch:                  # the result must pass the consistency check before anything is written

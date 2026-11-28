@@ -287,6 +287,13 @@ class Anchors(Tree):
         self.assertTrue(all("docs/A.md:2: " in o and ".md file that is not tracked" in o for o in out))
         self.assertTrue(any("docs/NOPE.md" in o for o in out) and any("docs/b.md" in o for o in out))
 
+    def test_the_documents_of_a_folder_that_stands_at_another_place_are_left_out(self):
+        self.put("docs/A.md", "# A\n")
+        self.put("copies/B.md", "[gone](../docs/A.md#nowhere) [lost](NOPE.md)\n")             # (a version of a document that is read where it stands: its links are checked there)
+        self.assertEqual(len(ch.check_anchors(self.root, self.files())), 2)
+        self.assertEqual(ch.check_anchors(self.root, self.files(), elsewhere=("copies/",)), [])
+        self.assertEqual(len(ch.check_anchors(self.root, self.files(), elsewhere=("other/",))), 2)
+
     def test_underscores_go_in_pairs_only(self):
         for heading, slug in (("[__thiscall ant, ret 0x18]", "__thiscall-ant-ret-0x18"), ("a _b_ c", "a-b-c"), ("a __b__ c", "a-b-c"), ("snake_case_word", "snake_case_word"),
                               ("_lone", "_lone"), ("lone_", "lone_"), ("__init__ method", "init-method"), ("x_ y_", "x_-y_")):
@@ -374,13 +381,14 @@ class Forbidden(Tree):
         self.put("AGENTS.md", "Claude-Session\n")
         self.put("Community-Maps/m.lvl", "Co-Authored-By decoy-notes.md\n")
         self.put("previews/p.txt", "claude.ai/code decoy-notes.md\n")
-        self.put("third_party/sqlite/sqlite3.c", "/* the other thread */\n")
-        self.put("third_party/sqlite/sqlite3.h", "/* the other thread */\n")
+        self.put("third_party/lib/lib.c", "/* the other thread */\n")
+        self.put("third_party/lib/lib.h", "/* the other thread */\n")
         with open(os.path.join(self.root, "b.bin"), "wb") as f:
             f.write(b"\0\0claude.ai/code decoy-notes.md")
         self.put("docs/ok.md", "plain words\n")
-        self.assertEqual(ch.check_forbidden(self.root, self.files(), allowed={"AGENTS.md"}, digests=(self.DECOY,)), [])
-        self.assertEqual(len(ch.check_forbidden(self.root, self.files(), allowed=set(), digests=(self.DECOY,))), 1)
+        vendored = {"third_party/lib/lib.c", "third_party/lib/lib.h"}       # (the files of other people's code that a tree names: check_hygiene.py has the real ones)
+        self.assertEqual(ch.check_forbidden(self.root, self.files(), allowed={"AGENTS.md"}, digests=(self.DECOY,), vendored=vendored), [])
+        self.assertEqual(len(ch.check_forbidden(self.root, self.files(), allowed=set(), digests=(self.DECOY,), vendored=vendored)), 1)
 
     def test_the_allow_list_is_for_the_trailers_and_not_for_the_names(self):
         self.put("AGENTS.md", "Claude-Session\n// see decoy-notes.md\n")
@@ -404,8 +412,8 @@ class Forbidden(Tree):
         self.assertEqual(len(out), 3)
 
     def test_our_own_files_in_third_party_are_checked(self):
-        self.put("third_party/sqlite/README.md", "see Claude-Session\n")
-        self.put("third_party/sqlite/CMakeLists.txt", "# Co-Authored-By\n")
+        self.put("third_party/lib/README.md", "see Claude-Session\n")
+        self.put("third_party/lib/CMakeLists.txt", "# Co-Authored-By\n")
         out = ch.check_forbidden(self.root, self.files(), allowed=set())
         self.assertEqual(len(out), 2)
 
@@ -535,32 +543,37 @@ class Spelling(Tree):
         self.assertEqual(len(ch.check_spelling(self.root, self.files())), 1)
 
     def test_skipped_folders_binary_files_and_lvl_pass(self):
-        for rel in ("Community-Maps/README.md", "docs/legacy/x.md", "third_party/sqlite/a.c"):
+        for rel in ("Community-Maps/README.md", "docs/legacy/x.md", "third_party/lib/a.c"):
             self.put(rel, "the %s\n" % self.UK)
         self.put("Community-Maps/m.lvl", "%s\n" % self.UK)
         with open(os.path.join(self.root, "b.bin"), "wb") as f:
             f.write(b"\0\0" + self.UK.encode())
         self.assertEqual(ch.check_spelling(self.root, self.files()), [])
 
-    def test_the_older_spelling_passes_only_in_the_places_that_still_have_it(self):
+    def test_a_form_passes_only_in_the_places_that_keep_it(self):
         uk = self.UK
-        page_forms = ['"%s": "Green"' % uk, "seat['%s']" % uk, "`%s` (`all`)" % uk, "/history?%s=blue" % uk, "seat.%s" % uk]
-        self.put("web/history_page.js", "\n".join(page_forms) + "\n")                    # the pages' fallback: the key, the parameter, the property
-        self.put("src/ants_server/history_record.cpp", 'o.set("%s", x);\n' % uk)           # the deprecated key, written
-        self.put("docs/private/REPLAYS_SERVER.md", "`%s=black` and `\"%s\"`\n" % (uk, uk))
-        self.assertEqual(ch.check_spelling(self.root, self.files()), [])
-        self.put("src/ants_server/control_history.cpp", "bool x = q.%s == 1;\n" % uk)       # a property is not kept here (only the quoted name and the parameter)
-        self.put("src/ants_server/history_record.cpp", 'o.set("%s", x);\n// and %s=blue\n' % (uk, uk))   # nor is the parameter in the record's writer
-        for rel in ("web/match.html", "web/matches.html", "web/replay_page.js", "src/ants_net/x.cpp"):    # the readers that now say color
-            self.put(rel, "\n".join(page_forms) + "\n")
-        out = ch.check_spelling(self.root, self.files())
-        self.assertEqual(len(out), 2 + 4 * len(page_forms))
-        self.assertTrue(all(o.split(":")[0] != "web/history_page.js" for o in out))
+        forms = ['"%s": "Green"' % uk, "seat['%s']" % uk, "`%s` (`all`)" % uk, "?%s=blue" % uk, "seat.%s" % uk]
+        quoted, param, prop = r"""["'`]%s["'`]""" % uk, r"\b%s=" % uk, r"\.%s\b" % uk       # (what a table of kept places is made of)
+        kept = {"web/a.js": [quoted, param, prop], "src/b.cpp": [quoted], "docs/c.md": [quoted, param]}
+        self.put("web/a.js", "\n".join(forms) + "\n")                                    # every form is kept in this one
+        self.put("src/b.cpp", 'o.set("%s", x);\n' % uk)
+        self.put("docs/c.md", "`%s=black` and `\"%s\"`\n" % (uk, uk))
+        self.assertEqual(ch.check_spelling(self.root, self.files(), kept=kept), [])
+        self.put("src/b.cpp", 'o.set("%s", x);\n// and %s=blue\n' % (uk, uk))            # the parameter is not kept in this one
+        self.put("docs/c.md", "`%s=black` and q.%s\n" % (uk, uk))                        # nor the property
+        for rel in ("web/other.html", "src/d.cpp"):                                          # a file that the table does not name keeps nothing
+            self.put(rel, "\n".join(forms) + "\n")
+        out = ch.check_spelling(self.root, self.files(), kept=kept)
+        found = {}
+        for o in out:
+            found[o.split(":")[0]] = found.get(o.split(":")[0], 0) + 1
+        self.assertEqual(found, {"src/b.cpp": 1, "docs/c.md": 1, "web/other.html": len(forms), "src/d.cpp": len(forms)})
 
     def test_only_the_lower_case_forms_are_kept(self):
         uk = self.UK
-        self.put("web/history_page.js", "/history?%s=blue\n/history?%s=blue\nseat.%s\n" % (uk, uk.capitalize(), uk.upper()))
-        self.assertEqual([x.split(":")[1] for x in ch.check_spelling(self.root, self.files())], ["2", "3"])
+        kept = {"web/a.js": [r"\b%s=" % uk, r"\.%s\b" % uk]}
+        self.put("web/a.js", "/q?%s=blue\n/q?%s=blue\nseat.%s\n" % (uk, uk.capitalize(), uk.upper()))
+        self.assertEqual([x.split(":")[1] for x in ch.check_spelling(self.root, self.files(), kept=kept)], ["2", "3"])
 
     def test_a_kept_pattern_that_no_line_uses_is_a_finding(self):
         uk = self.UK
@@ -573,11 +586,11 @@ class Spelling(Tree):
     def test_the_wire_notice_has_its_own_places(self):
         uk = self.UK
         notice = "This map cannot be played with these %ss." % uk
-        for rel in ("include/ants_net/protocol.hpp", "web/front/lobby_rules.js"):
+        for rel in ("include/ants_net/protocol.hpp", "tests/test_net/test_lockstep_protocols.cpp"):
             self.put(rel, notice + "\n")
         self.assertEqual(ch.check_spelling(self.root, self.files()), [])
-        self.put("web/lobby.html", notice + "\n")                                         # the notice is not allowed in a page that does not compare with it
-        self.assertEqual([x.split(":")[0] for x in ch.check_spelling(self.root, self.files())], ["web/lobby.html"])
+        self.put("web/other.html", notice + "\n")                                        # the notice is not allowed in a page that does not compare with it
+        self.assertEqual([x.split(":")[0] for x in ch.check_spelling(self.root, self.files())], ["web/other.html"])
 
     def test_a_page_that_reads_a_parsed_player_does_not_read_the_records_key(self):
         # parsePlayer("Green (Mika)") gives { color, name }; the history record's seat key is another thing (the live page slipped once)
@@ -600,7 +613,7 @@ class RealRepository(unittest.TestCase):
         with open(os.path.join(ROOT, ".github", "CODEOWNERS"), encoding="utf-8") as f:
             rules = [line.split() for line in f.read().splitlines() if line.strip() and not line.startswith("#")]
         self.assertTrue(rules and all(len(r) >= 2 and all(who.startswith("@") for who in r[1:]) for r in rules), "every rule names a reviewer")
-        for pattern in ("*", "/.github/", "/docker/", "/Dockerfile*", "/docker-compose*.yml", "/tools/"):
+        for pattern in ("*", "/.github/", "/tools/"):
             self.assertIn(pattern, [r[0] for r in rules])
 
     def test_repository_passes(self):

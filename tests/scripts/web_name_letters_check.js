@@ -1,5 +1,5 @@
-// Runs the page's twin of the table of a name's letters (web/front/name_letters.js) without a browser: usage: node web_name_letters_check.js RANGES_JSON, where RANGES_JSON is the table of hub/name_letters.py as
-// [[first, last, alphabet], ...] (tests/scripts/test_name_letters.py hands it over). Every code point up to U+1FFFF is asked and must be answered as the table says; UTF-8 is the strict kind (no overlong form, no
+// Runs the page's twin of the table of a name's letters (web/front/name_letters.js) without a browser: usage: node web_name_letters_check.js RANGES_JSON, where RANGES_JSON is the table of the letters as
+// [[first, last, alphabet], ...] (tests/scripts/test_name_letters.py hands it over: the game's table, src/ants_net/name_letters_data.inc). Every code point up to U+1FFFF is asked and must be answered as the table says; UTF-8 is the strict kind (no overlong form, no
 // surrogate, nothing cut, nothing past U+10FFFF) and a name is the printable ASCII and the letters, at most 32 characters and 96 bytes. The C++ decoders answer the same cases (tests/test_net/test_lobby_names.cpp N4.70).
 'use strict';
 const assert = require('assert');

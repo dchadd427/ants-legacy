@@ -1,5 +1,5 @@
 {
- "note": "Mutants of tools/ci_light.sh, which decides in the first job of the CI whether a pull request needs all of CI or only the light checks: the files of the light kinds that the skipped jobs read, the kinds themselves, the merge base (the base of the pull request, not main), the output. Each must be noticed by tests/scripts/test_ci_light.py. No build: python3 tools/mutate.py tests/data/ci_light_mutants.json --keep-going --jobs 1, from the repository folder (about 20 seconds for each mutant).",
+ "note": "Mutants of tools/ci_light.sh, which decides in the first job of the CI whether a pull request needs all of CI or only the light checks: the kinds themselves, the file that names what the skipped jobs read (asked first, and read when it is there), the merge base (the base of the pull request, not main), the output. Each must be noticed by tests/scripts/test_ci_light.py. No build: python3 tools/mutate.py tests/data/ci_light_mutants.json --keep-going --jobs 1, from the repository folder (about 20 seconds for each mutant).",
  "mutants": [
   {
    "id": "a_bumped_submodule_is_left_out",
@@ -17,116 +17,28 @@
    "test": "python3 tests/scripts/test_ci_light.py"
   },
   {
-   "id": "the_rules_of_the_lobby_page_are_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/front/lobby_rules.js | web/front/preview_*.png) return 1 ;;",
-   "new": "web/front/preview_*.png) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "ctest_needs_the_pictures_and_they_are_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/front/lobby_rules.js | web/front/preview_*.png) return 1 ;;",
-   "new": "web/front/lobby_rules.js) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_lobby_page_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 1 ;;",
-   "new": "web/shell.html | web/shapes.js | web/rejoin_key.js) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_game_page_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 1 ;;",
-   "new": "web/lobby.html | web/shapes.js | web/rejoin_key.js) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_shape_table_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 1 ;;",
-   "new": "web/lobby.html | web/shell.html | web/rejoin_key.js) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_seat_key_reader_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/lobby.html | web/shell.html | web/shapes.js | web/rejoin_key.js) return 1 ;;",
-   "new": "web/lobby.html | web/shell.html | web/shapes.js) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_codec_of_the_lobby_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/front/lobby_net.js | web/front/name_letters.js |",
-   "new": "web/front/name_letters.js |",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_name_script_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/front/lobby_chat.js | web/front/player_name.js | web/front/rematch.js",
-   "new": "web/front/lobby_chat.js | web/front/rematch.js",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_map_picker_is_light",
-   "file": "tools/ci_light.sh",
-   "old": " | web/front/room_fog.js | web/front/room_sheet.js | web/front/seat_menu.js | web/front/map_picker.js) return 1 ;;",
-   "new": " | web/front/room_fog.js | web/front/room_sheet.js | web/front/seat_menu.js) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "home_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/home/home.js | web/home/games.js) return 1 ;;",
-   "new": "web/home/games.js) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_games_list_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "web/home/home.js | web/home/games.js) return 1 ;;",
-   "new": "web/home/home.js) return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "a_node_check_of_the_server_script_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "tests/scripts/web_fill_check.js | tests/scripts/web_lobby_server_check.js",
-   "new": "tests/scripts/web_fill_check.js",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_page_harness_is_light",
-   "file": "tools/ci_light.sh",
-   "old": " | tests/scripts/web_page_harness.js) return 1 ;;",
-   "new": ") return 1 ;;",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
    "id": "the_light_rule_comes_first",
    "file": "tools/ci_light.sh",
-   "old": "        # ---- of the light kinds, and read or run by the jobs that a light pull request skips ----\n",
-   "new": "        web/* | docs/*) return 0 ;;\n        # ---- of the light kinds, and read or run by the jobs that a light pull request skips ----\n",
+   "old": "    if is_read_by_skipped_jobs \"$1\"; then\n",
+   "new": "    case \"$1\" in web/* | docs/*) return 0 ;; esac\n    if is_read_by_skipped_jobs \"$1\"; then\n",
    "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
+   "expect": "test_a_file_that_a_program_of_the_skipped_jobs_reads_is_full_when_the_companion_names_it"
+  },
+  {
+   "id": "the_companion_is_not_asked",
+   "file": "tools/ci_light.sh",
+   "old": "    if is_read_by_skipped_jobs \"$1\"; then\n        return 1\n    fi\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_light.py",
+   "expect": "test_a_file_that_a_program_of_the_skipped_jobs_reads_is_full_when_the_companion_names_it"
+  },
+  {
+   "id": "the_companion_is_not_read",
+   "file": "tools/ci_light.sh",
+   "old": "    . \"$here/ci_light_private.sh\"\n",
+   "new": "    :\n",
+   "test": "python3 tests/scripts/test_ci_light.py",
+   "expect": "test_a_file_that_a_program_of_the_skipped_jobs_reads_is_full_when_the_companion_names_it"
   },
   {
    "id": "a_file_in_a_folder_of_the_data_is_a_list_of_mutants",
@@ -210,7 +122,7 @@
    "id": "a_commit_id_may_have_a_letter_that_is_not_ascii",
    "file": "tools/ci_light.sh",
    "old": "\"\" | *[!0123456789abcdef]*) return 1 ;;",
-   "new": "\"\" | *[!0123456789abcdef\u00e9]*) return 1 ;;",
+   "new": "\"\" | *[!0123456789abcdefé]*) return 1 ;;",
    "test": "python3 tests/scripts/test_ci_light.py"
   },
   {
@@ -265,22 +177,6 @@
    "new": "    \"\" | *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-]*x) finish false",
    "test": "python3 tests/scripts/test_ci_light.py",
    "expect": "test_a_pull_request_into_main_is_always_full_and_the_name_of_the_base_is_read_strictly"
-  },
-  {
-   "id": "the_four_colors_check_of_the_server_script_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "tests/scripts/web_lobby_four_colors_check.js | tests/scripts/web_home_games_rig.js",
-   "new": "tests/scripts/web_home_games_rig.js",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
-  },
-  {
-   "id": "the_rig_of_the_four_colors_check_is_light",
-   "file": "tools/ci_light.sh",
-   "old": "tests/scripts/web_lobby_four_colors_check.js | tests/scripts/web_home_games_rig.js",
-   "new": "tests/scripts/web_lobby_four_colors_check.js",
-   "test": "python3 tests/scripts/test_ci_light.py",
-   "expect": "test_a_page_that_the_skipped_jobs_read_makes_a_pull_request_full_whatever_else_it_changes"
   }
  ]
 }
