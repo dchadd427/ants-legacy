@@ -3,6 +3,7 @@
 // matches one at a time (real recordings played again on the shipped TINY map), a database that stops answering (the store degrades, the routes say 503, it comes back), and the routes of the control
 // interface and of the public door in front of a room manager. The rule that decides who won is test_history_record.cpp; whole rooms are test_history_rooms.cpp.
 #include <cstdlib>
+#include <ctime>
 #include <functional>
 #include <iomanip>
 #include <iostream>
@@ -1696,7 +1697,7 @@ int main() {
         ASSERT_TRUE(rig.history.knows(bots) && rig.feeder.counted() == 2);
     } TEST_END();
 
-    TEST_CASE("HS5.17 A recording on a 256 x 256 map with four players is counted in steps of a few milliseconds on a real clock: the turns that take the state hash and the step that opens the file are the long ones, and no step takes a tick") {
+    TEST_CASE("HS5.17 A recording on a 256 x 256 map with four players is counted in steps of a few milliseconds: a step is a few turns, the turns that take the state hash and the step that opens the file are the long ones, and no step takes a tick") {
         const std::string big = grown_tiny(256, 256);
         if (big.empty() || match_file(0).empty()) {
             std::cout << "SKIPPED (no map)\n";
@@ -1713,30 +1714,46 @@ int main() {
         spec.names = {"Ann", "Bob", "Cy", "Di"};
         const std::vector<uint8_t> bytes = record_match(spec);
         ASSERT_TRUE(!bytes.empty());
-        Rig rig(maps_dir(), players.path.string());
-        ASSERT_TRUE(rig.open());
-        const std::string id = rig.keep(bytes);
-        ASSERT_TRUE(!id.empty());
-        HistoryFeeder real(rig.history, rig.replays, maps_dir(), std::function<uint64_t()>(), players.path.string());
-        real.set_slice(HistoryFeeder::kSliceUs);
-        std::vector<double> took;
-        uint32_t t = rig.ms;
-        const auto began = std::chrono::steady_clock::now();
-        while (rig.history.count() == 0 && took.size() < 20000) {
-            t += 120;
-            const auto before = std::chrono::steady_clock::now();
-            real.step([] { return false; }, t);
-            took.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count());
+        // The rule: a step plays turns until the feeder's clock has moved by the slice, and a turn that takes the state hash starts a step of its own. What a step costs is what the turns of this map cost. The clock
+        // that the feeder looks at is the rig's, which counts (every look takes 40 us, about what an ordinary turn of this map costs): a step is then the same fifty turns in every pass, whatever the machine does, and
+        // the number of steps and the widest step are exact. The cost of a step is the CPU time that it took, which a busy machine does not add to (std::clock(); on MSVC it is the wall clock, so the recording is
+        // counted three times and a step costs the least that it took in any pass: other programs only ever add time to a step).
+        constexpr int kPasses = 3;
+        constexpr uint64_t kLookUs = 40;
+        const auto cpu_ms = []() { return 1000.0 * static_cast<double>(std::clock()) / static_cast<double>(CLOCKS_PER_SEC); };
+        std::vector<double> least;
+        uint64_t widest = 0;
+        for (int pass = 0; pass < kPasses; ++pass) {
+            Rig rig(maps_dir(), players.path.string());
+            ASSERT_TRUE(rig.open());
+            rig.work_us = kLookUs;
+            rig.feeder.set_slice(HistoryFeeder::kSliceUs);
+            const std::string id = rig.keep(bytes);
+            ASSERT_TRUE(!id.empty());
+            std::vector<double> took;
+            while (rig.history.count() == 0 && took.size() < 20000) {
+                rig.ms += 120;
+                const uint64_t looked = rig.work_clock;
+                const double before = cpu_ms();
+                rig.feeder.step([] { return false; }, rig.ms);
+                took.push_back(cpu_ms() - before);
+                widest = std::max(widest, rig.work_clock - looked);
+            }
+            ASSERT_TRUE(rig.history.count() == 1 && rig.history.knows(id) && rig.feeder.counted() == 1);
+            if (pass == 0) least = took;
+            ASSERT_EQ(took.size(), least.size());                                      // (the same steps in every pass)
+            for (size_t i = 0; i < took.size(); ++i) least[i] = std::min(least[i], took[i]);
         }
-        const double all_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
-        ASSERT_TRUE(rig.history.count() == 1 && rig.history.knows(id) && real.counted() == 1);
-        std::vector<double> sorted = took;
+        std::vector<double> sorted = least;
         std::sort(sorted.begin(), sorted.end());
         const double p95 = sorted[sorted.size() * 95 / 100];
-        std::cout << "\n    " << took.size() << " steps, " << std::fixed << std::setprecision(1) << all_ms << " ms in all, the median step " << std::setprecision(2) << sorted[sorted.size() / 2] << " ms, the 95th percentile " << p95
-                  << " ms, the longest " << std::setprecision(1) << sorted.back() << " ms";
-        ASSERT_GE(took.size(), size_t{40});
-        ASSERT_LT(p95, 15.0);                                                          // (a turn of this map takes up to 5 ms and a hash turn is a step of its own: a tick is 50 ms; the bound is for a machine that is busy)
+        std::cout << "\n    " << least.size() << " steps, the median step " << std::fixed << std::setprecision(2) << sorted[sorted.size() / 2] << " ms, the 95th percentile " << p95 << " ms, the longest "
+                  << std::setprecision(1) << sorted.back() << " ms";
+        ASSERT_GE(least.size(), size_t{24});                                           // (1,200 turns, fifty to a step and a step that ends at each of the twelve hashes: not the whole play in a step or two)
+        ASSERT_LE(least.size(), size_t{100});                                          // (... and not a step for each turn)
+        ASSERT_LE(widest, uint64_t{HistoryFeeder::kSliceUs} + 6 * kLookUs);            // (a step takes the slice and a look at the clock more, at the most)
+        ASSERT_LT(p95, 20.0);                                                          // (a hash turn of this map is 5 ms or so, and it starts a step of its own: a step is 2 ms of turns, and the longest ones are 7 - 9 ms of CPU time)
+        ASSERT_LT(sorted.back(), 50.0);                                                // (no step takes a tick of the server's loop, 50 ms)
     } TEST_END();
 
     TEST_CASE("HS5.18 A recording on a map with more cells than a room plays (300 x 300) is left out for good: it is no map that is not there, so nothing waits for the maps to change, and the line in the log says that the map is bigger") {
