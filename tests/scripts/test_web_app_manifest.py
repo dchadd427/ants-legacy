@@ -32,6 +32,8 @@ except ImportError:
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 from size_limits import APP_ICONS_BUDGET, APP_MANIFEST_BUDGET, FAVICON_BUDGET  # noqa: E402  (every byte budget: tools/size_limits.py)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs, present  # noqa: E402
 
 THEME = "#2b5f43"                  # the outermost line of the pages' green frame (web/lobby.html)
 BACKGROUND = "#db4b13"             # the orange of the game's menus (web/front/clay.png is this with a little noise)
@@ -48,6 +50,11 @@ def read(*parts):
 def raw(*parts):
     with open(os.path.join(REPO, *parts), "rb") as f:
         return f.read()
+
+
+def pages_here(names):
+    """the pages of `names` that this tree has (the site's pages are in the tree that has a site)"""
+    return [name for name in names if present(name)]
 
 
 def changelog_page():
@@ -169,16 +176,20 @@ class TheManifest(unittest.TestCase):
         for name, size in ICON_FILES.items():
             self.assertEqual(png("web/app/" + name)[:2], (size, size), name)
 
-    def test_the_shortcuts_are_pages_that_exist(self):
+    def test_the_shortcuts_are_the_ones_that_are_wanted_and_have_names(self):
         urls = {s["url"] for s in MANIFEST["shortcuts"]}
         self.assertEqual(urls, set(SHORTCUT_PAGES))
+        for url in SHORTCUT_PAGES:
+            self.assertTrue(re.match(r"^[A-Za-z]", [s for s in MANIFEST["shortcuts"] if s["url"] == url][0]["short_name"]))
+        for shortcut in MANIFEST["shortcuts"]:
+            self.assertTrue(shortcut["name"] and shortcut["short_name"])
+
+    @needs("docker/nginx.conf", *SHORTCUT_PAGES.values())
+    def test_the_shortcuts_are_pages_that_exist(self):
         nginx = read("docker", "nginx.conf")
         for url, page in SHORTCUT_PAGES.items():
             self.assertTrue(os.path.isfile(os.path.join(REPO, page)), page)
             self.assertIn("location = %s {" % url.split("?")[0], nginx, url)
-            self.assertTrue(re.match(r"^[A-Za-z]", [s for s in MANIFEST["shortcuts"] if s["url"] == url][0]["short_name"]))
-        for shortcut in MANIFEST["shortcuts"]:
-            self.assertTrue(shortcut["name"] and shortcut["short_name"])
 
     def test_the_budgets(self):
         self.assertLessEqual(sum(os.path.getsize(os.path.join(REPO, "web", "app", n)) for n in ICON_FILES), APP_ICONS_BUDGET)
@@ -188,12 +199,15 @@ class TheManifest(unittest.TestCase):
 
 class TheHeadLines(unittest.TestCase):
     def test_every_page_but_the_admin_page_has_the_same_four_lines_once(self):
-        pages = {name: read(*name.split("/")) for name in PAGES}
-        pages["the changelog page"] = changelog_page()
-        self.assertEqual(len(pages), 10)
+        pages = {name: read(*name.split("/")) for name in pages_here(PAGES)}
+        self.assertGreaterEqual(len(pages), 3)
+        if present("tools/changelog_to_html.py"):                                    # (the changelog page is made by a tool of the site's tree)
+            pages["the changelog page"] = changelog_page()
+        self.assertEqual(len(pages), len(pages_here(PAGES)) + (1 if present("tools/changelog_to_html.py") else 0))
         for name, text in pages.items():
             self.assertEqual(head_lines(text), WANT_HEAD, name)
 
+    @needs("web/admin.html")
     def test_the_admin_page_has_none_of_them(self):
         text = read("web", "admin.html")
         self.assertEqual(head_lines(text), [])
@@ -219,18 +233,26 @@ class TheFavicon(unittest.TestCase):
         self.assertEqual(sizes, [32, 64])                                          # (the original's icon has only 32 x 32; 64 is it at 2 px a cell, and a 16 would not be a whole-number zoom)
 
     def test_every_page_with_a_tab_icon_links_it_with_the_digits_of_its_file_and_names_no_other_file(self):
-        pages = {name: read(*name.split("/")) for name in PAGES + ["web/admin.html"]}
-        pages["the changelog page"] = changelog_page()
+        pages = {name: read(*name.split("/")) for name in pages_here(PAGES + ["web/admin.html"])}
+        if present("tools/changelog_to_html.py"):
+            pages["the changelog page"] = changelog_page()
         linked = 0
         for name, text in pages.items():
             for path, version in FAVICON_LINKS.findall(text):
                 linked += 1
                 self.assertEqual(version, digits("web" + path), "%s: %s has stale digits (or none)" % (name, path))
             self.assertEqual(len(re.findall(r'rel="(?:shortcut )?icon"', text)), len(FAVICON_LINKS.findall(text)), "%s: an icon link that is not /favicon.png or /favicon.ico with ?v=" % name)
-        self.assertGreaterEqual(linked, 9)
-        for name in ("web/shell.html", "web/match.html", "web/matches.html"):
+        self.assertGreaterEqual(linked, 9 - (len(PAGES) + 2 - len(pages)))                  # (the pages that this tree has: nine with the site's)
+        for name in pages_here(("web/shell.html", "web/match.html", "web/matches.html")):
             self.assertEqual([p for p, v in FAVICON_LINKS.findall(pages[name])], ["/favicon.png", "/favicon.ico"], name)
 
+    def test_the_web_build_copies_the_favicons_the_manifest_and_the_icons(self):
+        build = read("build_web.sh")
+        self.assertIn('/favicon.* "${DIST_DIR}/"', build)
+        self.assertIn('web/manifest.webmanifest" "${DIST_DIR}/"', build)
+        self.assertIn('web/app"/* "${DIST_DIR}/app/"', build)
+
+    @needs("Dockerfile")
     def test_the_image_copies_the_favicons_and_the_icons(self):
         dockerfile = read("Dockerfile")
         self.assertIn("COPY web/favicon.* /usr/share/nginx/html/", dockerfile)
@@ -272,6 +294,9 @@ class NoServiceWorker(unittest.TestCase):
                     found.append(os.path.relpath(path, REPO))
         self.assertEqual(found, [])
         self.assertEqual(glob.glob(os.path.join(REPO, "web", "sw.js")) + glob.glob(os.path.join(REPO, "web", "service-worker.js")), [])
+
+    @needs("docker/nginx.conf")
+    def test_the_web_server_allows_no_service_worker_scope(self):
         self.assertNotIn("Service-Worker-Allowed", read("docker", "nginx.conf"))
 
 

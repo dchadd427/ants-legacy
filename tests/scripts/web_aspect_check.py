@@ -3,7 +3,7 @@
 
 Needs a running web page (the web image of this tree: `docker build -t ants-beta .` and run it, or `docker-compose.stack.yml`; --web is the site's address: the game page is opened at its own
 path /play, "/" being the front page), a Chromium-based browser and Python 3; nothing
-else (the DevTools protocol is spoken with the WebSocket client of web_hidden_check.py, standard library only). The check opens the page in a throwaway headless browser (its own
+else (the DevTools protocol is spoken with the WebSocket client of devtools_client.py, standard library only). The check opens the page in a throwaway headless browser (its own
 profile, its own port; nothing of yours is touched) and looks at what only a browser can show:
 
   * the page's own logic that needs no layout (`ANTS_PAGE` in web/shell.html): the address's `aspect` (only the seven shapes of the table count: 4:3, 3:2, 16:10, 16:9, 20:9, 21:9 and 32:9; anything else is ignored), the order address >
@@ -63,7 +63,7 @@ class NotReachable(Exception):
 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from web_hidden_check import DevTools, find_browser, free_port  # noqa: E402  (the DevTools client of the hidden-tab check)
+from devtools_client import DevTools, find_browser, free_port  # noqa: E402
 import browser_process  # noqa: E402  (how the browser is started and stopped)
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------

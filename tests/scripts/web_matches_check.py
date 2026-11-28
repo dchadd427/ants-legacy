@@ -2,9 +2,9 @@
 """The pages of the match history in a REAL browser (opt-in; see tests/scripts/test_web_matches.sh and docs/private/REPLAYS_SERVER.md "The match pages").
 
 No Docker image, no game server, no game program: the check serves the pages of web/ itself with a FAKE DOOR (GET /history with the server's filters and its refusals, GET /history/<id>, GET /maps,
-GET /live, GET /replays/<file>: the shapes of docs/SERVER_REPLAYS.md "Replays" and docs/private/REPLAYS_SERVER.md "The match history") and the stand-in for the game of tests/scripts/web_live_check.py, which it reuses. The door
+GET /live, GET /replays/<file>: the shapes of docs/SERVER_REPLAYS.md "Replays" and docs/private/REPLAYS_SERVER.md "The match history") and the stand-in for the game of tests/scripts/web_live_rig.py, which it reuses. The door
 sends the two cross-origin isolation headers that the site's nginx sends on every page, so the frame of the match page is tried under them. The DevTools protocol is spoken with the client of
-web_hidden_check.py (standard library only); the browser has its own profile and port, and nothing of yours is touched.
+devtools_client.py (standard library only); the browser has its own profile and port, and nothing of yours is touched.
 Parts (--only): list (every match, the cards, the filters and the search with their requests and the way back, the pager, the words of a busy server and of no match, a phone), match (the stats of a
 match, mode 187, a recording of an older version, one that is gone, a match that is not counted yet, a server that fails), frame (the replay: nothing of the game is asked for before "Show replay", then
 one frame of the game page with ?embed=1 and nothing but the picture and the bar, taken away by "Hide replay" and by the game's own Quit), stats (the Stats of the replay page: a button, the panel, a
@@ -22,9 +22,9 @@ import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import web_live_check as live                                                # noqa: E402
+import web_live_rig as live                                                # noqa: E402
 from web_aspect_check import Browser, NotReachable, Tab                    # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 
 HOSTILE = "<img src=x onerror=window.__pwn=1>"
 NOW = 1792060772
@@ -233,7 +233,7 @@ PNG = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001
 
 
 class MatchesDoor(live.Door):
-    """The fake door of web_live_check.py with the match history added: the lists and the matches of RECORDS, the list of the maps, the pages, and the headers of the site."""
+    """The fake door of web_live_rig.py with the match history added: the lists and the matches of RECORDS, the list of the maps, the pages, and the headers of the site."""
 
     def __init__(self):
         super().__init__()

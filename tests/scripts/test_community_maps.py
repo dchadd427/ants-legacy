@@ -30,6 +30,8 @@ import unittest
 from unittest import mock
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import community_maps  # noqa: E402
 import repair_maps  # noqa: E402
@@ -385,9 +387,12 @@ class TheList(unittest.TestCase):
     def test_the_other_documents_give_the_same_numbers(self):
         n = len(self.rows)
         self.assertEqual(len(re.findall(r"Community-Maps/` holds the %d that pass" % n, read_text(REPO, "docs", "BOT_LIMITS.md"))), 1)
-        self.assertNotIn("email", read_text(REPO, "AGENTS.md").split("**The original game.**")[1].split("\n")[0])
         self.assertNotIn("email", read_text(REPO, "docs", "TESTING_SUITES.md").split("| 2.18.1 Community maps")[1].split("\n")[0])
         self.assertIn("the repository holds only the part of the maps that is in `Community-Maps/`", read_text(REPO, "docs", "GAME_REVERSE_ENGINEERING.md"))
+
+    @needs("AGENTS.md", "export/classify.py")                  # (the rules of the work repository: the public repository has its own AGENTS.md)
+    def test_the_rules_of_the_work_repository_do_not_name_an_email(self):
+        self.assertNotIn("email", read_text(REPO, "AGENTS.md").split("**The original game.**")[1].split("\n")[0])
 
 
 class Made(unittest.TestCase):

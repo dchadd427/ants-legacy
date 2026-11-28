@@ -6,7 +6,7 @@
 #
 #   ANTS_WEB_URL=http://127.0.0.1:19980/ tests/scripts/test_web_mapmaker.sh [--only desktop|phone|older] [--shots DIR]
 #
-# The page is the web image's (tools/web_without_docker.py builds and serves it; or any server that has web/mapmaker.html, web/front/, web/lvl_core_api.js and the built lvl_core.js and
+# The page is the web build's (`./build_web.sh`, then `tools/serve_web.py -- tests/scripts/test_web_mapmaker.sh`; or any server that has web/mapmaker.html, web/front/, web/lvl_core_api.js and the built lvl_core.js and
 # lvl_core.wasm in one folder); the game server is not needed. A Chromium-based browser (CHROME=/path/to/it to name one) and python3 are needed, nothing else. Without them, or without
 # ANTS_WEB_URL, it says so and exits 0. Exit status: 0 every check passed (or the environment is not there); 1 a check failed, or the page or the browser broke down.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

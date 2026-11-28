@@ -23,6 +23,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs, private_text  # noqa: E402
 NODE = shutil.which("node")
 CHECK_JS = os.path.join(REPO, "tests", "scripts", "web_replay_open_check.js")
 SEAM_CHECK = os.path.join(REPO, "tests", "scripts", "web_seam_check.js")
@@ -55,11 +56,12 @@ class TheCodeRuns(unittest.TestCase):
         self.assertRegex(done.stdout, r" 0 failures")
 
 
+@needs("web/matches.html", "web/matches.css")                         # (the Matches page is the site's: its strip is checked in the tree that has it)
 class TheStrip(unittest.TestCase):
     """The strip of the Matches page (approved pictures, docs/REPLAYS.md "A file of your own"): its words, the chooser that has no `accept` (a phone's chooser greys out a file of an ending that it does not know:
     the bytes are checked instead), where it stands, and that the page asks the site for nothing more because of it."""
-    page = read("web", "matches.html")
-    css = read("web", "matches.css")
+    page = private_text("web", "matches.html")
+    css = private_text("web", "matches.css")
 
     def test_it_stands_between_the_header_and_the_tools_with_the_approved_words(self):
         order = [self.page.index(x) for x in ('<header class="sb"', 'id="opener"', 'id="open-note"', 'id="tools"', 'id="list-panel"')]
@@ -97,11 +99,6 @@ class TheStrip(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"fetch\('([^']*)'", script)), ["/history"])
         for bad in ("XMLHttpRequest", "sendBeacon", "FormData", "method:", "WebSocket", "navigator.serviceWorker"):
             lacks(self, bad, script)
-
-    def test_nothing_that_the_script_shares_ever_touches_the_network(self):
-        text = read("web", "replay_page.js")
-        for bad in ("fetch(", "XMLHttpRequest", "sendBeacon", "FormData", "WebSocket", "importScripts", "postMessage", "window.open", "innerHTML", "insertAdjacentHTML", "outerHTML", "document.write", "eval(", "new Function"):
-            lacks(self, bad, text)
 
     def test_the_style_has_the_veil_that_never_catches_the_pointer_the_phone_button_and_the_light_of_the_strip(self):
         for rule in (".dropveil { position: fixed; inset: 0; z-index: 60;", "pointer-events: none; }", ".opener.drag { border-color: var(--gold); }", ".opener.drag .drop { border-color: var(--gold);",
@@ -197,6 +194,12 @@ class ThePlayer(unittest.TestCase):
         has(self, "if (name) small.appendChild(mk(doc, 'bdi', '', name));", script)                      # (a name that reads right to left is a unit: the length after it stays after it)
         lacks(self, "' ' + [name, seconds", script)
 
+    def test_nothing_that_the_script_shares_ever_touches_the_network(self):
+        text = read("web", "replay_page.js")
+        for bad in ("fetch(", "XMLHttpRequest", "sendBeacon", "FormData", "WebSocket", "importScripts", "postMessage", "window.open", "innerHTML", "insertAdjacentHTML", "outerHTML", "document.write", "eval(", "new Function"):
+            lacks(self, bad, text)
+
+    @needs("web/lobby.html", "web/match.html")
     def test_only_these_places_of_a_page_of_the_site_know_the_address_local(self):
         for name in ("lobby.html", "match.html"):
             self.assertNotIn("local=", read("web", name), name)
@@ -247,7 +250,7 @@ class TheChecksAreNotVacuous(unittest.TestCase):
     FILES = ("web/replay_page.js", "web/matches.html", "web/matches.css", "web/shell.html", "web/map_files.js", "docs/REPLAYS.md", "docs/ARCHITECTURE.md", "tools/check_hygiene.py", ".gitattributes",
              "include/ants_replay/replay.hpp", "src/ants_replay/player.cpp", "src/ants_sim/movement_tables_data.inc",
              "web/lobby.html", "web/match.html",
-             "tests/scripts/web_replay_open_check.js", "tests/scripts/web_map_files_check.js", "tests/scripts/replay_file_tools.js", "tests/scripts/test_web_replay_open.py", "tests/scripts/web_seam_check.js", "web/site_hooks.js",
+             "tests/scripts/web_replay_open_check.js", "tests/scripts/web_map_files_check.js", "tests/scripts/replay_file_tools.js", "tests/scripts/test_web_replay_open.py", "tests/scripts/private_files.py", "tests/scripts/web_seam_check.js", "web/site_hooks.js",
              "tests/data/replay_bots_tiny.antsrep", "tests/data/replay_head.hex", "tests/data/replay_tmap.hex", "Community-Maps/eze jungal.lvl") + tuple("Original-Ants/Maps/%s.LVL" % m for m in ("TINY", "SMALL", "MEDIUM", "GAUNTLET", "TREASURE", "ISLANDS")) + tuple("Community-Maps/" + n for n in sorted(os.listdir(os.path.join(REPO, "Community-Maps"))) if n.lower().endswith(".lvl") and n != "eze jungal.lvl")       # (the library, for the check that no map of it is refused)
 
     @classmethod
@@ -256,6 +259,8 @@ class TheChecksAreNotVacuous(unittest.TestCase):
         cls.spec = mutant_specs.load(os.path.join(REPO, "tests", "data", "replay_open_mutants.json"))
         cls.folder = tempfile.mkdtemp(prefix="ants_open_mutants.")
         for name in cls.FILES:
+            if not os.path.isfile(os.path.join(REPO, *name.split("/"))):                       # (the pages of a site are the site's)
+                continue
             target = os.path.join(cls.folder, *name.split("/"))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.copy(os.path.join(REPO, *name.split("/")), target)

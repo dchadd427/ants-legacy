@@ -29,7 +29,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from web_hidden_check import find_browser, free_port                          # noqa: E402
+from devtools_client import find_browser, free_port                          # noqa: E402
 from web_rejoin_check import Player, Server, wait_for, REPO                    # noqa: E402
 from web_map_fetch_check import Front                                           # noqa: E402
 from web_front_room import host_a_private_room                                     # noqa: E402

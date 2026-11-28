@@ -11,10 +11,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 SCRIPT = os.path.join(REPO, "web", "map_files.js")
 CHECK_JS = os.path.join(REPO, "tests", "scripts", "web_map_files_check.js")
 HEAD = os.path.join(REPO, "tests", "data", "replay_head.hex")
@@ -79,14 +82,21 @@ class TheGameSide(unittest.TestCase):
         self.assertTrue("window.AntsMapFiles.embeddedMapOfReplay(seen)" in self.page)                                              # a recording that carries its map: that map, nothing fetched
         self.assertTrue("carried ? Promise.resolve(window.AntsMapFiles.carriedVerdict(carried))" in self.page)                    # (the map goes to the game unless it starts more ants than a replay is set up with: map_files.js carriedVerdict)
 
+    def test_the_script_is_in_the_web_build(self):
+        self.assertIn('cp -f "${SCRIPT_DIR}/web/map_files.js" "${DIST_DIR}/"', read("build_web.sh"))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
     def test_the_script_is_in_the_image_and_the_ci_looks_for_it(self):
         self.assertTrue("COPY web/map_files.js /usr/share/nginx/html/map_files.js" in read("Dockerfile"))
         self.assertTrue("replay_page.js map_files.js index.js" in read(".github", "workflows", "ci.yml"))
 
-    def test_the_address_is_one_that_nginx_serves(self):
-        conf = read("docker", "nginx.conf")
-        self.assertTrue("location ^~ /maps/files/" in conf)
+    def test_the_script_asks_at_the_address_that_the_web_servers_serve_and_has_no_abort_controller(self):
+        self.assertIn("/maps/files/", self.script)
         self.assertNotIn("(window.AbortController", self.script)
+
+    @needs("docker/nginx.conf")
+    def test_the_address_is_one_that_nginx_serves(self):
+        self.assertTrue("location ^~ /maps/files/" in read("docker", "nginx.conf"))
 
 
 def shell_wiring_problems(text):

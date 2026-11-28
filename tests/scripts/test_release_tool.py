@@ -23,7 +23,15 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TOOL = os.path.join(REPO, "tools", "release.py")
 CHECK = os.path.join(REPO, "tools", "check_version_consistency.py")
 sys.path.insert(0, os.path.join(REPO, "tools"))
-import release as release_module     # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
+try:
+    import release as release_module     # noqa: E402
+except ModuleNotFoundError as missing:   # (the tool reads the changelog the way the site's generator does: a tree without that generator has no release tool to test)
+    if missing.name != "changelog_to_html":
+        raise
+    release_module = None
+NEEDS_TOOL = needs("tools/changelog_to_html.py")
 
 CHANGELOG = """# Changelog
 
@@ -89,6 +97,7 @@ class Scratch(unittest.TestCase):
         return subprocess.run([sys.executable, CHECK, "--root", root or self.root], capture_output=True, text=True)
 
 
+@NEEDS_TOOL
 class Release(Scratch):
     def test_the_draft_becomes_the_release_and_the_three_files_agree(self):
         result = self.release("1.3.0", "The new thing")
@@ -226,6 +235,7 @@ class Release(Scratch):
         self.assertEqual(self.consistent().returncode, 0)
 
 
+@NEEDS_TOOL
 class PacificTime(unittest.TestCase):
     def at(self, text):
         moment = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
@@ -252,6 +262,7 @@ class PacificTime(unittest.TestCase):
             self.assertEqual(release_module.pacific(utc), (local.strftime("%Y-%m-%d"), local.strftime("%H:%M"), local.strftime("%Z")), str(utc))
 
 
+@NEEDS_TOOL
 class TheRealFormats(unittest.TestCase):
     """A scratch copy of the repository's own files with a draft put in: the tool must handle the formats that are really used."""
 
@@ -273,6 +284,7 @@ class TheRealFormats(unittest.TestCase):
         self.assertEqual(subprocess.run([sys.executable, CHECK], capture_output=True, text=True, cwd=REPO).returncode, 0, "the real repository was changed")
 
 
+@NEEDS_TOOL
 @unittest.skipUnless(os.name == "posix", "a fake gh program is a shell script")
 class OpenPullRequest(Scratch):
     def fake_gh(self, exit_status=0):

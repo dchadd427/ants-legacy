@@ -5,7 +5,7 @@
 #
 #   ANTS_WEB_URL=http://127.0.0.1:19980/ tests/scripts/test_web_touch_keys.sh [--shots DIR]
 #
-# The page is the web image (`tools/web_without_docker.py -- tests/scripts/test_web_touch_keys.sh`, or `docker build -t ants-beta .` and run it on a port; no game server is needed); node and a Playwright
+# The page is the web build (`./build_web.sh`, then `tools/serve_web.py -- tests/scripts/test_web_touch_keys.sh`; no game server is needed); node and a Playwright
 # that it can require (PLAYWRIGHT_MODULE=/path/to/playwright to name one) are needed, nothing else. Without them, or without ANTS_WEB_URL, it says so and exits 0. Exit status: 0 every check passed (or
 # the environment is not there); 1 a check failed.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

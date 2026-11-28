@@ -2,7 +2,7 @@
 """The pointer of a FULLSCREEN game page in a REAL browser (opt-in; see tests/scripts/test_web_edge.sh and docs/PLAY_IN_BROWSER.md, "The pointer in fullscreen").
 
 Needs a running web page (the web image of this tree: `docker build -t ants-beta .` and run it on a port; the game server is not needed), a Chromium-based browser and Python 3; nothing
-else (the DevTools protocol is spoken with the client of web_hidden_check.py, standard library only). The check opens the page in a throwaway headless browser (its own profile, its own
+else (the DevTools protocol is spoken with the client of devtools_client.py, standard library only). The check opens the page in a throwaway headless browser (its own profile, its own
 port; nothing of yours is touched), starts a match (Enter at the quick help, Enter at the setup screen) and reads what the GAME believes through the game's `ants_probe` (the
 pointer's position on the picture, whether it takes the pointer as gone, the map view's origin, whether a dialog is open, the zoom). The browser is a 1440 x 900 window (a 16:10 screen)
 whose fullscreen is REAL (headless Chrome enters it): the 16:9 picture is 1440 x 810 with a bar of 45 px above and below. What it checks:
@@ -46,7 +46,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import web_aspect_check as aspect                                            # noqa: E402  (the DevTools driver of the picture check)
 from web_aspect_check import Browser, NotReachable, Tab                      # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 
 PICTURE_W, PICTURE_H = 960, 540                                              # the game's canvas
 HELP_BUTTON = (796 + 23, 7 + 11)                                             # the Help button of the 16:9 picture (the classic (476, 7, 46, 23) moved by the 320 pixels that the picture is wider), its middle

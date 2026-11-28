@@ -2,9 +2,9 @@
 """Watching a match that is being played, in a REAL browser (opt-in; see tests/scripts/test_web_live.sh and docs/REPLAYS.md "Watching a replay").
 
 No Docker image, no game server, no game program: the check serves the pages of web/ itself, with a FAKE DOOR (GET /live, GET /live/<id>, GET /replays, GET /replays/<file>: the shapes of
-docs/SERVER_REPLAYS.md "Replays") and a stand-in for the game (tests/scripts/web_live_stub.js: Module._ants_replay_get / _ants_replay_do as src/ants_app/application.cpp has them). What it shows is the
+docs/SERVER_REPLAYS.md "Replays") and a stand-in for the game (tests/scripts/web_live_stub.js, served by the rig of tests/scripts/web_live_rig.py: Module._ants_replay_get / _ants_replay_do as src/ants_app/application.cpp has them). What it shows is the
 page's own part: the glue that fetches the growing file again and again and tells the game, the tag and the notes, the cards. It does not show that the real game follows a file (the
-C++ tests do). The DevTools protocol is spoken with the client of web_hidden_check.py (standard library only); the browser has its own profile and port, and nothing of yours is touched.
+C++ tests do). The DevTools protocol is spoken with the client of devtools_client.py (standard library only); the browser has its own profile and port, and nothing of yours is touched.
 Parts (--only): watch (a match at its present: the tag, Pause and
 "Jump to live", the file that grows, the feed that stops and comes back), ends (a match that ends and was kept, one that ends and was not kept, a kept replay that is slow to appear), cards
 (a link to a match that is over, to one that is not live, an id that is not of the shape), replay (a plain replay is as it was: no live marks, no polling), rewind (Back 30 seconds: where a press seeks, play / pause and speed kept, not on a live match, the bar at 390 px), picture (a spectator's Picture button: the four shapes, the bar as wide as the picture, Esc and a click elsewhere, a phone's place for the button, fullscreen), bar (the REPLAY tag lies outside the picture
@@ -16,29 +16,14 @@ it is in the bar, in one row with the others on a phone, a square of at least 44
 Exit status 0: every check passed; 1: a check failed; 3: the check could not be made (no browser); 2 is the status of a bad command line.
 """
 import argparse
-import http.server
-import json
 import os
-import re
-import socketserver
 import sys
-import threading
 import time
-import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from web_aspect_check import Browser, NotReachable, Tab                    # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-WEB = os.path.join(HERE, "..", "..", "web")
-FILLED = {"@@SITE_TITLE@@": "", "@@SITE_FOOTER@@": "", "@@GAME_VERSION@@": "v0.0.0", "@@BUILD_ID@@": "20260101-0000", "@@BUILD_DATE@@": "2026-01-01 00:00 PT", "@@BUILD_TIMESTAMP@@": "0", "@@DATA_SIZE@@": "2000"}
-ID = "TREASURE-20261009-082104Z"
-OTHER = "ISLANDS-20261009-082904Z"
-KEPT = "ants-TREASURE-20261009-083210Z.antsrep"
-HOSTILE = "Green (<img src=x onerror=window.__pwn=1>)"
-PLAYERS = ["Green (Mika)", "Red (Bot (Medium))", "Blue (Bot (Medium))", "Black (Bot (Medium))"]
-TURNS_END = 20060
+from devtools_client import find_browser                                    # noqa: E402
+from web_live_rig import Door, ID, KEPT, NOTE, OTHER, PLAYERS, READY, SHOWN, TAG, until  # noqa: E402  (the fake door, the stand-in for the game and the waiting: shared by the checks that serve the pages themselves)
 
 
 BAR_WINDOWS = [(320, 844, True), (360, 844, True), (390, 844, True), (412, 844, True), (420, 844, True), (430, 844, True), (470, 844, True), (520, 844, True), (640, 900, False), (667, 375, True), (700, 900, False), (701, 900, False), (703, 900, False),
@@ -134,171 +119,6 @@ MAIN_BAR = {                                                       # what the ba
 LIVE_BAR = {"320x844 page":{"boxes":[["b-play",0,0,64,50],["clock",76,12,76,39],["livebox",88,1,174,50],["b-live",88,1,174,50],["b-cam",0,98,280,142],["picwrap",186,1,268,50],["speed",0,54,280,94]],"gap":"12px 4px","tl":280,"clockw":0,"doc":320,"vw":320},"320x844 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,76,39],["livebox",88,-7,163,58],["b-live",88,-7,163,58],["b-cam",175,7,219,43],["picwrap",231,1,303,50],["b-fsx",315,4,359,46],["speed",0,62,359,102]],"gap":"12px 4px","tl":359,"clockw":0,"doc":320,"vw":320},"360x844 page":{"boxes":[["b-play",0,0,64,50],["clock",76,12,81,39],["livebox",93,4,214,46],["b-live",93,4,214,46],["b-cam",0,98,320,142],["picwrap",226,7,308,43],["speed",0,54,320,94]],"gap":"12px 4px","tl":320,"clockw":5,"doc":360,"vw":360},"360x844 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,76,39],["livebox",88,-7,164,58],["b-live",88,-7,164,58],["b-cam",176,7,220,43],["picwrap",232,1,303,50],["b-fsx",315,4,359,46],["speed",0,62,359,102]],"gap":"12px 4px","tl":359,"clockw":0,"doc":360,"vw":360},"390x844 page":{"boxes":[["b-play",0,0,64,50],["clock",76,11,103,39],["livebox",115,4,240,46],["b-live",115,4,240,46],["b-cam",0,98,350,142],["picwrap",252,7,338,43],["speed",0,54,350,94]],"gap":"12px 4px","tl":350,"clockw":27,"doc":390,"vw":390},"390x844 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,76,39],["livebox",88,-7,168,58],["b-live",88,-7,168,58],["b-cam",180,7,224,43],["picwrap",236,1,311,50],["b-fsx",323,4,367,46],["speed",0,62,367,102]],"gap":"12px 4px","tl":367,"clockw":0,"doc":390,"vw":390},"412x844 page":{"boxes":[["b-play",0,0,64,50],["clock",76,11,125,38],["livebox",137,4,262,46],["b-live",137,4,262,46],["b-cam",0,98,372,142],["picwrap",274,7,360,43],["speed",0,54,372,94]],"gap":"12px 4px","tl":372,"clockw":49,"doc":412,"vw":412},"412x844 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,76,39],["livebox",88,-7,168,58],["b-live",88,-7,168,58],["b-cam",180,7,224,43],["picwrap",236,1,312,50],["b-fsx",324,4,368,46],["speed",0,62,368,102]],"gap":"12px 4px","tl":367,"clockw":0,"doc":412,"vw":412},"420x844 page":{"boxes":[["b-play",0,0,64,50],["clock",76,11,133,39],["livebox",145,4,270,46],["b-live",145,4,270,46],["b-cam",0,98,380,142],["picwrap",282,7,368,43],["speed",0,54,380,94]],"gap":"12px 4px","tl":380,"clockw":57,"doc":420,"vw":420},"420x844 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,76,39],["livebox",88,-7,168,58],["b-live",88,-7,168,58],["b-cam",180,7,224,43],["picwrap",236,1,312,50],["b-fsx",324,4,368,46],["speed",0,62,368,102]],"gap":"12px 4px","tl":367,"clockw":0,"doc":420,"vw":420},"430x844 page":{"boxes":[["b-play",0,0,64,50],["clock",76,11,143,38],["livebox",155,4,280,46],["b-live",155,4,280,46],["b-cam",0,98,390,142],["picwrap",292,7,378,43],["speed",0,54,390,94]],"gap":"12px 4px","tl":390,"clockw":67,"doc":430,"vw":430},"430x844 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,76,39],["livebox",88,-8,168,57],["b-live",88,-8,168,57],["b-cam",180,7,224,43],["picwrap",236,0,311,49],["b-fsx",323,4,367,46],["speed",0,61,367,101]],"gap":"12px 4px","tl":367,"clockw":0,"doc":430,"vw":430},"520x844 page":{"boxes":[["b-play",0,0,64,50],["clock",76,12,225,39],["livebox",237,4,366,46],["b-live",237,4,366,46],["b-cam",0,98,480,142],["picwrap",378,7,468,43],["speed",0,54,480,94]],"gap":"12px 4px","tl":480,"clockw":149,"doc":520,"vw":520},"520x844 full":{"boxes":[["b-play",0,0,64,50],["clock",76,12,93,39],["livebox",105,4,234,46],["b-live",105,4,234,46],["b-cam",246,7,290,43],["picwrap",302,7,392,43],["b-fsx",404,4,450,46],["speed",0,54,450,94]],"gap":"12px 4px","tl":451,"clockw":18,"doc":520,"vw":520},"700x900 page":{"boxes":[["b-play",0,0,64,50],["clock",76,11,390,39],["livebox",402,4,531,46],["b-live",402,4,531,46],["b-cam",0,98,645,142],["picwrap",543,7,633,43],["speed",0,54,645,94]],"gap":"12px 4px","tl":645,"clockw":314,"doc":685,"vw":700},"700x900 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,251,39],["livebox",263,4,392,46],["b-live",263,4,392,46],["b-cam",404,7,448,43],["picwrap",460,7,550,43],["b-fsx",562,4,608,46],["speed",0,54,608,94]],"gap":"12px 4px","tl":609,"clockw":176,"doc":700,"vw":700},"701x900 page":{"boxes":[["b-play",0,0,64,50],["clock",76,10,363,39],["livebox",375,6,508,44],["b-live",375,6,508,44],["b-cam",0,94,626,138],["picwrap",520,7,614,43],["speed",0,54,626,90]],"gap":"12px 4px","tl":626,"clockw":287,"doc":686,"vw":701},"701x900 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,275,40],["livebox",287,6,420,44],["b-live",287,6,420,44],["b-cam",432,7,476,43],["picwrap",488,7,582,43],["b-fsx",594,6,640,44],["speed",0,54,640,90]],"gap":"12px 4px","tl":641,"clockw":200,"doc":701,"vw":701},"703x900 page":{"boxes":[["b-play",0,0,64,50],["clock",76,10,365,39],["livebox",377,6,510,44],["b-live",377,6,510,44],["b-cam",0,94,628,138],["picwrap",522,7,616,43],["speed",0,54,628,90]],"gap":"12px 4px","tl":628,"clockw":289,"doc":688,"vw":703},"703x900 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,275,40],["livebox",287,6,420,44],["b-live",287,6,420,44],["b-cam",432,7,476,43],["picwrap",488,7,582,43],["b-fsx",594,6,640,44],["speed",0,54,640,90]],"gap":"12px 4px","tl":641,"clockw":200,"doc":703,"vw":703},"768x1024 page":{"boxes":[["b-play",0,0,64,50],["clock",76,10,445,39],["livebox",457,6,590,44],["b-live",457,6,590,44],["b-cam",0,94,708,138],["picwrap",602,7,696,43],["speed",0,54,708,90]],"gap":"12px 4px","tl":708,"clockw":369,"doc":768,"vw":768},"768x1024 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,351,40],["livebox",363,6,496,44],["b-live",363,6,496,44],["b-cam",508,7,552,43],["picwrap",564,7,658,43],["b-fsx",670,6,716,44],["speed",0,54,716,90]],"gap":"12px 4px","tl":716,"clockw":275,"doc":768,"vw":768},"844x390 page":{"boxes":[["b-play",0,0,64,50],["clock",76,11,560,40],["livebox",572,10,684,40],["b-live",572,10,684,40],["b-cam",0,88,784,132],["picwrap",696,7,772,43],["speed",0,54,784,84]],"gap":"12px 4px","tl":784,"clockw":484,"doc":844,"vw":844},"844x390 full":{"boxes":[["b-play",0,0,48,40],["clock",56,8,335,32],["livebox",343,4,462,36],["b-live",343,4,462,36],["b-cam",470,2,514,38],["picwrap",522,4,600,36],["b-fsx",608,1,654,39],["speed",0,42,654,74]],"gap":"8px 2px","tl":654,"clockw":279,"doc":844,"vw":844},"1000x800 page":{"boxes":[["b-play",0,0,64,50],["clock",76,10,489,39],["livebox",501,6,635,44],["b-live",501,6,635,44],["b-cam",0,94,753,138],["picwrap",647,7,741,43],["speed",0,54,753,90]],"gap":"12px 4px","tl":752,"clockw":413,"doc":985,"vw":1000},"1000x800 full":{"boxes":[["b-play",0,0,64,50],["clock",76,11,561,40],["livebox",573,6,706,44],["b-live",573,6,706,44],["b-cam",718,7,762,43],["picwrap",774,7,868,43],["b-fsx",880,6,926,44],["speed",0,54,926,90]],"gap":"12px 4px","tl":926,"clockw":485,"doc":1000,"vw":1000},"1024x768 page":{"boxes":[["b-play",0,0,64,50],["clock",100,10,198,39],["livebox",216,6,349,44],["b-live",216,6,349,44],["b-cam",367,7,535,43],["picwrap",827,7,921,43],["speed",553,7,809,43]],"gap":"18px 0px","tl":0,"clockw":99,"doc":1009,"vw":1024},"1024x768 full":{"boxes":[["b-play",0,0,64,50],["clock",154,11,261,40],["livebox",279,6,412,44],["b-live",279,6,412,44],["b-cam",430,7,474,43],["picwrap",766,7,860,43],["b-fsx",878,6,924,44],["speed",492,7,748,43]],"gap":"18px 0px","tl":55,"clockw":107,"doc":1024,"vw":1024},"1440x900 page":{"boxes":[["b-play",0,0,64,50],["clock",380,10,486,39],["livebox",504,6,637,44],["b-live",504,6,637,44],["b-cam",655,7,823,43],["picwrap",1115,7,1209,43],["speed",841,7,1097,43]],"gap":"18px 0px","tl":280,"clockw":107,"doc":1425,"vw":1440},"1440x900 full":{"boxes":[["b-play",0,0,64,50],["clock",372,11,479,40],["livebox",497,6,630,44],["b-live",497,6,630,44],["b-cam",648,7,692,43],["picwrap",984,7,1078,43],["b-fsx",1096,6,1142,44],["speed",710,7,966,43]],"gap":"18px 0px","tl":272,"clockw":107,"doc":1440,"vw":1440}}
 
 
-def fake_file(turns, complete, ident=ID):
-    head = ("ANTSFAKE %d %d %s\n" % (turns, complete, ident)).encode()
-    return head + b"\0" * (4000 - len(head))
-
-
-class Door:
-    """The state of the fake door, and the server that answers for it."""
-
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.mode = "ok"                      # ok | down (every answer is a 500) | ended (the match is over and kept) | endednokeep | notlive | short (it ended before 30 seconds: never kept)
-        self.info_delay = None                # None: the answer has no X-Ants-Live header (a server that says nothing); else the match's delay in turns (0: shown as it is, 600: shown 30 s late) and the header says it
-        self.short_turns = 240                # the turns that a match that ended too soon ran
-        self.base = 13520                     # the turns of the match when the clock below was set
-        self.t0 = time.time()
-        self.freeze = True                    # a match that does not move (the playhead waits at the Limit)
-        self.live = [ID, OTHER]               # what GET /live lists
-        self.live_door = True                 # False: the door answers 404 (a server with no replays)
-        self.kept_at = 0.0                    # the kept replay is there from this time on (0: from the start)
-        self.kept_listed = True
-        self.names = PLAYERS
-        self.site_bar = False                 # True: the site's own files of the bar (site_nav, game_bar) are served too, so that the bar looks as it does on the site
-        self.hits = []
-        door = self
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *a):
-                pass
-
-            def do_GET(self):
-                with door.lock:
-                    door.hits.append(self.path)
-                    door.route(self, urllib.parse.urlparse(self.path).path)
-
-            def do_POST(self):                  # (a door that takes a call with no body: the counts of the match pages, tests/scripts/web_matches_check.py; a route that does not know it answers as for a GET)
-                with door.lock:
-                    door.hits.append("POST " + self.path)
-                    door.route(self, urllib.parse.urlparse(self.path).path)
-
-        class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
-            daemon_threads = True
-            allow_reuse_address = True
-
-        self.server = Server(("127.0.0.1", 0), Handler)
-        self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def url(self, path):
-        return "http://127.0.0.1:%d%s" % (self.port, path)
-
-    def turns(self):
-        return self.base if self.freeze else self.base + int((time.time() - self.t0) * 20)
-
-    def set(self, **kw):
-        with self.lock:
-            if "seconds" in kw:
-                self.base = int(kw.pop("seconds") * 20)
-                self.t0 = time.time()
-            for k, v in kw.items():
-                setattr(self, k, v)
-
-    def seen(self, prefix):
-        with self.lock:
-            return [h for h in self.hits if h.startswith(prefix)]
-
-    @staticmethod
-    def send(h, code, body, ctype="text/plain", headers=None):
-        if isinstance(body, str):
-            body = body.encode()
-        h.send_response(code)
-        for name, value in (headers or {}).items():
-            h.send_header(name, value)
-        h.send_header("Content-Type", ctype)
-        h.send_header("Content-Length", str(len(body)))
-        h.send_header("Cache-Control", "no-store")
-        h.end_headers()
-        h.wfile.write(body)
-
-    def js(self, h, code, obj):
-        self.send(h, code, json.dumps(obj), "application/json")
-
-    def kept_here(self):
-        return time.time() >= self.kept_at and (self.kept_at or self.mode == "ended")
-
-    def route(self, h, path):
-        if path == "/play":
-            text = open(os.path.join(WEB, "shell.html"), encoding="utf-8").read()
-            for k, v in FILLED.items():
-                text = text.replace(k, v)
-            return self.send(h, 200, text, "text/html; charset=utf-8")
-        if path in ("/local_time.js", "/replay_page.js", "/history_page.js", "/match_stats.js", "/death_map.js", "/shapes.js", "/rejoin_key.js", "/shape_picker.js", "/map_files.js", "/countdown_button.js", "/hud_fullscreen.js", "/replay_likes.js", "/replay_plays.js", "/index.js"):
-            name = path[1:] if path != "/index.js" else None
-            body = open(os.path.join(WEB, name) if name else os.path.join(HERE, "web_live_stub.js"), "rb").read()
-            return self.send(h, 200, body, "text/javascript")
-        if path == "/site_hooks.js":                                  # the seam to the site (docs/PLAY_IN_BROWSER.md): the image serves the site's own file at the root, in the place of the stub; the files that it names are served as before
-            site = os.path.join(WEB, "site", "site_hooks.js")
-            return self.send(h, 200, open(site if os.path.isfile(site) else os.path.join(WEB, "site_hooks.js"), "rb").read(), "text/javascript")
-        if path == "/index.data":
-            return self.send(h, 200, b"\0" * 2000, "application/octet-stream")
-        if path == "/index.wasm":
-            return self.send(h, 200, b"\0asm", "application/wasm")
-        if path in ("/matches.css", "/match_stats.css", "/death_map.css", "/replay_stats.css", "/game_menu.css"):
-            return self.send(h, 200, open(os.path.join(WEB, path[1:]), "rb").read(), "text/css")
-        if self.site_bar and path in ("/site_nav.css", "/game_bar.css", "/site_nav.js", "/game_bar.js"):
-            return self.send(h, 200, open(os.path.join(WEB, path[1:]), "rb").read(), "text/css" if path.endswith(".css") else "text/javascript")
-        if path.startswith("/front/") or path in ("/favicon.png", "/favicon.ico"):
-            f = os.path.join(WEB, path[1:])
-            if os.path.isfile(f):
-                ctype = "image/png" if f.endswith(".png") else "image/jpeg" if f.endswith(".jpg") else "font/ttf" if f.endswith(".ttf") else "application/octet-stream"
-                return self.send(h, 200, open(f, "rb").read(), ctype)
-        if path == "/replays":
-            entries = [{"file": "ants-TREASURE-20261008-143209Z.antsrep", "ended": 1791469929, "map": "TREASURE.LVL", "players": PLAYERS, "seconds": 720, "finished": True, "game": "v0.0.0", "sim_rules": 1}]
-            if self.kept_listed and self.kept_here():
-                entries.insert(0, {"file": KEPT, "ended": 1791534730, "map": "TREASURE.LVL", "players": PLAYERS, "seconds": 1003, "finished": True, "game": "v0.0.0", "sim_rules": 1})
-            return self.js(h, 200, {"replays": entries, "count": len(entries), "keep_days": 30, "sim_rules": 1})
-        if path.startswith("/replays/"):
-            if path[len("/replays/"):] == KEPT and self.kept_here():
-                return self.send(h, 200, fake_file(TURNS_END, 1), "application/octet-stream")
-            return self.js(h, 404, {"error": "no such replay"})
-        if path == "/live":
-            if not self.live_door:
-                return self.js(h, 404, {"error": "this server keeps no replays"})
-            if self.mode == "down":
-                return self.send(h, 500, "{}", "application/json")
-            turns = self.turns()
-            live = [{"id": i, "map": i.split("-")[0] + ".LVL", "mode": "highest-score", "started": 1791533464, "turns": turns, "seconds": turns // 20, "players": list(self.names)} for i in self.live]
-            return self.js(h, 200, {"live": live, "count": len(live), "sim_rules": 1})
-        m = re.match(r"^/live/([A-Za-z0-9_\-]+)$", path)
-        if m:
-            if self.mode == "down":
-                return self.send(h, 500, "{}", "application/json")
-            if m.group(1) == ID and self.mode == "short":
-                return self.js(h, 404, {"error": "no such live match", "ended": True, "replay": "", "turns": self.short_turns})
-            if m.group(1) != ID or self.mode in ("ended", "endednokeep", "notlive"):
-                over = m.group(1) == ID and self.mode in ("ended", "endednokeep")
-                return self.js(h, 404, {"error": "no such live match", "ended": over, "replay": KEPT if over and self.mode == "ended" else ""})
-            if self.info_delay is None:
-                return self.send(h, 200, fake_file(self.turns(), 0), "application/octet-stream")
-            now = self.turns()                                                  # (what the server does: the file is the match as it was `delay` turns ago, and the header says the three numbers)
-            shown = max(0, now - self.info_delay)
-            return self.send(h, 200, fake_file(shown, 0), "application/octet-stream", {"X-Ants-Live": "now=%d; shown=%d; delay=%d" % (now, shown, self.info_delay)})
-        return self.send(h, 404, "not found")
-
-
-def until(tab, expression, seconds=15.0, step=0.25):
-    """Waits for the expression (evaluated in the page) to be truthy; its last value is returned."""
-    deadline = time.time() + seconds
-    value = None
-    while time.time() < deadline:
-        try:
-            value = tab.ev(expression)
-        except (RuntimeError, TimeoutError):
-            value = None                                                       # (the page is not there yet)
-        if value:
-            return value
-        time.sleep(step)
-    return value
-
-
-READY = "!!window.__stub && __stub.total > 0 && !document.getElementById('rtag').hidden"
-TAG = "document.getElementById('rtag-s').textContent"
-NOTE = "(function () { var n = document.getElementById('endnote'); return n.hidden ? '' : n.textContent; })()"
-SHOWN = "function (id) { var e = document.getElementById(id); return !!e && !e.hidden && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; }"
 
 
 def main():

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The PHONE'S KEYBOARD for the chat box in a REAL browser (opt-in; see tests/scripts/test_web_chat.sh and docs/TOUCH.md "The chat box and the on-screen keyboard").
 
-Needs a running web page (the web image of this tree, or tools/web_without_docker.py), a Chromium-based browser and Python 3. The check opens the page in a throwaway headless browser as a
+Needs a running web page (the web build of this tree served by tools/serve_web.py, or any server that serves dist/), a Chromium-based browser and Python 3. The check opens the page in a throwaway headless browser as a
 PHONE (the profiles of web_touch_check.py: a Pixel-like and an iPhone-like one; touch, mobile metrics, the phone's user agent), starts a match, and drives the page with the DevTools
 protocol's touch and key events, reading what the GAME believes through its exports (`ants_chat_probe`: whether the box takes text, where it is, the game's chat line; `ants_probe`: the view,
 the zoom, whether a dialog is open). It checks:
@@ -28,7 +28,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import web_aspect_check as aspect                                            # noqa: E402
 from web_aspect_check import Browser, NotReachable, Tab                      # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 import web_touch_check as touch                                              # noqa: E402
 
 DESKTOP = {"label": "a desktop with a mouse and a keyboard", "size": (1280, 900), "dpr": 1.0, "user_agent": None, "platform": None, "fullscreen_api": True, "vibrate": False, "desktop": True}

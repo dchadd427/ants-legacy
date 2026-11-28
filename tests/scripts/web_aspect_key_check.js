@@ -10,7 +10,7 @@
 // stay): what it stores, tells the game (ants_set_aspect), puts in the address and shows is checked here on a page of fakes; "fills your screen" and the shapes' boxes too.
 // The front page has NO control for the shape: it reads what the address or the browser holds and the address of the hand-off to the game (START, Rejoin, a game for one) carries it (`aspect=`) only then.
 // tests/scripts/test_web_aspect_default.py runs this with node (the quick tier); tests/scripts/web_aspect_check.py is the opt-in check in a real browser.
-// usage: node web_aspect_key_check.js web/shell.html web/lobby.html     (exit 0: every row holds; every differing row is printed)
+// usage: node web_aspect_key_check.js web/shell.html [web/lobby.html]     (exit 0: every row holds; every differing row is printed; with no front page (a tree that has none) the game page's rows alone)
 'use strict';
 const fs = require('fs');
 const nodePath = require('path');
@@ -254,7 +254,8 @@ function expect(label, got, want) {
 }
 
 const [shellPath, lobbyPath] = [process.argv[2], process.argv[3]];
-if (!shellPath || !lobbyPath) { console.log('usage: web_aspect_key_check.js shell.html lobby.html'); process.exit(2); }
+if (!shellPath) { console.log('usage: web_aspect_key_check.js shell.html [lobby.html]'); process.exit(2); }
+const WITH_LOBBY = !!lobbyPath;                                                    // (the front page is the site's: a tree that has none runs the game page's rows only)
 
 try {
     // ---- the game page ----
@@ -465,7 +466,7 @@ try {
     }
 
     // ---- the front page: no control for the shape; what the address and the browser hold is handed on, and only that ----
-    for (const [label, search, stored, aspect, source] of table.concat(shellOnly)) {
+    for (const [label, search, stored, aspect, source] of WITH_LOBBY ? table.concat(shellOnly) : []) {
         const r = runLobby(lobbyPath, search, stored);
         expect('lobby.html, ' + label + ' (nothing was written by merely loading)', JSON.stringify(r.storage.writes), '[]');
         expect('lobby.html, the key', r.key, NEW_KEY);
@@ -476,7 +477,7 @@ try {
         expect('lobby.html, ' + label + ' (a game for one carries a pick, and only a pick)', r.solo('Ann').endsWith('&name=Ann' + named), true);
         expect('lobby.html, ' + label + ' (the pick)', r.picked(), source === 'default' ? '' : aspect);
     }
-    {   // a hand pick holds for the way the device is held when it is read: the front page hands on the pick of the way held now
+    if (WITH_LOBBY) {   // a hand pick holds for the way the device is held when it is read: the front page hands on the pick of the way held now
         const stored = { [NEW_KEY]: JSON.stringify({ upright: '3:2', sideways: '21:9' }) };
         for (const [label, orient, want] of [['sideways', { type: 'landscape-primary' }, '21:9'], ['upright', { type: 'portrait-primary' }, '3:2'], ['sideways by window.orientation', { legacy: -90 }, '21:9'], ['upright by the media query', { landscape: false }, '3:2']]) {
             const r = runLobby(lobbyPath, '', stored, { screen: { width: 390, height: 844 }, orient });
@@ -485,7 +486,7 @@ try {
         const only = runLobby(lobbyPath, '', { [NEW_KEY]: P('4:3', 'upright') }, { orient: { type: 'landscape-primary' } });
         expect('lobby.html, a pick made upright is not handed on when the device is held sideways', only.picked() + '|' + /aspect/.test(only.handoff('k7m2xq', 1, 'Ann')), '|false');
     }
-    {   // the page has no selector, no line and no body attribute of the shape, and nothing a person could press changes the hand-off
+    if (WITH_LOBBY) {   // the page has no selector, no line and no body attribute of the shape, and nothing a person could press changes the hand-off
         const r = runLobby(lobbyPath, '', {}, { screen: { width: 1440, height: 900 } });
         expect('lobby.html, a laptop that has not picked: the page asked for no element of the picture\'s shape (the fake document throws for any)', r.picked() + '|' + JSON.stringify(r.body.attributes || {}), '|{}');
     }
@@ -534,12 +535,14 @@ try {
     ]) {
         const screen = { width: w, height: h };
         const shell = runShell(shellPath, '', {}, { screen, inner, framed, orient });
-        const lobby = runLobby(lobbyPath, '', {}, { screen, inner, framed, orient });
+        const lobby = WITH_LOBBY ? runLobby(lobbyPath, '', {}, { screen, inner, framed, orient }) : null;
         expect('first visit, shell.html, ' + label + ' (the shape)', shell.aspect + ' ' + shell.source, shape + ' default');
         expect('first visit, shell.html, ' + label + ' (--aspect for the game, the stage, the dropdowns)', shell.args.slice(-2).join(' ') + ' ' + shell.stage.attributes['data-aspect'] + ' ' + shell.checked, '--aspect ' + shape + ' ' + shape + ' ' + checkedString(shape));
         expect('first visit, shell.html, ' + label + ' (loading stores nothing)', JSON.stringify(shell.storage.writes) + JSON.stringify(shell.storage.data), '[]{}');
-        expect('first visit, lobby.html, ' + label + ' (loading stores nothing)', JSON.stringify(lobby.storage.writes) + JSON.stringify(lobby.storage.data), '[]{}');
-        expect('first visit, lobby.html, ' + label + ' (START and a game for one hand NO shape on: the game page decides when it loads)', lobby.handoff('k7m2xq', 1, 'Ann') + ' ' + /aspect/.test(lobby.solo('Ann')), '?join=/ws&room=k7m2xq&seat=1&name=Ann false');
+        if (lobby) {
+            expect('first visit, lobby.html, ' + label + ' (loading stores nothing)', JSON.stringify(lobby.storage.writes) + JSON.stringify(lobby.storage.data), '[]{}');
+            expect('first visit, lobby.html, ' + label + ' (START and a game for one hand NO shape on: the game page decides when it loads)', lobby.handoff('k7m2xq', 1, 'Ann') + ' ' + /aspect/.test(lobby.solo('Ann')), '?join=/ws&room=k7m2xq&seat=1&name=Ann false');
+        }
     }
     {   // the line names the shape within 8 per cent of the screen, and that is the shape that a first visit starts in whenever there is one
         for (const [w, h] of [[1920, 1080], [1440, 900], [3440, 1440], [1280, 1024], [1024, 768], [1366, 768], [2560, 1080], [1680, 1050], [2736, 1824], [3840, 1080], [915, 412]]) {
@@ -554,8 +557,10 @@ try {
     }
     {   // a browser that cannot say: 16:9, no breakage (the screen is missing, or asking for it throws)
         for (const [label, options] of [['no screen at all', { noScreen: true }], ['a screen that throws', { screen: { get width() { throw new Error('no screen'); }, height: 900 } }], ['a screen that says it is held upright and has no window size', { screen: { width: 390, height: 844 }, orient: { type: 'portrait-primary' } }]]) {
-            const lobby = runLobby(lobbyPath, '', {}, options);
-            expect('first visit, lobby.html, ' + label + ': no shape is handed on', lobby.picked() + '|' + /aspect/.test(lobby.solo('Ann')), '|false');
+            if (WITH_LOBBY) {
+                const lobby = runLobby(lobbyPath, '', {}, options);
+                expect('first visit, lobby.html, ' + label + ': no shape is handed on', lobby.picked() + '|' + /aspect/.test(lobby.solo('Ann')), '|false');
+            }
             if (!options.noScreen) expect('first visit, shell.html, ' + label + ': 16:9', runShell(shellPath, '', {}, options).aspect, '16:9');
         }
         const noScreenShell = (() => { try { return runShell(shellPath, '', {}, { noScreen: true }).aspect; } catch (e) { return 'threw: ' + e.message; } })();
@@ -592,11 +597,11 @@ try {
             const r = runShell(shellPath, search, stored, laptop);
             expect('who keeps what, shell.html, ' + label, r.aspect + ' ' + r.source + ' ' + JSON.stringify(r.storage.writes), aspect + ' ' + source + ' []');
         }
-        for (const [label, search, stored, aspect] of [
+        for (const [label, search, stored, aspect] of WITH_LOBBY ? [
             ['nothing stored', '', {}, ''], ['16:9 stored', '', { [NEW_KEY]: P('16:9') }, '16:9'], ['21:9 stored', '', { [NEW_KEY]: P('21:9') }, '21:9'], ['the old key 4:3', '', { [OLD_KEY]: '4:3' }, ''],
             ['junk stored', '', { [NEW_KEY]: 'junk' }, ''], ['5:4 stored (no row)', '', { [NEW_KEY]: P('5:4') }, ''], ['3:2 stored', '', { [NEW_KEY]: P('3:2') }, '3:2'], ['32:9 stored', '', { [NEW_KEY]: P('32:9') }, '32:9'], ['the address asks for 16:9', '?aspect=16:9', {}, '16:9'],
             ['the address asks for 4:3 over a stored 21:9', '?aspect=4:3', { [NEW_KEY]: P('21:9') }, '4:3'], ['an address that is no shape', '?aspect=wide', {}, ''], ['no storage', '', THROWS, ''],
-        ]) {
+        ] : []) {
             const r = runLobby(lobbyPath, search, stored, laptop);
             expect('who keeps what, lobby.html, ' + label, r.picked() + ' ' + JSON.stringify(r.storage.writes), aspect + ' []');
         }
@@ -619,21 +624,25 @@ try {
         expect('a pick of the shape that is the default: a later game page reads it', game.aspect + ' ' + game.source, '16:10 remembered');
     }
     {   // the hand-off to the game: nothing before a pick, the pick that the address or the browser holds after it, and a phone that opens the front page upright is not frozen into 16:9
-        const phone = runLobby(lobbyPath, '', {}, { screen: { width: 390, height: 844 }, inner: [390, 664], orient: { type: 'portrait-primary' } });
-        expect('hand-off, a phone upright on the front page: START hands no shape on', phone.handoff('k7m2xq', 1, 'Ann') + ' ' + phone.picked(), '?join=/ws&room=k7m2xq&seat=1&name=Ann ');
-        const laptop = runLobby(lobbyPath, '', {}, { screen: { width: 1440, height: 900 } });
-        expect('hand-off, a laptop that has not picked: no shape', laptop.picked() + '|' + laptop.handoff('k7m2xq', 1, 'Ann').includes('aspect') + '|' + laptop.solo('Ann').includes('aspect'), '|false|false');
+        if (WITH_LOBBY) {
+            const phone = runLobby(lobbyPath, '', {}, { screen: { width: 390, height: 844 }, inner: [390, 664], orient: { type: 'portrait-primary' } });
+            expect('hand-off, a phone upright on the front page: START hands no shape on', phone.handoff('k7m2xq', 1, 'Ann') + ' ' + phone.picked(), '?join=/ws&room=k7m2xq&seat=1&name=Ann ');
+            const laptop = runLobby(lobbyPath, '', {}, { screen: { width: 1440, height: 900 } });
+            expect('hand-off, a laptop that has not picked: no shape', laptop.picked() + '|' + laptop.handoff('k7m2xq', 1, 'Ann').includes('aspect') + '|' + laptop.solo('Ann').includes('aspect'), '|false|false');
+        }
         const shellPick = runShell(shellPath, '', {}, { screen: { width: 1440, height: 900 } });
         shellPick.pickers[0].choose('16:10');
         expect('hand-off, the game page: the picker says nothing when the shape that it shows is chosen again (its own check), so a pick is a shape that is not the shown one', JSON.stringify(shellPick.storage.writes), '[]');
         shellPick.pickers[0].choose('21:9');
         expect('hand-off, ... and a choice in the Picture window is the page\'s pick: stored, and the dropdown shows it', JSON.stringify(shellPick.storage.writes) + ' ' + shellPick.checked, JSON.stringify([[NEW_KEY, P('21:9')]]) + ' 21:9');
-        const next = runLobby(lobbyPath, '', shellPick.storage.data, { screen: { width: 1440, height: 900 } });
-        expect('hand-off, the next visit of the front page hands that pick on, START and a game for one', next.handoff('k7m2xq', 1, 'Ann').endsWith('&aspect=21:9') + ' ' + next.solo('Ann').endsWith('&aspect=21:9'), 'true true');
-        const stored = runLobby(lobbyPath, '', { [NEW_KEY]: P('16:9') }, { screen: { width: 1440, height: 900 } });
-        expect('hand-off, a stored 16:9 on a 16:10 laptop: goes on', stored.handoff('k7m2xq', 1, 'Ann').endsWith('&aspect=16:9'), true);
-        const asked = runLobby(lobbyPath, '?aspect=21:9', {}, { screen: { width: 1440, height: 900 } });
-        expect('hand-off, the front page\'s own address asks for 21:9: goes on, and stores nothing', asked.handoff('k7m2xq', 1, 'Ann').endsWith('&aspect=21:9') + ' ' + JSON.stringify(asked.storage.writes), 'true []');
+        if (WITH_LOBBY) {
+            const next = runLobby(lobbyPath, '', shellPick.storage.data, { screen: { width: 1440, height: 900 } });
+            expect('hand-off, the next visit of the front page hands that pick on, START and a game for one', next.handoff('k7m2xq', 1, 'Ann').endsWith('&aspect=21:9') + ' ' + next.solo('Ann').endsWith('&aspect=21:9'), 'true true');
+            const stored = runLobby(lobbyPath, '', { [NEW_KEY]: P('16:9') }, { screen: { width: 1440, height: 900 } });
+            expect('hand-off, a stored 16:9 on a 16:10 laptop: goes on', stored.handoff('k7m2xq', 1, 'Ann').endsWith('&aspect=16:9'), true);
+            const asked = runLobby(lobbyPath, '?aspect=21:9', {}, { screen: { width: 1440, height: 900 } });
+            expect('hand-off, the front page\'s own address asks for 21:9: goes on, and stores nothing', asked.handoff('k7m2xq', 1, 'Ann').endsWith('&aspect=21:9') + ' ' + JSON.stringify(asked.storage.writes), 'true []');
+        }
     }
     {   // a pick of 16:9 on a screen whose nearest is another shape: kept (the old default is a choice like any other)
         const shell = runShell(shellPath, '', {}, { screen: { width: 3440, height: 1440 } });
@@ -644,8 +653,8 @@ try {
     }
     {   // the address changes nothing in the storage, whatever the screen
         const r = runShell(shellPath, '?aspect=4:3', {}, { screen: { width: 3440, height: 1440 } });
-        const l = runLobby(lobbyPath, '?aspect=4:3', {}, { screen: { width: 3440, height: 1440 } });
-        expect('the address wins over the screen and is not stored', r.aspect + ' ' + l.picked() + ' ' + JSON.stringify(r.storage.writes.concat(l.storage.writes)), '4:3 4:3 []');
+        const l = WITH_LOBBY ? runLobby(lobbyPath, '?aspect=4:3', {}, { screen: { width: 3440, height: 1440 } }) : null;
+        expect('the address wins over the screen and is not stored', r.aspect + ' ' + (l ? l.picked() + ' ' : '') + JSON.stringify(r.storage.writes.concat(l ? l.storage.writes : [])), l ? '4:3 4:3 []' : '4:3 []');
     }
 
     // THE NEAREST SHAPE IS WORKED OUT OVER THE TABLE'S ROWS: a row that the table gets later is considered with no other change. shapes.js is loaded with extra rows put into its table (the way the
@@ -682,5 +691,5 @@ try {
     failed++;
 }
 
-if (failed === 0) console.log('web aspect key: ' + (table.length + shellOnly.length) + ' rows x 2 pages (every shape of the table on both), the "fills your screen" lines, the first visit\'s shape on a table of screens, and the game page\'s picker (the front page has none), 0 failures');
+if (failed === 0) console.log('web aspect key: ' + (table.length + shellOnly.length) + ' rows x ' + (WITH_LOBBY ? '2 pages (every shape of the table on both)' : '1 page (the front page was not given)') + ', the "fills your screen" lines, the first visit\'s shape on a table of screens, and the game page\'s picker (the front page has none), 0 failures');
 process.exit(failed === 0 ? 0 : 1);

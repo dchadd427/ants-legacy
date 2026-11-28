@@ -15,9 +15,12 @@ The same in a real browser (pictures of every page, the measured contrast of the
 import glob
 import os
 import re
+import sys
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs, present  # noqa: E402
 
 
 def read(*parts):
@@ -29,7 +32,9 @@ def strip(text):
     return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
 
 
-CARRIERS = {"web/lobby.html": "the front page", "web/shell.html": "the game page", "web/matches.css": "the match pages' style sheet", "web/front/classic.css": "the changelog pages' style sheet"}
+ALL_CARRIERS = {"web/lobby.html": "the front page", "web/shell.html": "the game page", "web/matches.css": "the match pages' style sheet", "web/front/classic.css": "the changelog pages' style sheet"}
+CARRIERS = {path: where for path, where in ALL_CARRIERS.items() if present(path)}                   # (the pages of the site are in the tree that has a site: the others agree among themselves)
+REFERENCE = "web/lobby.html" if present("web/lobby.html") else "web/shell.html"                      # (the page whose tokens the others are held to)
 TOKENS = ("weave", "sheen", "bevel", "bevel-sm", "bevel-dn", "btn-text", "teal-hi")
 
 
@@ -58,33 +63,35 @@ class TheTokensAgree(unittest.TestCase):
     def test_the_four_places_say_the_same(self):
         for name in TOKENS:
             values = {where: token(read(path), name) for path, where in CARRIERS.items() if not (name == "teal-hi" and path == "web/matches.css")}      # (the match pages say their colors in each page: below)
+            self.assertGreaterEqual(len(values), 2, "the places that carry the tokens")
             self.assertNotIn(None, values.values(), "--%s: %s" % (name, values))
             self.assertEqual(len(set(values.values())), 1, "--%s: %s" % (name, values))
 
     def test_the_weave_is_two_faint_diagonal_line_patterns(self):
-        weave = token(read("web/lobby.html"), "weave")
+        weave = token(read(REFERENCE), "weave")
         self.assertEqual(len(re.findall(r"repeating-linear-gradient\(", weave)), 2, weave)
         self.assertIn("repeating-linear-gradient(45deg, rgba(255, 255, 255, .03) 0 1px", weave)
         self.assertIn("repeating-linear-gradient(-45deg, rgba(0, 0, 0, .12) 0 1px", weave)
         self.assertEqual(len(re.findall(r"1px 4px\)", weave)), 2, "a pitch of 4 px")
-        sheen = token(read("web/lobby.html"), "sheen")
+        sheen = token(read(REFERENCE), "sheen")
         self.assertTrue(sheen.startswith("var(--weave), "), sheen)
 
     def test_the_hover_color_keeps_the_words_readable(self):
         # --teal-hi under the brightest light of the weave (3% white) must still carry the cream words at 4.5:1; the older #31765f gave 4.3 (the measured worst pixel of a hovered Quick join: 4.28)
-        hi = hexrgb(token(read("web/lobby.html"), "teal-hi"))
+        hi = hexrgb(token(read(REFERENCE), "teal-hi"))
         lit = tuple(round(c * 0.97 + 255 * 0.03) for c in hi)
         self.assertGreaterEqual(ratio(hexrgb("#f4ece2"), lit), 4.5)
         self.assertGreaterEqual(ratio(hexrgb("#f4ece2"), hi), 4.9)
         for page in ("web/match.html", "web/matches.html"):
-            self.assertIn("--teal-hi: %s;" % token(read("web/lobby.html"), "teal-hi"), read(page), page)
+            if present(page):                                                                   # (the match pages are the site's)
+                self.assertIn("--teal-hi: %s;" % token(read(REFERENCE), "teal-hi"), read(page), page)
 
 
 class TheFaceOrder(unittest.TestCase):
     def test_the_sheen_comes_first_and_the_color_last_in_every_face(self):
         seen = 0
         files = [p for p in glob.glob(os.path.join(REPO, "web", "**", "*"), recursive=True) if p.endswith((".css", ".html", ".js"))]
-        files += [os.path.join(REPO, "tools", "changelog_to_html.py"), os.path.join(REPO, "asset_catalog", "index.html")]
+        files += [os.path.join(REPO, name) for name in ("tools/changelog_to_html.py", "asset_catalog/index.html") if present(name)]
         for path in sorted(files):
             with open(path, encoding="utf-8") as f:
                 text = strip(f.read())
@@ -93,7 +100,7 @@ class TheFaceOrder(unittest.TestCase):
                 value = " ".join(found.group(1).split())
                 self.assertRegex(value, r"^var\(--sheen(?:, none)?\) (?:var\(--teal(?:, #[0-9a-f]{6})?\)|#[0-9a-f]{6})$", "%s: %s" % (os.path.relpath(path, REPO), value))
             self.assertNotRegex(text, r"background:[^;}]*\)\s+var\(--sheen", os.path.relpath(path, REPO))
-        self.assertGreaterEqual(seen, 30, "the faces that carry the sheen: found %d" % seen)
+        self.assertGreaterEqual(seen, 30 if present("web/lobby.html") else 15, "the faces that carry the sheen: found %d" % seen)
 
 
 class TheStates(unittest.TestCase):
@@ -114,12 +121,16 @@ class TheStates(unittest.TestCase):
                    "web/shell.html": r"\.btn:active:not\(\[disabled\]\) \{\s*transform: translate\(3px, 4px\);\s*box-shadow: var\(--bevel-dn\), 0 0 0 var\(--shadow\);",
                    "web/front/classic.css": r"\.btn:active:not\(\[disabled\]\) \{ transform: translate\(3px, 4px\); box-shadow: var\(--btn-shadow-down\); \}"}
         for path, pattern in pressed.items():
-            self.assertRegex(strip(read(path)), pattern, path)
+            if present(path):
+                self.assertRegex(strip(read(path)), pattern, path)
         # (the press comes after `.btn.sm`, which says a box-shadow too, so a small button is pressed in as well)
         for path in ("web/lobby.html", "web/matches.css"):
+            if not present(path):
+                continue
             text = strip(read(path))
             self.assertLess(text.index(".btn.sm {"), text.index(".btn:active:not([disabled]) {"), path)
 
+    @needs("web/lobby.html", "web/home/home.css", "web/home/games.css")
     def test_a_chosen_button_has_no_weave(self):
         text = strip(read("web/lobby.html"))
         self.assertIn('.btn[aria-pressed="true"], .btn[aria-expanded="true"], .btn.on { background-image: none; }', text)
@@ -130,6 +141,7 @@ class TheStates(unittest.TestCase):
             self.assertIn("background-color: #0b1a17;", found.group(1), selector)
             self.assertNotIn("background:", found.group(1).replace("background-color:", ""), selector)
 
+    @needs("web/lobby.html", "web/game_menu.css")
     def test_the_count_pills_and_the_leave_button(self):
         # a count pill (dark words on gold) inside a button has no shadow under its digits; Leave game has the same double frame as Resume, in red
         self.assertIn(".btn .pill { text-shadow: none; }", strip(read("web/lobby.html")))
@@ -138,12 +150,15 @@ class TheStates(unittest.TestCase):
         # the light of the sheen is gone by 18% of the height: a two-line label (the Play this map choices, the changelog's version tabs) is still 4.5:1 when hovered
         self.assertIn("rgba(255, 255, 255, 0) 18%", token(read("web/lobby.html"), "sheen"))
 
+    def test_focus_is_as_it_was_on_the_pages_that_this_tree_has(self):
+        self.assertIn("a:focus-visible, button:focus-visible", strip(read("web/front/classic.css")))
+        self.assertIn("outline: 3px solid var(--gold);", strip(read("web/shell.html")))
+
+    @needs("web/lobby.html", "web/matches.css")
     def test_focus_and_disabled_are_as_they_were(self):
         self.assertIn(":focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }", strip(read("web/lobby.html")))
         self.assertIn(":focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }", strip(read("web/matches.css")))
-        self.assertIn("a:focus-visible, button:focus-visible", strip(read("web/front/classic.css")))
         self.assertIn(".btn[disabled] { cursor: default; filter: saturate(.45) brightness(.78); transform: none; }", strip(read("web/lobby.html")))
-        self.assertIn("outline: 3px solid var(--gold);", strip(read("web/shell.html")))
 
     def test_the_words_have_a_shadow_and_nothing_moves_by_itself(self):
         for path in CARRIERS:

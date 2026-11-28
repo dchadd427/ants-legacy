@@ -68,6 +68,17 @@ class Wrapper(unittest.TestCase):
         self.assertIn("Ran 4 tests in 2 groups", result.stdout)
         self.assertTrue(result.stdout.rstrip().endswith("OK"))
 
+    def test_the_tests_that_skipped_are_counted_and_a_run_that_skipped_none_says_nothing_of_it(self):
+        skipping = "import unittest\nclass Skips(unittest.TestCase):\n    def test_one(self):\n        pass\n    @unittest.skip('not here')\n    def test_two(self):\n        pass\n    @unittest.skip('not here either')\n    def test_three(self):\n        pass\n"
+        self.add("test_a.py", PASSING)
+        self.assertNotIn("skipped", self.run_tool().stdout)
+        self.add("test_b.py", skipping)
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Ran 5 tests in 2 groups", result.stdout)
+        self.assertIn("2 of them skipped", result.stdout)
+        self.assertTrue(result.stdout.rstrip().endswith("OK"))
+
     def test_the_annotations_of_a_passing_group_are_passed_on_once_and_other_output_is_not(self):
         talk = ("import sys, unittest\nclass %s(unittest.TestCase):\n    def test_x(self):\n        print('::warning file=docs/A.md::95,000 B, 93%%', file=sys.stderr)\n"
                 "        print('::notice::a note')\n        print('plain words of a passing test')\n        print('  ::warning not at the start of a line')\n")
@@ -231,6 +242,21 @@ class Wrapper(unittest.TestCase):
         finally:
             rpt.LINUX_ONLY.clear()
             rpt.LINUX_ONLY.update(saved)
+
+    def test_only_runs_the_groups_of_the_files_that_match_and_a_pattern_that_matches_nothing_is_refused(self):
+        self.add("test_web_a.py", PASSING)
+        self.add("test_web_b.py", PASSING.replace("Good", "Other"))
+        self.add("test_other.py", PASSING.replace("Good", "Third"))
+        listing = self.run_tool("--list", "--only", "test_web_*").stdout.splitlines()
+        self.assertEqual([line.split("\t")[0] for line in listing], ["test_web_a.Good", "test_web_b.Other"])
+        listing = self.run_tool("--list", "--only", "test_other,test_web_a").stdout.splitlines()
+        self.assertEqual([line.split("\t")[0] for line in listing], ["test_other.Third", "test_web_a.Good"])
+        done = self.run_tool("--only", "test_web_*")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("Ran 4 tests in 2 groups", done.stdout)
+        refused = self.run_tool("--only", "test_nothing_*")
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("--only", refused.stderr)
 
     def test_the_annotations_of_the_units_of_a_sharded_class_are_passed_on_once_each(self):
         self.add("test_big.py", "import unittest\nclass Big(unittest.TestCase):\n    def test_it(self):\n        print('::warning::the same line from every unit')\n        print('::notice::a note')\n")

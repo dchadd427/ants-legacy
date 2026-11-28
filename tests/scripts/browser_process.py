@@ -1,4 +1,4 @@
-"""The browser that a check starts (the checks that drive a real browser through its DevTools port: web_aspect_check.py, web_hidden_check.py, web_prediction_check.py and every check built on them).
+"""The browser that a check starts (the checks that drive a real browser through its DevTools port: web_aspect_check.py, web_edge_check.py and every check built on them).
 
 One home for how such a browser is started and stopped, so that none is left running when a check ends:
 

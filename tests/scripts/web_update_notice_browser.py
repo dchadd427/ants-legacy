@@ -2,8 +2,8 @@
 """The update notice and the "What's new" window in a REAL browser (opt-in; see tests/scripts/test_web_update_notice.sh and docs/SITE_NAV.md "The update notice").
 
 No Docker image, no game server, no game program: the check serves the pages of web/ itself, each stamped with a made-up version, a made-up /whats_new.json that it changes between the parts, the changelog page
-made by tools/changelog_to_html.py, and for the game page the stand-in of tests/scripts/web_live_check.py (a recording that plays and a live match that does not). The DevTools protocol is spoken with the client of
-web_hidden_check.py (standard library only); the browser has its own profile and port, nothing of yours is touched, and it is closed at the end (and when the check fails). What it shows is the page's own part
+made by tools/changelog_to_html.py, and for the game page the stand-in of tests/scripts/web_live_rig.py (a recording that plays and a live match that does not). The DevTools protocol is spoken with the client of
+devtools_client.py (standard library only); the browser has its own profile and port, nothing of yours is touched, and it is closed at the end (and when the check fails). What it shows is the page's own part
 that the node check (tests/scripts/web_update_notice_check.js) cannot: the strip is where it belongs on every page, at 1000 x 700 and at 390 x 844 on a touch screen (under the bar, first among the front page's
 strips, nothing under it overlapped, no sideways scroll, buttons a finger can press), Reload reloads, Later keeps it away in the tab and after a reload, the room's note shows in a room only, the game page's strip is
 there for a recording and not for a live match and goes while a match runs; and the window opens over each page, fits the screen, folds the older releases and opens one at a press, scrolls inside itself, and
@@ -18,9 +18,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import web_live_check as live                                                # noqa: E402
+import web_live_rig as live                                                # noqa: E402
 from web_aspect_check import Browser, NotReachable, Tab                    # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools"))
@@ -46,7 +46,7 @@ SAME = {"version": "1.2.0", "releases": NEWER["releases"][1:]}
 
 
 class NoticeDoor(live.Door):
-    """The fake door of web_live_check with the pages of web/ stamped with OWN and the data file of the update notice, which a part sets (None: a 404)."""
+    """The fake door of web_live_rig with the pages of web/ stamped with OWN and the data file of the update notice, which a part sets (None: a 404)."""
 
     def __init__(self):
         self.data = None

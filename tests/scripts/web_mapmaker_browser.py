@@ -97,7 +97,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from web_aspect_check import Browser, NotReachable, Tab                      # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 PARTS = ("desktop", "csp", "draw", "blocks", "bigger", "props", "convert", "save", "mine", "submit", "narrow", "panel", "layout", "phone", "older", "sprites", "layer", "edges", "play", "ants", "pickup", "line", "foot", "minimap", "rules", "convertwait")
@@ -1861,7 +1861,7 @@ def run_part(part, tab, args, check, tiny, junk):
         dialog(page, "Save as a new map")
         # the page asks the site for the names of the game's maps when it starts, and the dialog says "Checking the game's map names..." (with Save off) until the list has come: Save is pressed only
         # after that, so a slow answer cannot swallow the press; the list also has to be a list (a name of the library is refused), which a server that does not answer /maps/all cannot show
-        # (tools/web_without_docker.py answers it from the maps of the image)
+        # (tools/serve_web.py answers it from the maps of the tree)
         names = lambda: page.ev("(document.querySelector('.cname') || {textContent: ''}).textContent")
         check(wait_for(lambda: "Checking the game" not in names(), 20, 0.1) and "could not be loaded" not in names(), "the page has the site's list of the game's maps before a name is typed (%s)" % names())
         page.ev("window.__lib = undefined; fetch('/maps/all').then(function (r) { return r.json(); }).then(function (d) { window.__lib = d.maps.map(function (m) { return m.file; }).filter(function (f) { return /^[A-Za-z0-9 ]{3,30}\\.lvl$/i.test(f) && !/^(tiny|small|medium|gauntlet|treasure|islands)\\.lvl$/i.test(f); })[0] || ''; }).then(null, function () { window.__lib = ''; })")

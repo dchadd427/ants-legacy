@@ -4,9 +4,9 @@
 # for again, a dialog that closes it, Leave game and its question (a forfeit, the end of a game for one), a phone at 390 x 844 and on its side, a recording, and the frame of a match page.
 #
 #   ANTS_WEB_URL=http://127.0.0.1:19980/ tests/scripts/test_web_game_menu.sh [--profile desktop|phone|replay] [--replay FILE] [--shots DIR]
-#   tools/web_without_docker.py -- tests/scripts/test_web_game_menu.sh [--shots DIR]
+#   tools/serve_web.py -- tests/scripts/test_web_game_menu.sh [--shots DIR]
 #
-# The page is the web image (`docker build -t ants-beta .`, or tools/web_without_docker.py); the game server is not needed. The parts that watch a recording need one (--replay FILE, or ANTS_CAMERA_REPLAY, as for
+# The page is the web build (`./build_web.sh`, served by tools/serve_web.py as above, or by any server that serves dist/); the game server is not needed. The parts that watch a recording need one (--replay FILE, or ANTS_CAMERA_REPLAY, as for
 # tests/scripts/test_web_camera.sh: ANTS_BOT_MATCH_OUT=/tmp/match.antsrep ANTS_TEST_FILTER=RA8.8 ./build/tests/test_app/test_replay_app writes one). A Chromium-based browser (CHROME=/path/to/it to name one) and python3
 # are needed, nothing else. Without them, or without ANTS_WEB_URL, it says so and exits 0. Exit status: 0 every check passed (or the check could not be made because the environment is not there); 1 a check
 # failed, or the page or the browser broke down while it was checked.

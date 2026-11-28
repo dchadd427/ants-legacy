@@ -26,6 +26,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 ROOT = os.environ.get("ANTS_SHAPES_ROOT") or REPO          # (the mutants run this file on a copy of the files that it reads: tests/data/shape_table_mutants.json)
 SHAPES_JS = os.path.join(ROOT, "web", "shapes.js")
 SHELL = os.path.join(ROOT, "web", "shell.html")
@@ -116,6 +117,8 @@ class NoCopyOfTheListIsLeft(unittest.TestCase):
 
     def test_the_pages_keep_no_table_of_steps_and_no_rule_of_a_shape_in_their_style(self):
         for path in (SHELL, LOBBY, MENU_JS):
+            if not os.path.isfile(path):                                                                     # (the front page is the site's: a tree without it checks the others)
+                continue
             text = read(os.path.relpath(path, ROOT))
             name = os.path.basename(path)
             for gone in ("SHAPE_ORDER", "var SHAPES = [", "var SHAPES = {", "{ w: 8, h: 5 }", "{ w: 7, h: 3 }", "--bar-max", "[data-aspect=\"4:3\"]", "[data-aspect=\"16:10\"]", "[data-aspect=\"21:9\"]", "[data-aspect=\"32:9\"]", "fit-tag", "data-aspect=\"4:3\" aria-checked"):
@@ -171,29 +174,36 @@ class TheDropdownsAreTheTable(unittest.TestCase):
 
 
 class ThePagesLoadTheTable(unittest.TestCase):
-    def test_both_pages_load_it_before_their_own_code(self):
-        shell, lobby = read("web", "shell.html"), read("web", "lobby.html")
+    def test_the_game_page_loads_it_before_its_own_code(self):
+        shell = read("web", "shell.html")
         self.assertEqual(shell.count('<script src="shapes.js"></script>'), 1)
-        self.assertEqual(lobby.count('<script src="shapes.js"></script>'), 1)
         self.assertLess(shell.index('<script src="shapes.js">'), shell.index("var ANTS_PAGE = (function"))
-        self.assertLess(lobby.index('<script src="shapes.js">'), lobby.index("SHAPES_BEGIN"))
         self.assertIn("shapes: window.AntsShapes", shell)                                                    # (the settings menu gets the table from the page)
         self.assertIn("picker: function (opts) { return window.AntsShapePicker.create(window.AntsShapes, opts); }", shell)       # (... and the function that makes the picker)
         self.assertEqual(shell.count('<script src="shape_picker.js"></script>'), 1)
         self.assertLess(shell.index('<script src="shapes.js">'), shell.index('<script src="shape_picker.js">'))
         self.assertLess(shell.index('<script src="shape_picker.js">'), shell.index("var ANTS_PAGE = (function"))
-        self.assertNotIn("shape_picker.js", read("web", "lobby.html"), "the front page keeps its native dropdown: it is never fullscreen")
+
+    @needs("web/lobby.html")
+    def test_the_front_page_loads_the_table_before_its_own_code_and_keeps_its_native_dropdown(self):
+        lobby = read("web", "lobby.html")
+        self.assertEqual(lobby.count('<script src="shapes.js"></script>'), 1)
+        self.assertLess(lobby.index('<script src="shapes.js">'), lobby.index("SHAPES_BEGIN"))
+        self.assertNotIn("shape_picker.js", lobby, "the front page keeps its native dropdown: it is never fullscreen")
 
     def test_the_games_page_exports_read_the_table(self):
         game = read("src", "ants_app", "application.cpp")
         self.assertIn("if (!aspect_at_place(shape, aspect)) return 0;", game)                                # (ants_set_aspect: the number is the shape's place in kAspectTable)
         self.assertIn("case 42: return aspect_place(g_web_app->aspect());", game)                            # (the probe that the browser check reads back)
 
-    def test_the_image_the_web_build_and_the_ci_check_carry_it(self):
-        self.assertIn("COPY web/shapes.js /usr/share/nginx/html/shapes.js", read("Dockerfile"))
-        self.assertIn("COPY web/shape_picker.js /usr/share/nginx/html/shape_picker.js", read("Dockerfile"))
+    def test_the_web_build_carries_it(self):
         self.assertIn('"${SCRIPT_DIR}/web/shapes.js"', read("build_web.sh"))
         self.assertIn('"${SCRIPT_DIR}/web/shape_picker.js"', read("build_web.sh"))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
+    def test_the_image_and_the_ci_check_carry_it(self):
+        self.assertIn("COPY web/shapes.js /usr/share/nginx/html/shapes.js", read("Dockerfile"))
+        self.assertIn("COPY web/shape_picker.js /usr/share/nginx/html/shape_picker.js", read("Dockerfile"))
         self.assertRegex(read(".github", "workflows", "ci.yml"), r"lvl_core_api\.js shapes\.js shape_picker\.js admin\.html")
 
 
@@ -262,7 +272,7 @@ class TheMutantsOfThePicker(unittest.TestCase):
 
 # the classes that read the files (the mutants' own class is not among them: the copy runs these)
 CHECKS = ["TheTwoTablesAgree", "NoCopyOfTheListIsLeft", "TheDropdownsAreTheTable", "ThePagesLoadTheTable", "TheTablesFunctions"]
-READS = [os.path.join("include", "ants_app", "canvas_layout.hpp"), "Dockerfile", "build_web.sh", os.path.join(".github", "workflows", "ci.yml")]
+READS = [os.path.join("include", "ants_app", "canvas_layout.hpp"), "Dockerfile", "build_web.sh", os.path.join(".github", "workflows", "ci.yml")]       # (the files of the site's tree are read when they are there)
 
 
 class TheMutantsOfTheTable(unittest.TestCase):
@@ -283,6 +293,8 @@ class TheMutantsOfTheTable(unittest.TestCase):
                     for folder in ("web", "src", "include"):
                         shutil.copytree(os.path.join(REPO, folder), os.path.join(tmp, folder), ignore=keep)
                     for rel in READS:
+                        if not os.path.isfile(os.path.join(REPO, rel)):
+                            continue
                         os.makedirs(os.path.dirname(os.path.join(tmp, rel)), exist_ok=True)
                         shutil.copy(os.path.join(REPO, rel), os.path.join(tmp, rel))
                     with open(os.path.join(tmp, m["file"]), "w", encoding="utf-8", newline="") as f:

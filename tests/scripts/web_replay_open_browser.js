@@ -3,7 +3,7 @@
 // /live, /maps/all, /maps/files/<name>, and nothing else: POST and PUT are refused and counted) and puts a stand-in for the game's program (tests/scripts/web_live_stub.js: Module._ants_replay_get /
 // _ants_replay_do and the report that the game makes) in the place of index.js, so what it shows is the pages' own part: the strip, the drop, the cards, the hand-off and the player's header. It does not show
 // that the real game plays a file (the C++ tests and the part REAL below do). Every request is counted: none carries a body, none asks the site for the file, none asks for its stats.
-// With --web URL (or ANTS_WEB_URL: a running site, the web image or tools/web_without_docker.py) the part REAL runs the same pages with the REAL game against that site (no stand-in: the game says what a file is).
+// With --web URL (or ANTS_WEB_URL: a running site, the web build served by tools/serve_web.py or any server of dist/) the part REAL runs the same pages with the REAL game against that site (no stand-in: the game says what a file is).
 // Parts (--only): strip (the Matches page: the strip, the chooser, a dropped file, a refused file and its card, the page with the site down, a phone), hand (the hand-off: the bytes that the game gets are the
 // file's, a reload, a record that is gone, the header of the player, a library map), cards (a file of an older or newer version, a map that the site does not have, an unreadable file, and the way out of each), long (text that cannot wrap and a file name that reads right to left, on a phone and a computer).
 // usage: node web_replay_open_browser.js [--only strip|hand|cards|long|real] [--shots DIR] [--web URL] [--require]     (exit 0: every check holds, or the browser is not there; every failure is printed;
@@ -685,7 +685,7 @@ async function partLong(browser, shot) {
     site.server.close();
 }
 
-// ---- part real: the same pages and the REAL game, against a running site (the web image, or tools/web_without_docker.py): the game, not a stand-in, says what each file is
+// ---- part real: the same pages and the REAL game, against a running site (the web build served by tools/serve_web.py, or any server of dist/): the game, not a stand-in, says what each file is
 async function partReal(browser, shot) {
     const base = webUrl.replace(/\/+$/, '');
     const probe = await fetch(base + '/index.wasm', { method: 'HEAD' }).then((r) => r.ok, () => false);
@@ -742,7 +742,7 @@ async function partReal(browser, shot) {
     // 3. maps: one that the site has not; one that the file carries; one that the file carries and that is damaged in ways that a stranger could choose
     const DUNE = TINY_MAP;
     {
-        // (a site with its game server answers 404 for a map that it has not; nginx alone, with no server behind it as in tools/web_without_docker.py, answers 502, and then the 404 is made here)
+        // (a site with its game server answers 404 for a map that it has not; a web server with no game server behind it, tools/serve_web.py among them, answers 404 or 502, and then the 404 is made here)
         const answer = await fetch(base + '/maps/files/Dune.lvl').then((r) => r.status, () => 0);
         const ctx = await ctxOf(), page = await ctx.newPage();
         if (answer !== 404) await page.route('**/maps/files/Dune.lvl', (route) => route.fulfill({ status: 404, body: 'not found' }));

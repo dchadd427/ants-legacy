@@ -2,7 +2,7 @@
 """The TOUCH CONTROLS of the game page in a REAL browser (opt-in; see tests/scripts/test_web_touch.sh and docs/TOUCH.md).
 
 Needs a running web page (the web image of this tree: `docker build -t ants-beta .` and run it on a port; the game server is not needed), a Chromium-based browser and Python 3; nothing
-else (the DevTools protocol is spoken with the client of web_hidden_check.py, standard library only). The check opens the page in a throwaway headless browser (its own profile, its
+else (the DevTools protocol is spoken with the client of devtools_client.py, standard library only). The check opens the page in a throwaway headless browser (its own profile, its
 own port; nothing of yours is touched) as a PHONE: a touch screen (the DevTools protocol's multi-touch: Input.dispatchTouchEvent with several touch points), mobile metrics, the
 device pixel ratio and the user agent of the phone. It starts a match (Enter at the quick help, Enter at the setup screen: a keyboard is not what is tested) and reads what the GAME
 believes through the game's `ants_probe` (the map view's origin, the zoom, whether a dialog is open, and the touch model's counters: taps, holds, drags, two-finger gestures, the fingers
@@ -45,7 +45,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import web_aspect_check as aspect                                            # noqa: E402  (the DevTools driver of the picture check)
 from web_aspect_check import Browser, NotReachable, Tab, screen_of_canvas    # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 
 CANVAS_W, CANVAS_H = 960, 540                                                # the game's canvas (?aspect=16:9)
 HELP_BUTTON = (796 + 23, 7 + 11)                                             # the Help button of the 16:9 picture, its middle (opens the quick help)

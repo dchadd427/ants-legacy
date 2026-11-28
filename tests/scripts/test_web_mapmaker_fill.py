@@ -20,6 +20,8 @@ CHECK = os.path.join(REPO, "tests", "scripts", "web_mapmaker_fill_check.js")
 BAIL = os.path.join(REPO, "tests", "scripts", "web_mapmaker_bail.js")
 NODE = shutil.which("node")
 WATCHDOG_S = 60
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 
 
 def read(*parts):
@@ -77,11 +79,16 @@ class TheChecksAreNotVacuous(unittest.TestCase):
 
 
 class ThePagesOwnCode(unittest.TestCase):
-    def test_no_tag_in_the_page_and_the_image_carries_the_two_files(self):
-        # nothing to run: the part is loaded by the app when it is needed, so a tag in the page would load it for everybody; and the CI's check of the image looks for both files
-        html, ci = read("web", "mapmaker.html"), read(".github", "workflows", "ci.yml")
+    def test_no_tag_in_the_page(self):
+        # nothing to run: the part is loaded by the app when it is needed, so a tag in the page would load it for everybody
+        html = read("web", "mapmaker.html")
         for name in ("mapmaker_fill.js", "mapmaker_fill.css"):
             self.assertNotIn(name, html, "a lazily loaded file has no tag in the page")
+
+    @needs(".github/workflows/ci.yml", "Dockerfile")
+    def test_the_ci_check_of_the_image_looks_for_the_two_files(self):
+        ci = read(".github", "workflows", "ci.yml")
+        for name in ("mapmaker_fill.js", "mapmaker_fill.css"):
             self.assertIn("front/" + name, ci, "the CI's check of the image names " + name)
 
     def test_words_are_put_in_with_text_only(self):

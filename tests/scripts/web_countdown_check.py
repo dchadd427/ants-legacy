@@ -7,7 +7,7 @@ the chain: two games in a room of the real game server behind the real nginx, th
 other screen, the first turn that comes 30 s after the match began, and a match that then runs with equal state hashes.
 
 Needs the web image of this tree on a port (its nginx passes /ws and /busy to the game server's WebSocket port: --ws-port is that port; tools/web_without_docker.py makes the same pages without
-Docker), the native `ants_server` of this tree (--server), a Chromium-based browser and Python 3; nothing else (the DevTools protocol is spoken with the client of web_hidden_check.py, standard
+Docker), the native `ants_server` of this tree (--server), a Chromium-based browser and Python 3; nothing else (the DevTools protocol is spoken with the client of devtools_client.py, standard
 library only). The check starts the server itself, with the options of docker-compose.stack.yml (the site's own, so the countdown is its default: 30 s) on ports of its own, and every player is a
 browser of its own. What it checks, for two players Ann (seat 0) and Bob (seat 1) of a two-seat room:
 
@@ -33,7 +33,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 from web_rejoin_check import CODE_ALPHABET, Player, Server, wait_for        # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))

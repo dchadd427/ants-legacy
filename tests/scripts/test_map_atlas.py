@@ -16,11 +16,14 @@ import json
 import os
 import re
 import struct
+import sys
 import tempfile
 import unittest
 import zlib
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 spec = importlib.util.spec_from_file_location("map_atlas", os.path.join(REPO, "tools", "map_atlas.py"))
 map_atlas = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(map_atlas)
@@ -391,6 +394,7 @@ console.log(JSON.stringify({ objects: pick(P.OBJECTS), plants: pick(P.PLANTS), b
 
 
 class ThePlacesThatCarryIt(unittest.TestCase):
+    @needs("Dockerfile")
     def test_the_dockerfile_makes_the_atlas_after_the_compile_layers_and_the_image_copies_it(self):
         text = read("Dockerfile")
         make = text.index("RUN python3 tools/map_atlas.py mapmaker_atlas")
@@ -401,20 +405,25 @@ class ThePlacesThatCarryIt(unittest.TestCase):
             self.assertIn(line, text)
         self.assertIn("test -s mapmaker_atlas/atlas.json", text, "an atlas that is empty stops the build")
 
+    @needs("Dockerfile", ".dockerignore")
     def test_the_image_build_still_has_nothing_of_docs(self):
         lines = read(".dockerignore").splitlines()
         self.assertIn("docs", lines)
         self.assertEqual([l for l in lines if l.startswith("!docs")], [], "the atlas reads the viewer's data, not docs/ (no image copies a document)")
         self.assertNotRegex(read("Dockerfile"), r"(?m)^COPY\s+(--\S+\s+)*docs")
 
-    def test_the_local_web_build_makes_the_atlas_and_nginx_revalidates_it(self):
+    def test_the_local_web_build_makes_the_atlas(self):
         self.assertIn('python3 "${SCRIPT_DIR}/tools/map_atlas.py" "${DIST_DIR}/mapmaker_atlas"', read("build_web.sh"))
+
+    @needs("docker/nginx.conf")
+    def test_nginx_revalidates_the_atlas(self):
         conf = read("docker", "nginx.conf")
         block = re.search(r"location \^~ /mapmaker_atlas/ \{(.*?)\n    \}", conf, re.S)
         self.assertTrue(block, "a location of its own, so that the PNG rule (a week) does not keep an old sheet beside a new index")
         self.assertIn('add_header Cache-Control "no-cache, must-revalidate" always;', block.group(1))
         self.assertIn("try_files $uri =404;", block.group(1))
 
+    @needs(".github/workflows/ci.yml", "Dockerfile")
     def test_the_ci_checks_that_the_image_has_the_atlas_and_the_scripts_that_load_it(self):
         text = read(".github", "workflows", "ci.yml")
         for name in ("front/mapmaker_ground.js", "front/mapmaker_sprites.js", "mapmaker_atlas/atlas.json", "mapmaker_atlas/ground.png", "mapmaker_atlas/objects.png", "asset_catalog/sprites/sprite_0726.png"):

@@ -7,7 +7,7 @@
 #
 #   ANTS_WEB_URL=http://127.0.0.1:19980/ tests/scripts/test_web_touch.sh [--profile pixel|iphone|all] [--only page|slop|scroll|taps|hold|drag|pan|pinch|gates|cancel|fullscreen] [--shots DIR]
 #
-# The page is the web image (`docker build -t ants-beta .`, run it on a port; the game server is not needed); a Chromium-based browser (CHROME=/path/to/it to name one) and python3 are needed,
+# The page is the web build (`./build_web.sh`; `tools/serve_web.py -- tests/scripts/test_web_touch.sh` serves dist/ and runs this, or any server that serves that folder; the game server is not needed); a Chromium-based browser (CHROME=/path/to/it to name one) and python3 are needed,
 # nothing else. Without them, or without ANTS_WEB_URL, it says so and exits 0. Exit status: 0 every check passed (or the check could not be made because the environment is not there: no browser,
 # nothing answering at the address: it says so); 1 a check failed, or the page or the browser broke down while it was checked. What a headless browser cannot show (WebKit, a real finger, the
 # system's own gestures, the sound's unlock) is listed in the header of web_touch_check.py.

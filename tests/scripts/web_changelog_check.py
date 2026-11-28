@@ -22,7 +22,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from web_aspect_check import Browser, NotReachable, Tab                      # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 
 PROFILES = {
     "desktop": {"label": "a desktop, 1280 wide", "size": (1280, 900), "dpr": 1.0, "mobile": False, "per_page": 10},
