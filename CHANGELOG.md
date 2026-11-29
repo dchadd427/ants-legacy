@@ -29,10 +29,16 @@ Work that is not released yet is written in the same template under a heading th
 ## Next
 
 **For players:**
+- The countdown card and the list of connections of a match now say "server" and that person's round trip to it for every person in the match, not only for you; a computer player has its level and no number.
+- The Room has no "Direct connection" switch any more, and the page of the legal notes no longer has a panel for the players' channels: the game never opens a channel to another player, only to the server.
 - The GitHub and Feedback links of the site and the license links of the Legal page now lead to the game's public repository, and the What's new page no longer links to lists of commits.
+
+**Rules / network:** network protocol 31: a v0.23 game cannot join (the version is refused with the usual message). The hints (orders sent to the other players ahead of their turns) and the channels between browsers are gone, the server measures each person's round trip and tells the room (new message `Pings`); the turns, the hashes, the rules and the records are as they were.
 
 **For operators:**
 - The comparison switches of the game are gone: `--prediction off` and `?prediction=off`, `--others predicted` and `?others=predicted`, and `--glide on` and `?glide=on`. The game always predicts your own orders in a match of the network, draws the other players' ants from the confirmed game and draws every ant where the game has it; an old command line or page address that still names one of them works, and the switch changes nothing.
+- The relay for the players' channels is gone: the `ants-turn` service and its profile, its image, `ANTS_TURN_*`, `--turn-host`, `--turn-port` and `--address-relay-per-hour` of the server; the stack and the server no longer read them (a server command line that still names one of the options is refused as an unknown option), and the relay's ports can be closed.
+- The game's `--direct`, `--no-p2p` and the page's `?p2p=off` are gone with the channels: an old command line or page address that still names one of them works, and the switch changes nothing.
 
 ## v0.23.2 - 2026-11-28 - No more sliding ants
 

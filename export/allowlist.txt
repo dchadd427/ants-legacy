@@ -60,7 +60,6 @@ docs/MATCH_COUNTDOWN.md
 docs/MULTIPLAYER.md
 docs/NETWORK_PORT.md
 docs/ORIGINAL_PROGRAM.md
-docs/P2P_HINTS.md
 docs/PLAY_*
 docs/PUBLIC_ROOMS.md
 docs/READY_UP.md
@@ -189,17 +188,17 @@ tests/data/order_budget_mutants.json
 tests/data/order_tick_mutants.json
 tests/data/original_maps_mutants.json
 tests/data/others_confirmed_mutants.json
-tests/data/p2p_core_mutants.json
-tests/data/p2p_mutants.json
 tests/data/player_name_mutants.json
 tests/data/pathmgr_gap_mutants.json
 tests/data/ping_quality_table.json
+tests/data/pings_mutants.json
 tests/data/pointer_lock_mutants.json
 tests/data/portable_paths_mutants.json
 tests/data/powerup_gate_cap_mutants.json
 tests/data/prediction_default_mutants.json
 tests/data/public_rooms_mutants.json
 tests/data/ready_up_mutants.json
+tests/data/retired_types_mutants.json
 tests/data/rematch_mutants.json
 tests/data/replay_187_rules6.antsrep
 tests/data/replay_ants_guard_mutants.json
@@ -296,7 +295,6 @@ tests/scripts/test_web_mapmaker_fill.py
 tests/scripts/test_web_mapmaker_focus.sh
 tests/scripts/test_web_mapmaker_open.sh
 tests/scripts/test_web_mapmaker_play.py
-tests/scripts/test_web_p2p.py
 tests/scripts/test_web_picture_in_settings.py
 tests/scripts/test_web_player_name.py
 tests/scripts/test_web_quiet_dialog.py
@@ -358,7 +356,6 @@ tests/scripts/web_mapmaker_save_check.js
 tests/scripts/web_mapmaker_sprites_check.js
 tests/scripts/web_menu_handover_check.js
 tests/scripts/web_name_letters_check.js
-tests/scripts/web_p2p_check.js
 tests/scripts/web_picture_*
 tests/scripts/web_player_name_check.js
 tests/scripts/web_quiet_dialog_check.js
@@ -519,7 +516,6 @@ web/lvl_core_api.js
 web/manifest.webmanifest
 web/map_files.js
 web/mapmaker.html
-web/p2p.js
 web/rejoin_key.js
 web/replay_page.js
 web/shape_picker.js

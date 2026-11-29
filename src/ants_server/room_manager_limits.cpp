@@ -120,7 +120,6 @@ void RoomManager::limits_upkeep(uint32_t now_ms) {
     add(r.rooms_open, noted_.rooms_open, "rooms refused (too many open)");
     add(r.wrong_codes_slowed, noted_.wrong_codes_slowed, "answers to unknown room codes held back");
     add(r.wrong_codes_dropped, noted_.wrong_codes_dropped, "unknown room codes dropped");
-    add(r.relay, noted_.relay, "relay credentials not given");
     add(r.idle_closed, noted_.idle_closed, "idle lobbies closed early");
     noted_ = r;
     if (!line.empty()) limit_notes_.push_back("limits per address, since the last line:" + line);

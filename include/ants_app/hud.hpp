@@ -495,10 +495,9 @@ public:
         card_look_ = 0;                                      // (solid until the view moves)
         card_rest_steps_ = UINT32_MAX;
     }
-    /// Protocol 26: how this machine is connected to the person of `seat` now (the row's small word, countdown_tag), and the round trip that the row shows (-1: none yet)
-    void set_countdown_link(size_t seat, net::PeerLink link, int32_t ping_ms = -1) noexcept {
+    /// The round trip that the row of `seat` shows now (protocol 31: the person's round trip to the server, -1: none yet)
+    void set_countdown_ping(size_t seat, int32_t ping_ms = -1) noexcept {
         if (seat >= countdown_seats_.size()) return;
-        countdown_seats_[seat].link = link;
         countdown_seats_[seat].ping_ms = ping_ms;
     }
     bool is_match_countdown_active() const noexcept { return show_match_start_modal_ && match_countdown_; }

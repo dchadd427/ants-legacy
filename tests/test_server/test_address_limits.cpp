@@ -1,10 +1,8 @@
 // The limits per network address on the game server's doors (docs/ADDRESS_LIMITS.md): what an address may do in a minute and an hour (connections, rooms made, rooms held open, Hellos for rooms that do not
-// exist, relay credentials), which address a connection counts under (the proxy's X-Client-Address only from a trusted proxy, an IPv6 address as its /64), and what the limits never do: stop the people of one
+// exist), which address a connection counts under (the proxy's X-Client-Address only from a trusted proxy, an IPv6 address as its /64), and what the limits never do: stop the people of one
 // household from hosting and playing at once, or stop anybody who knows a room's code from joining it.
 #include "server_fixtures.hpp"
 
-#include "ants_net/p2p.hpp"
-#include "ants_net/turn.hpp"
 #include "ants_server/address_limits.hpp"
 
 namespace {
@@ -40,35 +38,6 @@ size_t lobbies(World& w) {
     for (const RoomStatus& s : w.mgr.list(w.now)) n += s.lobby && s.state == RoomState::Waiting ? 1u : 0u;
     return n;
 }
-
-uint32_t unix_seconds() { return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }
-
-// A match of two persons on a server that has a relay: each person asks for it once the match runs. `address` is where the person of each seat connects from. The answers, one list for each person.
-std::vector<std::vector<net::IceConfigMsg>> relay_match(World& w, const std::string& code, const std::array<std::string, 2>& address) {
-    RoomSpec spec = spec_of(code, 2);
-    std::vector<std::vector<net::IceConfigMsg>> out(2);
-    if (!w.mgr.create_room(spec, w.now).ok) return out;
-    std::vector<Client*> persons;
-    for (size_t i = 0; i < 2; ++i) {
-        w.next_address = address[i];
-        persons.push_back(&w.connect("Person" + std::to_string(i), code));
-    }
-    for (Client* c : persons) c->next_order_ms = 0xFFFFFFFFu;
-    for (int i = 0; i < 400 && w.status(code).state != RoomState::Running; ++i) w.run(10);
-    w.run(300);
-    for (size_t i = 0; i < 2; ++i) {
-        if (persons[i]->session == nullptr) return out;
-        persons[i]->session->set_on_p2p([&out, i](const std::vector<uint8_t>& m) {
-            net::IceConfigMsg ice;
-            if (net::decode(m, ice)) out[i].push_back(ice);
-        });
-        persons[i]->session->send_p2p(net::encode(net::P2pConfigMsg{false}));
-    }
-    w.run(500);
-    return out;
-}
-
-bool given(const std::vector<net::IceConfigMsg>& answers) { return answers.size() == 1 && !answers[0].credential.empty() && !answers[0].urls.empty(); }
 
 const std::string kGoodRequest = "GET /ws HTTP/1.1\r\nHost: example.org\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n";
 
@@ -208,13 +177,12 @@ bool start_program(ProgramProcess& program, uint16_t port, const std::vector<std
 }  // namespace
 
 void run_address_limit_tests() {
-    TEST_CASE("S3.350 The Windows Count Per Address: Connections In A Second, Rooms In A Minute And Rooms Open, Wrong Codes In A Minute (The Wait Grows By Half A Second To Five), Relay Credentials In An Hour; Each Is Its Own Count, No Address Counts Another's, 0 Is Off, An Unknown Address Is Never Limited") {
+    TEST_CASE("S3.350 The Windows Count Per Address: Connections In A Second, Rooms In A Minute And Rooms Open, Wrong Codes In A Minute (The Wait Grows By Half A Second To Five); Each Is Its Own Count, No Address Counts Another's, 0 Is Off, An Unknown Address Is Never Limited") {
         AddressLimits l;
         l.connections_per_second = 3;
         l.rooms_per_minute = 2;
         l.rooms_open = 4;
         l.wrong_codes_per_minute = 2;
-        l.relay_per_hour = 2;
         AddressGuard g(l);
         const std::string a = "203.0.113.1";
         const std::string b = "203.0.113.2";
@@ -251,21 +219,14 @@ void run_address_limit_tests() {
         ASSERT_EQ(g.wrong_code(b, 100000), 0u);
         ASSERT_EQ(g.wrong_code(a, 160000), 0u);
         ASSERT_EQ(g.hold_now(a, 160000), 0u);                                        // (after it: asking forgets what is a minute old, and the first must see it for itself)
-        // relay credentials in an hour
-        ASSERT_TRUE(g.take_relay(a, 200000) && g.take_relay(a, 201000));
-        ASSERT_FALSE(g.take_relay(a, 3000000));
-        ASSERT_TRUE(g.take_relay(b, 3000000));
-        ASSERT_FALSE(g.take_relay(a, 200000 + 3599999));
-        ASSERT_TRUE(g.take_relay(a, 200000 + 3600000));
-        ASSERT_EQ(g.refusals().relay, uint64_t{2});
         // an address that is not known is never limited, and neither is anything with its limit at 0
         for (int k = 0; k < 100; ++k) {
-            ASSERT_TRUE(g.allow_connection("", 1000) && g.take_relay("", 1000) && g.allow_room("", 99, 1000) == AddressGuard::RoomVerdict::Allowed);
+            ASSERT_TRUE(g.allow_connection("", 1000) && g.allow_room("", 99, 1000) == AddressGuard::RoomVerdict::Allowed);
             ASSERT_EQ(g.wrong_code("", 1000), 0u);
         }
         AddressGuard off{AddressLimits()};
         for (int k = 0; k < 100; ++k) {
-            ASSERT_TRUE(off.allow_connection(a, 1000) && off.take_relay(a, 1000) && off.allow_room(a, 99, 1000) == AddressGuard::RoomVerdict::Allowed);
+            ASSERT_TRUE(off.allow_connection(a, 1000) && off.allow_room(a, 99, 1000) == AddressGuard::RoomVerdict::Allowed);
             ASSERT_EQ(off.wrong_code(a, 1000), 0u);
         }
         ASSERT_EQ(off.refusals().total(), uint64_t{0});
@@ -296,7 +257,7 @@ void run_address_limit_tests() {
             ASSERT_FALSE(set_address_limit(l, f.key, -1, why));
             if (f.min > 1) ASSERT_FALSE(set_address_limit(l, f.key, f.min - 1, why));
         }
-        ASSERT_EQ(seen.size(), size_t{7});                                  // (the table is the struct: seven numbers)
+        ASSERT_EQ(seen.size(), size_t{6});                                  // (the table is the struct: six numbers)
         AddressLimits l;
         std::string why;
         ASSERT_FALSE(set_address_limit(l, "rooms_per_hour", 5, why));
@@ -549,55 +510,6 @@ void run_address_limit_tests() {
         ASSERT_EQ(w.mgr.address_refusals().connections, uint64_t{4});
     } TEST_END();
 
-    TEST_CASE("S3.358 Relay Credentials Are Counted Per Address Across Matches: With Three An Hour, The First Match Of Two People From One Address Gets Two, The Second Gets One And Then The Answer Of A Server With No Relay, And Another Address Is Given Its Own; 50 Minutes Later The Count Still Holds, An Hour After The Credentials It Is Empty") {
-        ServerLimits l;
-        l.address.relay_per_hour = 3;
-        auto turn = std::make_shared<net::TurnSettings>();
-        turn->urls = {"stun:relay.example:3478", "turn:relay.example:3478?transport=udp"};
-        turn->credential = net::make_turn_signer("room-secret");
-        l.turn = turn;
-        World w(l);
-        w.now += 20u * 60u * 1000u;                                                                              // (the server has been up for twenty minutes: the credentials below are from minute 20)
-        w.run(100);
-        const std::array<std::string, 2> home = {kHousehold, kHousehold};
-        const auto first = relay_match(w, "RLY-1", home);
-        ASSERT_TRUE(given(first[0]) && given(first[1]));
-        const auto second = relay_match(w, "RLY-2", home);
-        ASSERT_TRUE(given(second[0]) != given(second[1]));                                                      // (one of the two is given the third, the other is answered as a server with no relay answers)
-        const auto& left_out = given(second[0]) ? second[1] : second[0];
-        ASSERT_TRUE(left_out.size() == 1 && left_out[0].credential.empty() && left_out[0].urls.empty() && left_out[0].username.empty());
-        ASSERT_EQ(w.mgr.address_refusals().relay, uint64_t{1});
-        const auto third = relay_match(w, "RLY-3", {kCarrier, kCarrier});                                       // (another address: its own hour)
-        ASSERT_TRUE(given(third[0]) && given(third[1]));
-        ASSERT_EQ(w.mgr.address_refusals().relay, uint64_t{1});
-        const auto mixed = relay_match(w, "RLY-4", {kHousehold, kCarrier});                                     // (a person of each: the household's seat is refused, the other seat is not)
-        ASSERT_TRUE(mixed[0].size() == 1 && mixed[0][0].credential.empty());
-        ASSERT_TRUE(given(mixed[1]));
-        for (const char* code : {"RLY-1", "RLY-2", "RLY-3", "RLY-4"}) w.mgr.close_room(code, w.now);         // (the matches end)
-        w.run(1000);
-        w.now += 50u * 60u * 1000u;                                                                              // minute 70: the household's credentials are 50 minutes old, and still count
-        w.run(100);
-        const auto still = relay_match(w, "RLY-5", home);
-        ASSERT_TRUE(still[0].size() == 1 && still[0][0].credential.empty() && still[1].size() == 1 && still[1][0].credential.empty());
-        ASSERT_EQ(w.mgr.address_refusals().relay, uint64_t{4});                                                      // (the second match, the household's seat of the mixed one, and both of these)
-        w.mgr.close_room("RLY-5", w.now);
-        w.run(1000);
-        w.now += 15u * 60u * 1000u;                                                                              // minute 85: an hour has passed since minute 20
-        w.run(100);
-        const auto next_hour = relay_match(w, "RLY-6", home);
-        ASSERT_TRUE(given(next_hour[0]) && given(next_hour[1]));
-        ASSERT_TRUE(net::turn_credential_valid("room-secret", next_hour[0][0].username, next_hour[0][0].credential, unix_seconds()));
-        // with no limit the same house is never refused
-        ServerLimits none = l;
-        none.address = AddressLimits();
-        World free(none);
-        for (int k = 0; k < 4; ++k) {
-            const auto m = relay_match(free, code_of("FRE", k), home);
-            ASSERT_TRUE(given(m[0]) && given(m[1]));
-        }
-        ASSERT_EQ(free.mgr.address_refusals().relay, uint64_t{0});
-    } TEST_END();
-
     TEST_CASE("S3.359 An Address That Holds Many Lobbies Loses The Idle Ones Sooner: Above The Rooms It May Hold Quietly, A Lobby In Which Nobody Has Joined, Planned Or Started Anything For The Idle Time Is Closed (A Line Of Chat Or A Ready Mark Every Twenty Seconds Does Not Keep It), Down To That Number; An Address At The Number Is Left Alone, And So Is A Lobby That Somebody Joined")  {
         ServerLimits l = server_limits();
         l.address.crowded_rooms = 2;
@@ -648,7 +560,7 @@ void run_address_limit_tests() {
         ctl::JsonValue stats;
         ASSERT_TRUE(ctl::parse_json(call("GET", "/stats").body, stats, nullptr));
         for (const AddressLimitField& f : kAddressLimitFields) ASSERT_EQ(stats.get("address_limits").get(f.key).as_int_or(-1), static_cast<int64_t>(f.standard));
-        for (const char* key : {"connections", "rooms_rate", "rooms_open", "wrong_codes_slowed", "wrong_codes_dropped", "relay", "idle_closed"}) ASSERT_EQ(stats.get("address_refusals").get(key).as_int_or(-1), 0);
+        for (const char* key : {"connections", "rooms_rate", "rooms_open", "wrong_codes_slowed", "wrong_codes_dropped", "idle_closed"}) ASSERT_EQ(stats.get("address_refusals").get(key).as_int_or(-1), 0);
         ASSERT_EQ(stats.get("addresses_tracked").as_int_or(-1), 0);
         ctl::JsonValue limits;
         ASSERT_TRUE(call("GET", "/limits").status == 200 && ctl::parse_json(call("GET", "/limits").body, limits, nullptr));
@@ -657,7 +569,7 @@ void run_address_limit_tests() {
         ASSERT_EQ(call("POST", "/limits", "{\"rooms_open\":1,\"rooms_per_minute\":0}").status, 200);
         ASSERT_EQ(w.mgr.address_limits().rooms_open, 1u);
         ASSERT_EQ(w.mgr.address_limits().rooms_per_minute, 0u);
-        ASSERT_EQ(w.mgr.address_limits().relay_per_hour, 24u);                                      // (a key that is not sent keeps its number)
+        ASSERT_EQ(w.mgr.address_limits().crowded_idle_s, 300u);                                      // (a key that is not sent keeps its number)
         w.next_address = kHousehold;
         ASSERT_TRUE(in_room(w.connect_creating("A", "ctl00001", block_of("TINY.LVL", 4))));
         Client& refused = w.connect_creating("B", "ctl00002", block_of("TINY.LVL", 4));
@@ -868,7 +780,7 @@ void run_address_limit_tests() {
 }
 
 int main() {
-    std::cout << "\n=======================================================\n [SUITE] Limits per address: the windows, the address of a connection, rooms, codes, relay credentials\n"
+    std::cout << "\n=======================================================\n [SUITE] Limits per address: the windows, the address of a connection, rooms, codes\n"
                  "=======================================================\n";
     run_address_limit_tests();
     std::cout << "\n=======================================================\n Total Test Cases: " << g_test_count << "\n Total Assertions: " << g_assert_count
