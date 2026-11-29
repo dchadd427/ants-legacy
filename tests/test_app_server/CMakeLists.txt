@@ -39,7 +39,7 @@ endif()
 
 add_test(NAME test_network_app COMMAND test_network_app)
 # COST (seconds of a CI run): ctest starts the dearest tests first, so that the longest one does not start last and run alone at the end
-set_tests_properties(test_network_app PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COST 200)
+set_tests_properties(test_network_app PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" COST 200 LABELS "private;app_server")
 
 # The desktop start menu in the application: single player (with and without bots), join with a code, host an online match, every failure, the way back after a network game;
 # a real RoomManager behind a real TCP listener on the loopback interface (ants_server_core), the screenshots of the panels (--shots DIR) and the gate's real-server mode (--real-server H:P)
@@ -74,7 +74,7 @@ if(WIN32)
 endif()
 
 add_test(NAME test_start_menu_app COMMAND test_start_menu_app)
-set_tests_properties(test_start_menu_app PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(test_start_menu_app PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" LABELS "private;app_server")
 
 # The screens of the way back and the keys' storage in the application (docs/NETWORK_PORT.md "What the clients do in release B"): a headless Application in a room of a real RoomManager
 # (ants_server_core) over loopback sockets with a bare second machine: the overlay, the vote block, the catch-up screen, the start of a rejoin, leaving while held, the keys' file, the start menu's Rejoin
@@ -107,7 +107,7 @@ if(WIN32)
 endif()
 
 add_test(NAME test_rejoin_app COMMAND test_rejoin_app)
-set_tests_properties(test_rejoin_app PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(test_rejoin_app PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" LABELS "private;app_server")
 
 # The prediction of one's own orders through the real input path over links with a delay and jitter (humping on mud, the attack click on a walking ant, reconciliation): a headless Application in a room
 # of a real RoomManager (ants_server_core) over net::LoopbackNetwork links on a virtual clock, with a bare second machine
@@ -139,7 +139,7 @@ if(WIN32)
 endif()
 
 add_test(NAME test_prediction_link COMMAND test_prediction_link)
-set_tests_properties(test_prediction_link PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_tests_properties(test_prediction_link PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" LABELS "private;app_server")
 
 # The runtime DLLs of SDL on Windows go into this folder once, before any of its programs links (one step, so that parallel builds do not copy the same file at the same time; tests/test_app/ copies them next to its own)
 if(WIN32)

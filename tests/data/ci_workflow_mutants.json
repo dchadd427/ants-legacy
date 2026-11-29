@@ -1,9 +1,9 @@
 {
- "note": "Mutants of .github/workflows/ci.yml: slips of the pen that a reader of the file could make (a typo in the part or the conclusion that a step asks for, a name used twice, a renamed check, a small job that does not always run, a ctest that may find no test (also in the two Windows halves, which must be every test once on each compiler), the light checks, the Linux jobs back on the default image), each of which the tests of tests/scripts/test_ci_workflow.py must notice. No build: python3 tools/mutate.py tests/data/ci_workflow_mutants.json --keep-going --jobs 1, from the repository folder (a few seconds for each mutant). Every mutant must be caught; the first ones are the four that used to pass unnoticed.",
+ "note": "Mutants of the CI workflows: slips of the pen that a reader of the file could make (a typo in the part or the conclusion that a step asks for, a name used twice, a renamed check, a small job that does not always run, a ctest that may find no test (also in the two Windows halves, which must be every test once on each compiler), the light checks, the Linux jobs back on the default image, the Emscripten image of the web check unpinned, the private ctest leg that runs every test, a python slice that runs the public tests too). The file is the public repository's workflow (export/overlay/.github/workflows/ci.yml, held by tests/scripts/test_ci_workflow.py), the live one's image legs (.github/workflows/ci.yml, held by tests/scripts/test_ci_workflow_private.py) or the staged private workflow (export/cutover/ci.yml, the same test); each must be noticed by the test that the mutant names. No build: python3 tools/mutate.py tests/data/ci_workflow_mutants.json --keep-going --jobs 1, from the repository folder (a few seconds for each mutant). Every mutant must be caught; the first ones are the four that used to pass unnoticed.",
  "mutants": [
   {
    "id": "typo_part_of_ctest_long",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "steps.build.conclusion == 'success' && matrix.part == 'ctest-long' }}",
    "new": "steps.build.conclusion == 'success' && matrix.part == 'ctest-longg' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -11,7 +11,7 @@
   },
   {
    "id": "typo_part_of_ctest_lookups",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "matrix.part == 'ctest-lookups' }}",
    "new": "matrix.part == 'ctest-lookup' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -19,7 +19,7 @@
   },
   {
    "id": "typo_part_of_ctest_rest",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "matrix.part == 'ctest-rest' }}",
    "new": "matrix.part == 'ctest-rst' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -27,7 +27,7 @@
   },
   {
    "id": "typo_part_of_the_self_tests_on_linux",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "steps.build.conclusion == 'success' && matrix.part == 'scripts' }}\n        run: |\n          status=0\n          build/map_sweep --selftest",
    "new": "steps.build.conclusion == 'success' && matrix.part == 'script' }}\n        run: |\n          status=0\n          build/map_sweep --selftest",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -35,7 +35,7 @@
   },
   {
    "id": "typo_part_of_the_e2e_build_on_linux",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "        id: build_e2e\n        if: ${{ matrix.part == 'scripts' }}",
    "new": "        id: build_e2e\n        if: ${{ matrix.part == 'script' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -43,7 +43,7 @@
   },
   {
    "id": "typo_part_of_the_e2e_runner_on_linux",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "steps.build_e2e.conclusion == 'success' && matrix.part == 'scripts' }}",
    "new": "steps.build_e2e.conclusion == 'success' && matrix.part == 'scrips' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -51,7 +51,7 @@
   },
   {
    "id": "typo_part_of_the_script_suites_on_linux",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "steps.build.conclusion == 'success' && matrix.part == 'scripts' }}\n        run: |\n          status=0\n          bash tests/scripts/test_start_game.sh",
    "new": "steps.build.conclusion == 'success' && matrix.part == 'scripts ' }}\n        run: |\n          status=0\n          bash tests/scripts/test_start_game.sh",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -59,7 +59,7 @@
   },
   {
    "id": "typo_part_of_the_python_tests",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "!cancelled() && matrix.part == 'python' }}",
    "new": "!cancelled() && matrix.part == 'pyhton' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -67,7 +67,7 @@
   },
   {
    "id": "typo_part_of_ctest_on_macos",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "matrix.part == 'ctest' }}",
    "new": "matrix.part == 'ctset' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -75,7 +75,7 @@
   },
   {
    "id": "typo_part_of_the_self_tests_on_macos",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "steps.build.conclusion == 'success' && matrix.part == 'scripts-python' }}\n        run: |\n          status=0\n          build/map_sweep --selftest",
    "new": "steps.build.conclusion == 'success' && matrix.part == 'scripts_python' }}\n        run: |\n          status=0\n          build/map_sweep --selftest",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -83,7 +83,7 @@
   },
   {
    "id": "typo_part_of_the_python_tests_on_macos",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "!cancelled() && matrix.part == 'scripts-python' }}",
    "new": "!cancelled() && matrix.part == 'scripts-pyton' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -91,7 +91,7 @@
   },
   {
    "id": "typo_conclusion_of_the_build_on_linux",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "steps.build.conclusion == 'success' && matrix.part == 'ctest-rest' }}",
    "new": "steps.build.conclusion == 'sucess' && matrix.part == 'ctest-rest' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -99,7 +99,7 @@
   },
   {
    "id": "typo_conclusion_of_the_build_on_windows",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "steps.build.conclusion == 'success' && matrix.part == 'long' }}\n        run: ctest",
    "new": "steps.build.conclusion == 'sucess' && matrix.part == 'long' }}\n        run: ctest",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -107,23 +107,23 @@
   },
   {
    "id": "the_build_of_linux_has_another_id",
-   "file": ".github/workflows/ci.yml",
-   "old": "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache\n\n      - name: Build the game, the server and the test programs\n        id: build\n",
-   "new": "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache\n\n      - name: Build the game, the server and the test programs\n        id: building\n",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache\n\n      - name: Build the game and the test programs\n        id: build\n",
+   "new": "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache\n\n      - name: Build the game and the test programs\n        id: building\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
    "expect": "test_the_legs_are_every_part_run_by_steps_that_exist_and_every_leg_runs_a_test"
   },
   {
    "id": "the_build_of_macos_has_another_id",
-   "file": ".github/workflows/ci.yml",
-   "old": "-DCMAKE_PREFIX_PATH=\"$HOME/sdl2\"\n\n      - name: Build the game, the server and the test programs\n        id: build\n",
-   "new": "-DCMAKE_PREFIX_PATH=\"$HOME/sdl2\"\n\n      - name: Build the game, the server and the test programs\n        id: building\n",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "-DCMAKE_PREFIX_PATH=\"$HOME/sdl2\"\n\n      - name: Build the game and the test programs\n        id: build\n",
+   "new": "-DCMAKE_PREFIX_PATH=\"$HOME/sdl2\"\n\n      - name: Build the game and the test programs\n        id: building\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
    "expect": "test_the_legs_are_every_part_run_by_steps_that_exist_and_every_leg_runs_a_test"
   },
   {
    "id": "a_step_of_the_wrong_leg_uses_a_value_it_does_not_have",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "SLICE: ${{ matrix.slice }}",
    "new": "SLICE: ${{ matrix.slise }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -131,7 +131,7 @@
   },
   {
    "id": "two_legs_of_linux_keep_their_logs_under_one_name",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "name: linux-test-logs-${{ matrix.id }}",
    "new": "name: linux-test-logs-${{ matrix.part }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -139,7 +139,7 @@
   },
   {
    "id": "two_legs_of_macos_keep_their_logs_under_one_name",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "name: macos-test-logs-${{ matrix.id }}",
    "new": "name: macos-test-logs",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -147,7 +147,7 @@
   },
   {
    "id": "two_legs_of_windows_keep_their_logs_under_one_name",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "name: windows-${{ matrix.id }}-test-logs",
    "new": "name: windows-test-logs",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -155,7 +155,7 @@
   },
   {
    "id": "two_legs_have_one_id",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "- id: python-3\n",
    "new": "- id: python-2\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -163,7 +163,7 @@
   },
   {
    "id": "two_legs_have_one_name",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "name: \"python tests, slice 3 of 3\"",
    "new": "name: \"python tests, slice 2 of 3\"",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -171,14 +171,14 @@
   },
   {
    "id": "two_slices_are_the_same_slice",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "            slice: 3/3\n",
    "new": "            slice: 2/3\n",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "linux_check_renamed",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    name: Linux (GCC)\n",
    "new": "    name: Linux (GCC 13)\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -186,7 +186,7 @@
   },
   {
    "id": "macos_check_renamed",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    name: macOS (Apple clang)\n",
    "new": "    name: macOS (clang)\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -194,15 +194,15 @@
   },
   {
    "id": "web_check_renamed",
-   "file": ".github/workflows/ci.yml",
-   "old": "    name: Web (Emscripten, Docker image)\n",
-   "new": "    name: Web (Emscripten)\n",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "    name: Web (Emscripten)\n",
+   "new": "    name: Web (Emscripten, Docker image)\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
    "expect": "test_every_check_and_every_artifact_of_the_logs_has_a_name_of_its_own_and_the_five_required_names_are_reported_once"
   },
   {
    "id": "linux_check_needs_none_of_its_legs",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    needs: [changes, linux_tests]\n",
    "new": "    needs: changes\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -210,7 +210,7 @@
   },
   {
    "id": "linux_check_runs_only_after_success",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    needs: [changes, linux_tests]\n    if: ${{ always() }}\n",
    "new": "    needs: [changes, linux_tests]\n    if: ${{ success() }}\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -218,7 +218,7 @@
   },
   {
    "id": "macos_check_runs_only_after_success",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    needs: [changes, macos_tests]\n    if: ${{ always() }}",
    "new": "    needs: [changes, macos_tests]\n    if: ${{ success() }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -226,7 +226,7 @@
   },
   {
    "id": "macos_check_looks_at_the_wrong_result",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "RESULT: ${{ needs.macos_tests.result }}",
    "new": "RESULT: ${{ needs.changes.result }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -234,28 +234,28 @@
   },
   {
    "id": "linux_check_passes_without_a_failure",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "[ \"$RESULT\" = success ] || { echo \"a Linux test job failed",
    "new": "[ \"$RESULT\" != failure ] || { echo \"a Linux test job failed",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "ctest_of_the_longest_tests_may_find_none",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "--parallel 4 --no-tests=error -R \"$CTEST_ALONE\"",
    "new": "--parallel 4 -R \"$CTEST_ALONE\"",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "ctest_of_the_rest_may_find_none",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "--parallel 4 --no-tests=error -E \"${CTEST_ALONE}|${CTEST_LONG}\"",
    "new": "--parallel 4 -E \"${CTEST_ALONE}|${CTEST_LONG}\"",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "ctest_on_macos_may_find_none",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error\n\n      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool) and the community maps\n        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts-python' }}",
    "new": "run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4\n\n      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool) and the community maps\n        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts-python' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -263,7 +263,7 @@
   },
   {
    "id": "ctest_of_the_windows_long_tests_may_find_none",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "--parallel 4 --no-tests=error -R \"$CTEST_WINDOWS_LONG\"",
    "new": "--parallel 4 -R \"$CTEST_WINDOWS_LONG\"",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -271,7 +271,7 @@
   },
   {
    "id": "ctest_of_the_windows_other_tests_may_find_none",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "--parallel 4 --no-tests=error -E \"$CTEST_WINDOWS_LONG\"",
    "new": "--parallel 4 -E \"$CTEST_WINDOWS_LONG\"",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -279,14 +279,14 @@
   },
   {
    "id": "a_part_of_ctest_matches_no_test",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "CTEST_LONG: \"^(test_ai|test_ai_part2|test_lockstep|test_ai_worker|test_engine_copy)$\"",
    "new": "CTEST_LONG: \"^(test_ai|test_ai_part2|test_lockstep|test_ai_worker|test_engine_copies)$\"",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "a_name_of_the_windows_long_tests_matches_no_test",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "test_app_integration|test_replay_app|",
    "new": "test_app_integration|test_replay_apps|",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -294,7 +294,7 @@
   },
   {
    "id": "the_windows_other_half_runs_the_long_tests_again",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "-E \"$CTEST_WINDOWS_LONG\"",
    "new": "-R \"$CTEST_WINDOWS_LONG\"",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -302,7 +302,7 @@
   },
   {
    "id": "typo_part_of_the_windows_long_tests",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "matrix.part == 'long' }}\n        run: ctest",
    "new": "matrix.part == 'lang' }}\n        run: ctest",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -310,7 +310,7 @@
   },
   {
    "id": "typo_part_of_the_windows_e2e_runner_build",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "        id: build_e2e\n        if: ${{ matrix.part == 'rest' }}\n",
    "new": "        id: build_e2e\n        if: ${{ matrix.part == 'rst' }}\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -318,7 +318,7 @@
   },
   {
    "id": "a_windows_compiler_runs_one_half_only",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "          - id: msvc2026-rest\n            name: \"MSVC 2026: ctest, all the other tests, tool self-tests, E2E runner\"\n            os: windows-latest\n            part: rest\n",
    "new": "          - id: msvc2026-rest\n            name: \"MSVC 2026: ctest, all the other tests, tool self-tests, E2E runner\"\n            os: windows-latest\n            part: long\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -326,42 +326,42 @@
   },
   {
    "id": "a_slice_runs_a_fixed_part",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "run_python_tests.py --shard \"$SLICE\"",
    "new": "run_python_tests.py --shard 1/3",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "linux_skips_python_groups",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "python3 tests/scripts/run_python_tests.py --shard \"$SLICE\"",
    "new": "python3 tests/scripts/run_python_tests.py --skip-linux-only --shard \"$SLICE\"",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "macos_runs_all_python_groups",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "run_python_tests.py --skip-linux-only || status=1",
    "new": "run_python_tests.py || status=1",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "linux_legs_stop_at_the_first_failure",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "      fail-fast: false\n      matrix:\n        # The legs are chosen",
    "new": "      fail-fast: true\n      matrix:\n        # The legs are chosen",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "linux_legs_have_no_time_limit",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    runs-on: ubuntu-24.04\n    timeout-minutes: 40\n",
    "new": "    runs-on: ubuntu-24.04\n",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "linux_legs_run_on_the_default_image",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    runs-on: ubuntu-24.04\n    timeout-minutes: 40\n",
    "new": "    runs-on: ubuntu-latest\n    timeout-minutes: 40\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -369,7 +369,7 @@
   },
   {
    "id": "linux_check_runs_on_the_default_image",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n",
    "new": "    runs-on: ubuntu-latest\n    timeout-minutes: 5\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -377,21 +377,21 @@
   },
   {
    "id": "a_push_does_not_cancel_the_older_run",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "cancel-in-progress: true",
    "new": "cancel-in-progress: false",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "the_token_may_write",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "permissions:\n  contents: read\n\nenv:",
    "new": "permissions:\n  contents: write\n\nenv:",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "macos_runs_for_a_light_change",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    # Skipped for a change of web pages, documents and page tests only (the job `changes`); it does not run when that job failed (the small job `macos` then fails).\n    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}",
    "new": "    # Skipped for a change of web pages, documents and page tests only (the job `changes`); it does not run when that job failed (the small job `macos` then fails).\n    if: ${{ !cancelled() && needs.changes.result == 'success' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -399,35 +399,35 @@
   },
   {
    "id": "the_first_job_does_not_run_the_script",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "        run: bash tools/ci_light.sh\n",
    "new": "        run: echo light\n",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "the_first_job_has_no_history",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "          fetch-depth: 0\n          persist-credentials: false\n\n      # The decision and every changed file are printed.",
    "new": "          persist-credentials: false\n\n      # The decision and every changed file are printed.",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "the_title_of_the_pull_request_reaches_the_script",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "        run: bash tools/ci_light.sh\n",
    "new": "        run: echo \"${{ github.event.pull_request.title }}\" && bash tools/ci_light.sh\n",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "the_workflow_runs_with_the_secrets_of_the_base",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "on:\n  pull_request:\n",
    "new": "on:\n  pull_request_target:\n",
    "test": "python3 tests/scripts/test_ci_workflow.py"
   },
   {
    "id": "windows_2022_check_renamed",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    name: Windows (MSVC 2022)\n",
    "new": "    name: Windows (MSVC 2022 x64)\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -435,7 +435,7 @@
   },
   {
    "id": "windows_2026_check_renamed",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    name: Windows (MSVC 2026)\n",
    "new": "    name: Windows (MSVC 2026 x64)\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -443,15 +443,15 @@
   },
   {
    "id": "web_check_needs_one_leg_only",
-   "file": ".github/workflows/ci.yml",
-   "old": "    needs: [changes, web_image, web_stack]\n",
-   "new": "    needs: [changes, web_image]\n",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "    needs: [changes, web_build]\n",
+   "new": "    needs: changes\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
    "expect": "test_the_small_jobs_need_every_job_of_their_system_and_run_whatever_the_legs_did"
   },
   {
    "id": "macos_check_ignores_the_first_job",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "echo \"the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the macOS test jobs: $RESULT\"\n          [ \"$CHANGES\" = success ] || { echo \"the job that decides what runs did not succeed: this check fails\"; exit 1; }\n",
    "new": "echo \"the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the macOS test jobs: $RESULT\"\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -459,7 +459,7 @@
   },
   {
    "id": "macos_check_skips_for_any_answer_but_false",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "echo \"the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the macOS test jobs: $RESULT\"\n          [ \"$CHANGES\" = success ] || { echo \"the job that decides what runs did not succeed: this check fails\"; exit 1; }\n          [ \"$RESULT\" = success ] && exit 0\n          [ \"$RESULT\" = skipped ] && [ \"$LIGHT\" = true ]",
    "new": "echo \"the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the macOS test jobs: $RESULT\"\n          [ \"$CHANGES\" = success ] || { echo \"the job that decides what runs did not succeed: this check fails\"; exit 1; }\n          [ \"$RESULT\" = success ] && exit 0\n          [ \"$RESULT\" = skipped ] && [ \"$LIGHT\" != false ]",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -467,7 +467,7 @@
   },
   {
    "id": "macos_check_passes_without_a_failure",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "[ \"$RESULT\" = success ] && exit 0\n          [ \"$RESULT\" = skipped ] && [ \"$LIGHT\" = true ] && { echo \"skipped for a change of pages, documents and page tests only\"; exit 0; }\n          echo \"a macOS test job failed",
    "new": "[ \"$RESULT\" != failure ] && exit 0\n          [ \"$RESULT\" = skipped ] && [ \"$LIGHT\" = true ] && { echo \"skipped for a change of pages, documents and page tests only\"; exit 0; }\n          echo \"a macOS test job failed",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -475,7 +475,7 @@
   },
   {
    "id": "windows_2022_check_skips_for_any_answer",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "[ \"$RESULT\" = success ] && exit 0\n          [ \"$RESULT\" = skipped ] && [ \"$LIGHT\" = true ] && { echo \"skipped for a change of pages, documents and page tests only\"; exit 0; }\n          echo \"a Windows test job failed, was cancelled or did not run: this check fails\"\n          exit 1\n\n  windows_2026:",
    "new": "[ \"$RESULT\" = success ] && exit 0\n          [ \"$RESULT\" = skipped ] && { echo \"skipped for a change of pages, documents and page tests only\"; exit 0; }\n          echo \"a Windows test job failed, was cancelled or did not run: this check fails\"\n          exit 1\n\n  windows_2026:",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -483,7 +483,7 @@
   },
   {
    "id": "linux_check_ignores_the_first_job",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "echo \"the job that decides what runs: $CHANGES; the Linux test jobs: $RESULT\"\n          [ \"$CHANGES\" = success ] || { echo \"the job that decides what runs did not succeed: this check fails\"; exit 1; }\n",
    "new": "echo \"the job that decides what runs: $CHANGES; the Linux test jobs: $RESULT\"\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -491,9 +491,9 @@
   },
   {
    "id": "web_check_ignores_the_first_job",
-   "file": ".github/workflows/ci.yml",
-   "old": "echo \"the job that decides what runs: $CHANGES; the web image job: $IMAGE; the server, hub and stack job: $STACK\"\n          [ \"$CHANGES\" = success ] || { echo \"the job that decides what runs did not succeed: this check fails\"; exit 1; }\n",
-   "new": "echo \"the job that decides what runs: $CHANGES; the web image job: $IMAGE; the server, hub and stack job: $STACK\"\n",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "echo \"the job that decides what runs: $CHANGES; the web job: $BUILD\"\n          [ \"$CHANGES\" = success ] || { echo \"the job that decides what runs did not succeed: this check fails\"; exit 1; }\n",
+   "new": "echo \"the job that decides what runs: $CHANGES; the web job: $BUILD\"\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
    "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
   },
@@ -502,12 +502,12 @@
    "file": ".github/workflows/ci.yml",
    "old": "[ \"$IMAGE\" = success ] && [ \"$STACK\" = success ] ||",
    "new": "[ \"$IMAGE\" = success ] ||",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
   },
   {
    "id": "macos_runs_when_the_first_job_fails",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    # Skipped for a change of web pages, documents and page tests only (the job `changes`); it does not run when that job failed (the small job `macos` then fails).\n    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}",
    "new": "    # Skipped for a change of web pages, documents and page tests only (the job `changes`); it does not run when that job failed (the small job `macos` then fails).\n    if: ${{ !cancelled() && needs.changes.outputs.light != 'true' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -515,7 +515,7 @@
   },
   {
    "id": "windows_runs_for_a_light_change",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    # of its name, which is why the required names are carried by the small jobs below, and not by these legs. It does not run when `changes` failed (the small jobs then fail).\n    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}",
    "new": "    # of its name, which is why the required names are carried by the small jobs below, and not by these legs. It does not run when `changes` failed (the small jobs then fail).\n    if: ${{ !cancelled() && needs.changes.result == 'success' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -523,7 +523,7 @@
   },
   {
    "id": "windows_runs_when_the_first_job_fails",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    # of its name, which is why the required names are carried by the small jobs below, and not by these legs. It does not run when `changes` failed (the small jobs then fail).\n    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}",
    "new": "    # of its name, which is why the required names are carried by the small jobs below, and not by these legs. It does not run when `changes` failed (the small jobs then fail).\n    if: ${{ !cancelled() && needs.changes.outputs.light != 'true' }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -531,7 +531,7 @@
   },
   {
    "id": "a_retarget_is_not_a_trigger",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    types: [opened, synchronize, reopened, edited]\n",
    "new": "    types: [opened, synchronize, reopened]\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -539,7 +539,7 @@
   },
   {
    "id": "the_first_job_is_told_the_head_as_the_base",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}",
    "new": "\n          BASE_SHA: ${{ github.event.pull_request.head.sha }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -550,7 +550,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "          docker buildx build --load -t ants-beta --cache-from",
    "new": "          docker build -t ants-beta --cache-from",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
   },
   {
@@ -558,7 +558,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "          key: docker-web-${{ hashFiles('Dockerfile', '.dockerignore', 'docker/emsdk_warm.cpp', 'CMakeLists.txt', 'cmake/**', 'include/**', 'src/**') }}",
    "new": "          key: docker-web-${{ hashFiles('Dockerfile') }}",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
   },
   {
@@ -566,7 +566,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "'cmake/**', 'include/**', 'src/**') }}\n          restore-keys: docker-web-",
    "new": "'cmake/**', 'include/**', 'src/**', 'web/**') }}\n          restore-keys: docker-web-",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
   },
   {
@@ -574,7 +574,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "'.dockerignore', 'docker/emsdk_warm.cpp', ",
    "new": "'.dockerignore', ",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
   },
   {
@@ -582,7 +582,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "'src/**', 'third_party/**') }}\n          restore-keys: docker-server-",
    "new": "'src/**', 'third_party/**', 'tools/**') }}\n          restore-keys: docker-server-",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
   },
   {
@@ -590,7 +590,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "docker-server-${{ hashFiles('Dockerfile.server', '.dockerignore', 'CMakeLists.txt', ",
    "new": "docker-server-${{ hashFiles('Dockerfile.server', '.dockerignore', 'CMakeLists.txt', 'VERSION', ",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
   },
   {
@@ -598,7 +598,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "tools/relink_outputs.sh)\n              echo",
    "new": "tools/relink_outputs.sh) || true\n              echo",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
@@ -606,7 +606,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "              [ -z \"$changed\" ] || run=true\n",
    "new": "              if [ -n \"$changed\" ]; then run=true; fi\n",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
@@ -614,7 +614,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "docker buildx build --load -f Dockerfile.hub -t ants-hub .",
    "new": "docker buildx build -f Dockerfile.hub -t ants-hub .",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
   },
   {
@@ -622,12 +622,12 @@
    "file": ".github/workflows/ci.yml",
    "old": "  web_stack:\n    name: Web leg (the server and hub images, the stack files)\n    runs-on: ubuntu-latest\n",
    "new": "  web_stack:\n    name: Web leg (the server and hub images, the stack files)\n    needs: web_image\n    runs-on: ubuntu-latest\n",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_web_legs_build_the_three_images_and_check_the_stack_file"
   },
   {
    "id": "a_leg_may_fail_without_failing",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    name: Windows tests (${{ matrix.name }})\n",
    "new": "    name: Windows tests (${{ matrix.name }})\n    continue-on-error: true\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -638,12 +638,12 @@
    "file": ".github/workflows/ci.yml",
    "old": "      - name: Did both web jobs pass?\n",
    "new": "      - name: Did both web jobs pass?\n        continue-on-error: true\n",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
    "id": "the_python_step_swallows_the_failure",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "python3 tests/scripts/run_python_tests.py --shard \"$SLICE\" || status=1",
    "new": "python3 tests/scripts/run_python_tests.py --shard \"$SLICE\" || true",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -654,12 +654,12 @@
    "file": ".github/workflows/ci.yml",
    "old": "      - name: Did both web jobs pass?\n",
    "new": "      - name: Did both web jobs pass?\n        if: ${{ failure() }}\n",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
    "id": "the_macos_gate_step_is_skipped_by_an_if",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "      - name: Did every macOS job pass (or was it right to skip them)?\n",
    "new": "      - name: Did every macOS job pass (or was it right to skip them)?\n        if: ${{ github.event_name == 'push' }}\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -670,7 +670,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "node tests/scripts/lvl_core_check.js --module lvl_core_from_image --require\n",
    "new": "node tests/scripts/lvl_core_check.js --module lvl_core_from_image --require || true\n",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
@@ -678,12 +678,12 @@
    "file": ".github/workflows/ci.yml",
    "old": "docker compose -f docker-compose.stack.yml config --quiet\n",
    "new": "docker compose -f docker-compose.stack.yml config --quiet || :\n",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
    "id": "a_test_command_only_says_that_it_failed",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "build/lvl_tool.exe --selftest || status=1",
    "new": "build/lvl_tool.exe --selftest || echo \"failed\"",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -691,7 +691,7 @@
   },
   {
    "id": "a_test_command_exits_0_when_it_fails",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "build/lvl_tool.exe --selftest || status=1",
    "new": "build/lvl_tool.exe --selftest || exit 0",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -699,7 +699,7 @@
   },
   {
    "id": "a_test_command_is_under_an_if",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "build/lvl_tool.exe --selftest || status=1\n",
    "new": "if ! build/lvl_tool.exe --selftest; then echo failed; fi\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -707,7 +707,7 @@
   },
   {
    "id": "a_test_command_hides_its_status_behind_an_and",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "build/lvl_tool.exe --selftest || status=1",
    "new": "build/lvl_tool.exe --selftest && echo passed",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -715,7 +715,7 @@
   },
   {
    "id": "a_status_is_kept_and_never_used",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "          status=0\n          build/map_sweep.exe --selftest || status=1\n          build/bot_arena.exe --selftest || status=1\n          build/replay_tool.exe --selftest || status=1\n          build/lvl_tool.exe --selftest || status=1\n          exit $status\n",
    "new": "          build/map_sweep.exe --selftest || status=1\n          build/bot_arena.exe --selftest || status=1\n          build/replay_tool.exe --selftest || status=1\n          build/lvl_tool.exe --selftest || status=1\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -723,7 +723,7 @@
   },
   {
    "id": "a_step_turns_the_exit_on_error_off_by_its_long_name",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "build/lvl_tool.exe --selftest || status=1\n          exit $status\n",
    "new": "build/lvl_tool.exe --selftest || status=1\n          set +o errexit\n          exit $status\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -734,7 +734,7 @@
    "file": ".github/workflows/ci.yml",
    "old": "      - name: Did both web jobs pass?\n",
    "new": "      - name: Did both web jobs pass?\n        shell: bash --noprofile --norc {0}\n",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
@@ -742,12 +742,12 @@
    "file": ".github/workflows/ci.yml",
    "old": "      - name: Check the stack file\n",
    "new": "      - name: Check the stack file\n        shell: bash --noprofile --norc {0}\n",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
    "id": "the_default_shell_does_not_stop_on_error",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "defaults:\n  run:\n    shell: bash\n",
    "new": "defaults:\n  run:\n    shell: bash {0}\n",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -755,7 +755,7 @@
   },
   {
    "id": "the_base_branch_is_not_passed",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "          BASE_REF: ${{ github.base_ref }}\n",
    "new": "",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -763,7 +763,7 @@
   },
   {
    "id": "two_pull_requests_of_a_branch_share_a_run",
-   "file": ".github/workflows/ci.yml",
+   "file": "export/overlay/.github/workflows/ci.yml",
    "old": "github.event.pull_request.number || github.ref }}",
    "new": "github.head_ref || github.ref }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
@@ -774,8 +774,136 @@
    "file": ".github/workflows/ci.yml",
    "old": "mkdir -p /tmp/docker-cache/web\n          docker buildx create --name ants-builder --driver docker-container --driver-opt image=moby/buildkit:v0.19.0 --use",
    "new": "mkdir -p /tmp/docker-cache/web\n          docker buildx create --name ants-builder --driver docker-container --use",
-   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
+  },
+  {
+   "id": "the_web_image_is_a_moving_tag",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "EMSDK_IMAGE: emscripten/emsdk:3.1.74@sha256:af45409f3199d88db4b1b03af0098532c8fb33a375ac257463eeb0a622870d06",
+   "new": "EMSDK_IMAGE: emscripten/emsdk:latest",
+   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "expect": "test_the_leg_runs_the_check_script_in_an_emscripten_image_pinned_to_a_release_and_its_digest"
+  },
+  {
+   "id": "the_web_check_script_is_not_run",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "bash ci/web_check.sh",
+   "new": "true",
+   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "expect": "test_the_leg_runs_the_check_script_in_an_emscripten_image_pinned_to_a_release_and_its_digest"
+  },
+  {
+   "id": "the_web_leg_runs_privileged",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "docker run --rm -v",
+   "new": "docker run --privileged --rm -v",
+   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "expect": "test_the_leg_runs_the_check_script_in_an_emscripten_image_pinned_to_a_release_and_its_digest"
+  },
+  {
+   "id": "web_check_ignores_the_leg",
+   "file": "export/overlay/.github/workflows/ci.yml",
+   "old": "[ \"$BUILD\" = success ] ||",
+   "new": "[ \"$BUILD\" != cancelled ] ||",
+   "test": "python3 tests/scripts/test_ci_workflow.py",
+   "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
+  },
+  {
+   "id": "staged_ctest_runs_every_test",
+   "file": "export/cutover/ci.yml",
+   "old": "--no-tests=error -L private",
+   "new": "--no-tests=error",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_run_only_the_parts_of_this_repository_and_the_scripts_leg_runs_every_part_of_the_server_script"
+  },
+  {
+   "id": "staged_ctest_may_find_no_test",
+   "file": "export/cutover/ci.yml",
+   "old": "--parallel 4 --no-tests=error -L private",
+   "new": "--parallel 4 -L private",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_checks_of_the_legs_the_names_and_the_small_jobs"
+  },
+  {
+   "id": "staged_python_slice_runs_the_public_tests_too",
+   "file": "export/cutover/ci.yml",
+   "old": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
+   "new": "run_python_tests.py --shard \"$SLICE\" || status=1",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_python_slices_are_the_test_files_that_stay_private_each_group_once"
+  },
+  {
+   "id": "staged_python_slice_swallows_the_failure",
+   "file": "export/cutover/ci.yml",
+   "old": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
+   "new": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || true",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+  },
+  {
+   "id": "staged_a_python_slice_is_missing",
+   "file": "export/cutover/ci.yml",
+   "old": "          - id: python-3\n            name: \"private python tests, slice 3 of 3\"\n            part: python\n            slice: 3/3\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_run_only_the_parts_of_this_repository_and_the_scripts_leg_runs_every_part_of_the_server_script"
+  },
+  {
+   "id": "staged_server_script_swallows_the_failure",
+   "file": "export/cutover/ci.yml",
+   "old": "--part {} || status=1",
+   "new": "--part {} || echo failed",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+  },
+  {
+   "id": "staged_quick_tier_swallows_the_failure",
+   "file": "export/cutover/ci.yml",
+   "old": "        run: ./run_tests.sh --fast\n",
+   "new": "        run: ./run_tests.sh --fast || true\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+  },
+  {
+   "id": "staged_dry_run_swallows_the_failure",
+   "file": "export/cutover/ci.yml",
+   "old": "        run: bash export/dry_run.sh \"$GITHUB_WORKSPACE/public_tree\"\n",
+   "new": "        run: bash export/dry_run.sh \"$GITHUB_WORKSPACE/public_tree\" || exit 0\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+  },
+  {
+   "id": "staged_linux_check_passes_without_a_failure",
+   "file": "export/cutover/ci.yml",
+   "old": "[ \"$RESULT\" = success ] ||",
+   "new": "[ \"$RESULT\" != cancelled ] ||",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
+  },
+  {
+   "id": "staged_has_a_job_that_decides_what_runs",
+   "file": "export/cutover/ci.yml",
+   "old": "jobs:\n  # The quick tier",
+   "new": "jobs:\n  changes:\n    name: Which checks does this change need?\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: true\n\n  # The quick tier",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_it_is_not_where_github_runs_workflows_and_it_has_the_names_of_the_private_checks"
+  },
+  {
+   "id": "staged_image_job_drifts_from_the_live_one",
+   "file": "export/cutover/ci.yml",
+   "old": "          docker volume rm ants-hub-check-data\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_image_jobs_and_the_dry_run_are_the_same_in_both"
+  },
+  {
+   "id": "staged_dry_run_is_not_the_live_one",
+   "file": "export/cutover/ci.yml",
+   "old": "        run: bash export/dry_run.sh \"$GITHUB_WORKSPACE/public_tree\"\n",
+   "new": "        run: bash export/dry_run.sh\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_image_jobs_and_the_dry_run_are_the_same_in_both"
   }
  ]
 }

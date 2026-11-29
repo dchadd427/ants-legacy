@@ -113,9 +113,8 @@ class ThePagesAndFilesOfTheSite(base.Rig, unittest.TestCase):
     @unittest.skipUnless(yaml, "PyYAML is needed")
     def test_the_jobs_that_run_for_each_kind_of_change(self):
         sys.path.insert(0, HERE)
-        import test_ci_workflow as workflow
-        with open(workflow.WORKFLOW, encoding="utf-8") as f:
-            doc = yaml.safe_load(f)
+        import ci_workflow as workflow
+        doc = workflow.Workflow(os.path.join(REPO, ".github", "workflows", "ci.yml")).doc                  # (the live workflow: the one whose jobs run for a change)
         every = list(doc["jobs"])
         for name, files, light in CHANGE_TYPES:
             with self.subTest(name):
