@@ -426,7 +426,7 @@ class TheRealDockerfileReplayed(Scratch):
             self.assertTrue(os.path.exists(os.path.join(src, name)), name)
         for name in ("tests", "docs", "README.md", "run_tests.sh", ".github"):
             self.assertFalse(os.path.exists(os.path.join(src, name)), name)
-        self.assertEqual(sorted(os.listdir(os.path.join(src, "changelog"))), ["CHANGELOG.md", "changelog.html", "changelog_to_html.py", "whats_new.json"])
+        self.assertEqual(sorted(os.listdir(os.path.join(src, "changelog"))), ["CHANGELOG.md", "changelog.html", "changelog_to_html.py", "public_changelog.py", "whats_new.json"])
         self.assertFalse(os.path.exists(os.path.join(src, "gitinfo", "config")), "a clone's .git/config is never part of the build")
 
 

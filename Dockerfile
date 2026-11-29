@@ -147,7 +147,7 @@ RUN cp /src/web/lobby.html /src/lobby.html && \
 # Build the changelog page (CHANGELOG.md -> changelog.html; no dependencies) after the compile layers so that editing the changelog does not rebuild the game, and with it the data file of the update notice
 # (whats_new.json: the live version and the lines that the changelog wrote for players, docs/SITE_NAV.md "The update notice"; the build stops when a line of those names the operator's side)
 COPY CHANGELOG.md /src/changelog/CHANGELOG.md
-COPY tools/changelog_to_html.py /src/changelog/changelog_to_html.py
+COPY tools/changelog_to_html.py export/public_changelog.py /src/changelog/
 RUN cd /src/changelog && \
     GAME_VERSION="v$(head -n 1 /src/VERSION | tr -d '[:space:]')" && \
     BUILD_ID="$(cat /src/build_id.txt)" && \

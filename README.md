@@ -1,6 +1,6 @@
 # Ants (1998) — Modern Cross-Platform Engine Remake
 
-[![CI](https://github.com/dchadd427/ants-cross-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/dchadd427/ants-cross-platform/actions/workflows/ci.yml)
+[![CI](https://github.com/dchadd427/ants/actions/workflows/ci.yml/badge.svg)](https://github.com/dchadd427/ants/actions/workflows/ci.yml)
 
 A faithful, deterministic C++17 engine remake and port of the 1998 real-time strategy game **Ants**, for the desktop (Windows, macOS, Linux) and the browser.
 

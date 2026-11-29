@@ -26,12 +26,12 @@ def _ends_a_paragraph(line):
     return not line.strip() or LABEL.match(line) or HEADING.match(line) or line.lstrip().startswith(('<!--', '-->'))
 
 
-def without_labels(lines):
-    """The lines without the paragraphs of the labels in LEFT_OUT (and without the blank line that would then stand twice)."""
+def without_labels(lines, left_out=LEFT_OUT):
+    """The lines without the paragraphs of the labels in left_out (and without the blank line that would then stand twice). The site's changelog page leaves out "Details" only (tools/changelog_to_html.py)."""
     out, i = [], 0
     while i < len(lines):
         m = LABEL.match(lines[i])
-        if not (m and m.group(1) in LEFT_OUT):
+        if not (m and m.group(1) in left_out):
             out.append(lines[i])
             i += 1
             continue

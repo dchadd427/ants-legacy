@@ -841,7 +841,7 @@ class ThePageUsesTheArt(unittest.TestCase):
         for target in re.findall(r"url\(\s*[\"']?([^\"')]+)", self.style):                  # (the style's addresses: a file of this folder, its address may end in ?v=, or the select's own arrow, drawn in the page)
             self.assertTrue(target.startswith("data:image/svg+xml,") or (target.startswith("front/") and target[len("front/"):].split("?")[0] in os.listdir(FRONT)), target)
         for url in set(re.findall(r'href="(https?://[^"]+)"', self.page)):                  # (the links that leave the page are the repository's)
-            self.assertTrue(url.startswith("https://github.com/dchadd427/ants-cross-platform") or url in (COFFEE_LINK, DISCORD_LINK), url)
+            self.assertTrue(url == "https://github.com/dchadd427/ants" or url.startswith("https://github.com/dchadd427/ants/") or url in (COFFEE_LINK, DISCORD_LINK), url)
         self.assertIn('<a href="' + COFFEE_LINK + '" target="_blank" rel="noopener noreferrer"><img src="' + COFFEE_IMAGE + '"', self.page)
 
     def test_the_map_info_lines_are_the_ones_of_the_level_files(self):
