@@ -328,8 +328,9 @@ class TheWebJob(unittest.TestCase):
 
     def test_the_leg_runs_the_check_script_in_an_emscripten_image_pinned_to_a_release_and_its_digest(self):
         block = job_block("web_build")
-        pinned = [re.fullmatch(r"      EMSDK_IMAGE: (emscripten/emsdk:\d+\.\d+\.\d+@sha256:[0-9a-f]{64})", l) for l in block if "EMSDK_IMAGE:" in l]
+        pinned = [l for l in block if re.fullmatch(r"      EMSDK_IMAGE: emscripten/emsdk:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", l)]
         self.assertEqual(len(pinned), 1, "the image is a release of emscripten/emsdk and its digest, not a moving tag")
+        self.assertEqual(len([l for l in block if "EMSDK_IMAGE:" in l]), 1, "one image, named once")
         runs = [l for l in block if l.startswith("        run:")]
         self.assertEqual(runs, ['        run: docker run --rm -v "$PWD":/src -w /src "$EMSDK_IMAGE" bash ci/web_check.sh'])
         self.assertEqual(len([l for l in block if "docker " in l]), 1, "nothing is built, pushed or logged in to: the script's phases are the whole check")
