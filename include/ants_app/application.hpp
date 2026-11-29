@@ -109,6 +109,11 @@ struct ApplicationConfig {
     /// Drawing and picking only. `predicted` is kept for the maintainer's comparison in real matches and expires with v0.22.3 at the latest (AGENTS.md, rule 9): the switch, the tests that need the plain picture
     /// and the code that only it uses go in the pull request that retires it.
     bool others_confirmed{true};
+    /// --glide on | off (default off; `?glide=on` on the web page's address): whether the picture carries an ant that a correction or the engine's own snap moved to where the engine has it by a slide, and holds an
+    /// ant that a snap sent back (ants_app/view_glide.hpp). Off: every ant, the player's own and everybody's, is drawn exactly where the engine (the predicted one for the player's own) has it, so a quick re-order
+    /// never shows an ant sliding around. Drawing only. `on` is kept for the maintainer's comparison and expires with v0.23.4 at the latest (AGENTS.md rule 9): the switch, the model and the tests that need
+    /// it go in the pull request that retires it.
+    bool glide{false};
     /// --hud-art new | classic (the settings key `hud_art` when the command line does not say): the look of the match screen's frame, buttons and panel (hud_art.hpp): the new pictures (the default) or the
     /// original's own. `hud_art_given` is true when the command line said it (the settings key then does not count, and it is not written). `hud_art_dir`: the folder of the new pictures.
     bool hud_art_new{true};
@@ -359,6 +364,12 @@ public:
     bool others_view_asked() const noexcept { return config_.others_confirmed; }
     /// The mode at run time (the tests compare the two pictures of the same engines; the command line and the page's address set it for a game)
     void set_others_confirmed(bool on) { config_.others_confirmed = on; others_view_.forget(); }
+    /// The glide at run time (the tests run the slide's own cases with it on; the command line and the page's address set it for a game)
+    void set_glide(bool on) {
+        config_.glide = on;
+        if (renderer_) renderer_->view_glide().set_enabled(on);
+    }
+    bool glide() const noexcept { return config_.glide; }
     /// How many worlds of both engines were made (the cost that the tests count)
     uint64_t others_worlds_made() const noexcept { return others_view_.made(); }
     /// Whether a world of both engines is kept for the next ask (a match's start and end let go of it: no match is shown the world of the one before; the tests look)

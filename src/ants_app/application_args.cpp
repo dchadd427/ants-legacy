@@ -333,6 +333,13 @@ ApplicationConfig Application::parse_arguments(int argc, char* argv[]) {
             } else {
                 cfg.others_confirmed = std::strcmp(argv[++i], "confirmed") == 0;
             }
+        } else if (std::strcmp(argv[i], "--glide") == 0) {                       // --glide on | off: the slide and the hold of the picture's ants (view_glide.hpp; off by default); `on` expires with v0.23.4 at the latest (AGENTS.md rule 9)
+            if (i + 1 >= argc || !parse_switch(argv[i + 1], cfg.glide)) {
+                if (cfg.startup_error.empty()) cfg.startup_error = "--glide needs on or off";
+                if (i + 1 < argc) ++i;
+            } else {
+                ++i;
+            }
         } else if (std::strcmp(argv[i], "--bot") == 0) {                       // a computer player: --bot SEAT[:SPEC], repeatable (docs/BOTS.md)
             mode_given = true;
             ai::BotSpec spec;

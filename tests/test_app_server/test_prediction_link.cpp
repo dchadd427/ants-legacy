@@ -912,6 +912,148 @@ HopSweep hop_sweep(const Params& p, uint8_t seat, int kind) {
     }
     return out;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Quick re-orders of one ant, and what the picture draws of every ant while they last (the glide is off by default: view_glide.hpp)
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+// What the picture drew of a group of ants over a run, frame by frame. `ant frames` count (frame, ant) pairs that the picture draws.
+struct DrawnGroup {
+    uint64_t ant_frames{0};
+    uint64_t walking_frames{0};          // ... in which the shown engine has the ant walking
+    uint64_t slid_frames{0};             // ... in which the ant has a slide or is held (ViewGlide)
+    uint64_t off_engine{0};              // ... in which glided_ant puts it anywhere but where the shown world has it
+    uint64_t against_facing{0};          // ... in which an ant that walks (in this frame and the one before) is drawn moving AGAINST the way the shown engine's ant faces although the engine's own ant does not (a slide backward)
+    uint64_t extra_hops{0};              // ... in which the drawn ant moves by 8 px or more more than the shown engine's ant does (a hop or a slide that the engine did not make)
+    uint64_t engine_hops{0};             // ... in which the shown engine moves the ant by 8 px or more (the engine's own snap of a re-order: the check is not empty)
+    int extra_max{0};                    // the largest of those extra moves (px)
+};
+
+struct RapidRun {
+    DrawnGroup redirected;               // the ant that is re-ordered
+    DrawnGroup others;                   // every other ant (the player's own and the computer players')
+    uint64_t orders{0};                  // right clicks that sent it somewhere
+    bool ok{false};
+};
+
+// The person re-orders one ant of his own with the mouse every `gap_lo` to `gap_hi` ms (a right click on a free tile within 9 tiles of it, the ant selected, the camera on it) for `ms` after a warm-up
+// of 3 s, and every frame is drawn. The path of every ant is followed by Renderer::drawn_point (the engine's place, the slide and the frames of the clip that have ended since the tick)
+RapidRun rapid_run(const Params& params, uint32_t gap_lo, uint32_t gap_hi, uint32_t ms) {
+    RapidRun out;
+    Params p = params;
+    p.render = true;
+    Session s(p);
+    if (!s.begin()) return out;
+    static const int kHeadX[8] = {0, 1, 1, 1, 0, -1, -1, -1};            // the way an ant faces (AntSnapshot::facing: 0 north, clockwise by eighths) as a step on the screen
+    static const int kHeadY[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+    struct Last {
+        int32_t x{0}, y{0}, ex{0}, ey{0};
+        bool walking{false};
+    };
+    std::map<uint32_t, Last> last;
+    bool counting = false;
+    uint32_t target = 0;
+    s.on_frame_end = [&]() {
+        const sim::WorldState& world = s.app().shown_world();
+        for (const sim::AntSnapshot& engine_ant : world.ants) {
+            if (engine_ant.hp == 0) continue;
+            int32_t x = 0;
+            int32_t y = 0;
+            if (!s.app().renderer().drawn_point(world, engine_ant, x, y)) {
+                last.erase(engine_ant.id);                                    // (not drawn: it has no last place)
+                continue;
+            }
+            DrawnGroup& g = engine_ant.id == target ? out.redirected : out.others;
+            const auto it = last.find(engine_ant.id);
+            if (counting) {
+                ++g.ant_frames;
+                if (engine_ant.action == 1) ++g.walking_frames;
+                int32_t gx = 0;
+                int32_t gy = 0;
+                const ViewGlide& glide = s.app().renderer().view_glide();
+                if (glide.offset_of(engine_ant.id, gx, gy) || glide.held(engine_ant.id)) ++g.slid_frames;
+                const sim::AntSnapshot placed = glided_ant(glide, world, 0, engine_ant);
+                if (placed.px != engine_ant.px || placed.py != engine_ant.py) ++g.off_engine;
+                if (it != last.end()) {
+                    const int32_t dx = x - it->second.x;
+                    const int32_t dy = y - it->second.y;
+                    const int32_t ex = engine_ant.px - it->second.ex;
+                    const int32_t ey = engine_ant.py - it->second.ey;
+                    const int facing = engine_ant.facing & 7;
+                    const int64_t along_drawn = static_cast<int64_t>(dx) * kHeadX[facing] + static_cast<int64_t>(dy) * kHeadY[facing];
+                    const int64_t along_engine = static_cast<int64_t>(ex) * kHeadX[facing] + static_cast<int64_t>(ey) * kHeadY[facing];
+                    if (engine_ant.action == 1 && it->second.walking && along_drawn < 0 && along_engine >= 0) ++g.against_facing;       // (an ant that walks, drawn going back: the clips of a turn or a blow move the sprite while the engine's ant stands)
+                    const int extra = std::max(std::abs(dx - ex), std::abs(dy - ey));
+                    if (extra >= 8) ++g.extra_hops;
+                    g.extra_max = std::max(g.extra_max, extra);
+                    if (std::max(std::abs(ex), std::abs(ey)) >= 8) ++g.engine_hops;
+                }
+            }
+            last[engine_ant.id] = Last{x, y, engine_ant.px, engine_ant.py, engine_ant.action == 1};
+        }
+    };
+    uint32_t next_click = 0;
+    s.on_frame_start = [&]() {
+        if (!counting || s.now() < next_click) return;
+        next_click = s.now() + gap_lo + static_cast<uint32_t>(s.rng()() % (gap_hi - gap_lo + 1u));
+        const sim::WorldState& shown = s.app().shown_world();
+        const sim::AntSnapshot* lead = Session::ant_in(shown, target);
+        if (lead == nullptr || lead->hp == 0) {                                // (the first ant of the player's own that lives, and the same one from then on)
+            target = 0;
+            for (const sim::AntSnapshot& a : shown.ants) {
+                if (a.player_id == 0 && a.hp > 0) {
+                    target = a.id;
+                    break;
+                }
+            }
+            lead = Session::ant_in(shown, target);
+            if (lead == nullptr) return;
+        }
+        const sim::AntSnapshot l = *lead;
+        s.camera_on(l.tile_x, l.tile_y);
+        s.app().hud().set_selected_ant_ids({target});
+        const int32_t gw = static_cast<int32_t>(s.app().sim().grid().width());
+        const int32_t gh = static_cast<int32_t>(s.app().sim().grid().height());
+        std::vector<std::pair<int32_t, int32_t>> goals;
+        for (int attempt = 0; attempt < 60 && goals.size() < 12; ++attempt) {
+            const int32_t tx = l.tile_x + static_cast<int32_t>(s.rng()() % 19u) - 9;
+            const int32_t ty = l.tile_y + static_cast<int32_t>(s.rng()() % 11u) - 5;
+            if (tx < 1 || ty < 1 || tx >= gw - 1 || ty >= gh - 1 || std::abs(tx - l.tile_x) + std::abs(ty - l.tile_y) < 4) continue;
+            const sim::TileCell& cell = shown.cells[static_cast<size_t>(ty) * static_cast<size_t>(gw) + static_cast<size_t>(tx)];
+            if (!cell.is_passable() || cell.is_food || cell.is_powerup || cell.is_obstacle()) continue;
+            bool occupied = false;
+            for (const sim::AntSnapshot& a : shown.ants) {
+                if (a.hp > 0 && std::abs(a.tile_x - tx) <= 1 && std::abs(a.tile_y - ty) <= 1) occupied = true;
+            }
+            if (!occupied) goals.push_back({tx, ty});
+        }
+        if (goals.empty()) return;
+        const auto goal = goals[s.rng()() % goals.size()];
+        int32_t sx = 0;
+        int32_t sy = 0;
+        if (!s.screen_of_tile(goal.first, goal.second, sx, sy)) return;
+        s.click(SDL_BUTTON_RIGHT, sx, sy);
+        ++out.orders;
+    };
+    s.run_ms(3000);                                                             // (the ants are out of the hill and the lead has learned the link)
+    counting = true;
+    s.run_ms(ms);
+    counting = false;
+    s.on_frame_start = nullptr;
+    s.on_frame_end = nullptr;
+    out.ok = true;
+    return out;
+}
+
+void print_rapid(const char* what, const RapidRun& r) {
+    std::printf("\n    %s: %llu orders; the re-ordered ant: %llu frames (%llu walking), %llu slid or held, %llu off the engine, %llu against its facing, %llu extra hops of 8 px or more (largest %d px), the engine's own snap moved it by 8 px or more in %llu; "
+                "every other ant: %llu frames, %llu slid or held, %llu off the engine, %llu against its facing, %llu extra hops (largest %d px)",
+                what, static_cast<unsigned long long>(r.orders), static_cast<unsigned long long>(r.redirected.ant_frames), static_cast<unsigned long long>(r.redirected.walking_frames),
+                static_cast<unsigned long long>(r.redirected.slid_frames), static_cast<unsigned long long>(r.redirected.off_engine), static_cast<unsigned long long>(r.redirected.against_facing),
+                static_cast<unsigned long long>(r.redirected.extra_hops), r.redirected.extra_max, static_cast<unsigned long long>(r.redirected.engine_hops),
+                static_cast<unsigned long long>(r.others.ant_frames), static_cast<unsigned long long>(r.others.slid_frames), static_cast<unsigned long long>(r.others.off_engine),
+                static_cast<unsigned long long>(r.others.against_facing), static_cast<unsigned long long>(r.others.extra_hops), r.others.extra_max);
+}
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -1428,6 +1570,7 @@ int main(int argc, char* argv[]) {
         // (the plain picture, --others predicted, expires with v0.22.3 at the latest: this test goes with it, AGENTS.md rule 9)
         Params p;
         p.others_confirmed = false;
+        p.glide = true;                                                                     // (the slide is off by default: this case is about what it does when it is asked for, --glide on)
         p.link.rtt_ms = 180;
         p.link.jitter_ms = 30;
         p.peer_link.rtt_ms = 60;
@@ -1453,6 +1596,7 @@ int main(int argc, char* argv[]) {
         for (const bool others : {false, true}) {
             Params p;
             p.others_confirmed = others;
+            p.glide = true;                                                                  // (the slide is off by default: --glide on)
             p.link.rtt_ms = 300;                                                             // (a lead of about seven ticks: 28 px of walking)
             p.link.jitter_ms = 20;
             p.peer_link.rtt_ms = 60;
@@ -1545,6 +1689,7 @@ int main(int argc, char* argv[]) {
         for (const bool others : {false, true}) {
             Params p;
             p.others_confirmed = others;
+            p.glide = true;                                                                      // (the slide is off by default: --glide on)
             p.link.rtt_ms = 300;                                                                 // (a lead of about seven ticks: 28 px of walking at every stop and start)
             p.link.jitter_ms = 20;
             p.peer_link.rtt_ms = 60;
@@ -1748,6 +1893,7 @@ int main(int argc, char* argv[]) {
             for (int kind = 0; kind < 3; ++kind) {
                 Params p;
                 p.map = "GRASS.LVL";
+                p.glide = true;                                                                // (the slide of a hop is off by default: this case holds what it does when it is asked for, --glide on)
                 p.render = true;
                 p.local = scene.local;
                 p.use_peer = !scene.local;
@@ -1817,6 +1963,70 @@ int main(int argc, char* argv[]) {
             ASSERT_TRUE(late * 10u <= orders);                                                // at most one order in ten is sealed at another tick than the screen applied it at, on every link (the first orders of a match are the late ones: before the lead has the lag)
             if (row.jitter <= 20) ASSERT_TRUE(late * 25u <= orders);                          // and at most one in 25 where the link scatters its packets by a fifth of a tick or less
         }
+    } TEST_END();
+
+    TEST_CASE("LK19 Quick Re-Orders Of One Ant Draw No Slide (The Glide Is Off By Default): A Person Re-Orders One Ant Every 250 To 450 ms For 20 s, In A Game Of One Machine And Over A Link Of 60 ms (Jitter 20) In A Room With Three Hard Computer Players, Every Frame Drawn: Every Ant Of Every Player Is Drawn Exactly Where The Shown Engine Has It, None Is Ever Slid Or Held, None Is Drawn Moving Against The Way It Faces Or By A Hop That The Engine Did Not Make, And The Same Game With --glide on Is Where The Slide Comes From") {
+        // (the glide expires with v0.23.4 at the latest: the switch, this case's last part and the glide cases that ask for it go together, AGENTS.md rule 9)
+        const auto check = [&](const char* what, const RapidRun& r, bool with_others) {
+            print_rapid(what, r);
+            ASSERT_TRUE(r.ok);
+            ASSERT_TRUE(r.orders >= 40);                                                       // (one every 250 to 450 ms for 20 s)
+            ASSERT_TRUE(r.redirected.ant_frames >= 1000 && r.redirected.walking_frames >= 300);
+            ASSERT_TRUE(r.redirected.engine_hops >= 3);                                        // (the engine does snap the re-ordered ant by 8 px and more: the check is not empty)
+            ASSERT_EQ(r.redirected.slid_frames, 0u);
+            ASSERT_EQ(r.redirected.off_engine, 0u);                                            // drawn position == engine position (the shown engine's: the predicted one for the player's own ant)
+            ASSERT_EQ(r.redirected.against_facing, 0u);                                        // not one frame drawn against the way the ant faces
+            ASSERT_EQ(r.redirected.extra_hops, 0u);                                            // no hop of 8 px or more that is not the engine's own move (a correction is the engine's)
+            if (!with_others) return;
+            ASSERT_TRUE(r.others.ant_frames >= 5000);                                          // (the computer players' ants, and the player's other ants)
+            ASSERT_EQ(r.others.slid_frames, 0u);                                               // the computer players' ants slide never
+            ASSERT_EQ(r.others.off_engine, 0u);
+            ASSERT_EQ(r.others.against_facing, 0u);
+            ASSERT_EQ(r.others.extra_hops, 0u);
+        };
+        {
+            Params p;
+            p.map = "GRASS.LVL";
+            p.local = true;
+            p.use_peer = false;
+            p.seed = 19;
+            check("a game of one machine", rapid_run(p, 250, 450, 20000), false);
+        }
+        {
+            Params p;
+            p.map = "SHORT.LVL";                                                              // (a lane map with four hills: a match of one minute, which this one never gets to the end of)
+            p.seats = 4;
+            p.use_peer = false;
+            p.link.rtt_ms = 60;
+            p.link.jitter_ms = 20;
+            p.seed = 20;
+            for (uint8_t seat = 1; seat <= 3; ++seat) {
+                ai::BotSpec bot;
+                bot.seat = seat;
+                bot.level = ai::Level::Hard;
+                p.bots.push_back(bot);
+            }
+            check("a link of 60 ms with three Hard computer players", rapid_run(p, 250, 450, 20000), true);
+            p.glide = true;                                                                    // ... and the same room told --glide on: the computer players' ants slide too (the measure sees it)
+            const RapidRun on = rapid_run(p, 250, 450, 20000);
+            print_rapid("a link of 60 ms with three Hard computer players and --glide on", on);
+            ASSERT_TRUE(on.ok && on.orders >= 40);
+            ASSERT_TRUE(on.others.slid_frames > 0);
+        }
+        {                                                                                      // the same game told --glide on: the slide and the hold are drawn, and the measure sees them (it is not blind)
+            Params p;
+            p.map = "GRASS.LVL";
+            p.local = true;
+            p.use_peer = false;
+            p.seed = 19;
+            p.glide = true;
+            const RapidRun r = rapid_run(p, 250, 450, 20000);
+            print_rapid("a game of one machine with --glide on", r);
+            ASSERT_TRUE(r.ok && r.orders >= 40);
+            ASSERT_TRUE(r.redirected.slid_frames > 0);
+            ASSERT_TRUE(r.redirected.off_engine > 0);
+        }
+        std::printf("\n");
     } TEST_END();
 
     std::cout << "\n=======================================================\n"
