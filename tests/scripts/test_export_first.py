@@ -55,7 +55,7 @@ class TheResult(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.work = WorkRepo()
-        cls.work.base_history()
+        cls.first = cls.work.base_history()
         cls.head = cls.work.git("rev-parse", "HEAD")
         cls.out = os.path.join(cls.work.name, "out")
         cls.code, cls.stdout, cls.stderr = cls.work.run_script("first_export.sh", "--work", cls.out)
@@ -110,11 +110,66 @@ class TheResult(unittest.TestCase):
         self.assertIn("the check of the result", self.stdout)
         self.assertIn("0 finding(s)", self.stdout)
 
+    def test_no_object_of_the_old_private_history_is_in_the_result(self):
+        stored = set(git(self.public, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)").split("\n"))
+        listed = git(self.work.path, "rev-list", "--all", "--objects").split("\n")
+        private = {line.split(" ", 1)[0] for line in listed if " " in line and line.split(" ", 1)[1].startswith(("server/", "docs/private/", "export/", "tools/", "README.md", "src/other.cpp"))
+                   and not line.split(" ", 1)[1].startswith("export/overlay/")}      # (the overlay is exported)
+        private.add(git(self.work.path, "rev-parse", self.first + ":docs/SPLIT.md"))
+        private.update(git(self.work.path, "rev-list", "--all", "--grep", "server: restart rules").split("\n"))
+        private.update(git(self.work.path, "rev-list", "--all", "--grep", "other: a branch").split("\n"))
+        self.assertGreater(len(private), 10, "the fixture has private blobs, a private commit and a branch that is not exported")
+        self.assertEqual(sorted(private & stored), [], "none of them is in the result's .git (a clone that links the files of the work clone's objects has them all)")
+        reachable = {line.split(" ", 1)[0] for line in git(self.public, "rev-list", "--objects", "--all").split("\n")}
+        self.assertEqual(sorted(stored - reachable), [], "every object that the result holds is reached by one of its commits")
+        self.assertRegex(git(self.public, "count-objects", "-v"), r"garbage: 0")
+
+    def test_the_last_line_counts_the_objects_that_are_there_and_the_messages_that_were_replaced(self):
+        self.assertRegex(self.stdout, r"==> done: \d+ commits \(this repository's branch has \d+; 0 of them have the neutral message in place of one that named something private\), \d+ objects, [0-9.]+ MiB in all, \d+ files")
+
     def test_the_tree_is_what_make_tree_makes(self):
         done = self.work.run_script("make_tree.py", os.path.join(self.work.name, "made"))
         self.assertEqual(done[0], 0, done[1] + done[2])
         listing = lambda root: sorted(os.path.relpath(os.path.join(r, n), root) for r, d, f in os.walk(root) if ".git" not in r.split(os.sep) for n in f)  # noqa: E731
         self.assertEqual(listing(self.public), listing(os.path.join(self.work.name, "made")))
+
+
+@needs_filter_repo
+class TheMessages(unittest.TestCase):
+    """The commits of public files whose messages name the stack, hold the name and value of a secret or name a private document; and one whose message is clean."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.work = WorkRepo()
+        cls.work.base_history()
+        cls.work.commit("Deploy through Portainer with docker compose", {"src/game.cpp": "deploy\n"})
+        cls.work.commit("Rotate the hook: ANTS_HOOK_" + "SECRET=" + "s3cr3t-value-abcdef123", {"src/game.cpp": "rotate\n"})
+        cls.work.commit("Fix the camera\n\nIt jumped when the map was small. See SERVER.md for the rest.", {"src/game.cpp": "camera\n"})
+        cls.work.commit("Fix the walk of an ant\n\nIt stopped at the edge.", {"src/game.cpp": "walk\n"})
+        cls.out = os.path.join(cls.work.name, "out")
+        cls.code, cls.stdout, cls.stderr = cls.work.run_script("first_export.sh", "--work", cls.out)
+        cls.public = os.path.join(cls.out, "public")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.work.cleanup()
+
+    def test_the_run_is_clean_and_says_how_many_messages_were_replaced(self):
+        self.assertEqual(self.code, 0, self.stdout + self.stderr)
+        self.assertIn("3 of them have the neutral message", self.stdout)
+
+    def test_a_message_that_names_something_private_or_holds_a_secret_is_replaced_whole_and_a_clean_one_stays(self):
+        subjects = git(self.public, "log", "--format=%s", "-6").split("\n")
+        self.assertEqual(subjects[1:5], ["Fix the walk of an ant", "Changes from the working repository", "Changes from the working repository", "Changes from the working repository"])
+        self.assertEqual(git(self.public, "log", "-1", "--format=%B", "HEAD~1"), "Fix the walk of an ant\n\nIt stopped at the edge.", "the whole of a clean message, its body too")
+        self.assertEqual(git(self.public, "log", "-1", "--format=%B", "HEAD~3"), "Changes from the working repository", "the whole message is replaced, not a word of it")
+
+    def test_nothing_of_the_replaced_messages_is_in_the_result_and_their_changes_are(self):
+        everything = git(self.public, "log", "--all", "--format=%B")
+        for word in ("Portainer", "docker compose", "ANTS_HOOK", "s3cr3t", "SERVER.md", "It jumped"):
+            self.assertNotIn(word, everything)
+        self.assertEqual(git(self.public, "show", "HEAD:src/game.cpp"), "walk")
+        self.assertEqual(git(self.public, "log", "--format=%s", "--", "src/game.cpp").count("Changes from the working repository"), 3, "the commits are there, only their messages are neutral")
 
 
 @needs_filter_repo
@@ -148,6 +203,26 @@ class TheRefusals(unittest.TestCase):
         code, out, err, _ = self.run_in(work, "--branch", "no-such-branch")
         self.assertEqual(code, 2, err)
         self.assertIn("no branch no-such-branch", err)
+
+    def test_a_branch_that_is_not_what_origin_has_is_refused_and_one_that_is_goes_on(self):
+        work = self.work()
+        origin = os.path.join(work.name, "origin.git")
+        subprocess.run(["git", "clone", "-q", "--bare", work.path, origin], check=True)
+        work.git("remote", "add", "origin", origin)
+        work.commit("a commit that is not pushed", {"src/game.cpp": "three\n"})
+        code, out, err, _ = self.run_in(work)
+        self.assertEqual(code, 2, out + err)
+        self.assertRegex(err, r"the local main \([0-9a-f]{12}\) is not the main of origin \([0-9a-f]{12}\)")
+        self.assertFalse(os.path.exists(os.path.join(work.name, "out", "history.git")))
+        code, out, err, _ = self.run_in(work, "--branch", "no-such-branch")
+        self.assertEqual(code, 2, out + err)
+        work.git("branch", "elsewhere")
+        code, out, err, _ = self.run_in(work, "--branch", "elsewhere")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("cannot read the branch elsewhere of origin", err)
+        work.git("push", "-q", "origin", "main")
+        code, out, err, _ = self.run_in(work)
+        self.assertEqual(code, 0, out + err)
 
     def test_a_folder_that_is_not_empty_or_is_inside_the_checkout_is_refused(self):
         work = self.work()

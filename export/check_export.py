@@ -17,10 +17,14 @@ THE GATE reads a folder that holds the exported tree (--tree: the first export's
 branch has), and exits 1 with a line for each finding when it holds any of these (nothing is repaired: the cause is in this repository, and the export is made again):
   - a path that the list of public files (export/classify.py, with the overlay at its public names) does not give, a path of FORBIDDEN_PATHS (the folder export/, the container files, the game server's folders and
     the other private folders), or a file of that list that is missing; in the history: any path that was ever added, changed or removed under such a name
-  - a word of KINDS in a text file, except the mentions that the kept list allows: `PATTERN | kind, kind | why` per line (the patterns are those of the lists; a kind is a name of KINDS), which are the mentions of
-    today that are not cut yet. A line that nothing needs any more is named at the end (delete it); a new mention, or a new kind in a file, is a finding
-  - a string that looks like a secret (SECRETS: a token, a key block, a webhook address, a variable of the password manager, the value of a variable named SECRET, TOKEN or PASSWORD), in the files and in every
-    line that any commit of the history added; only its first letters and its length are printed
+  - a word of KINDS in a text file, more times than the kept list allows: `PATTERN | kind=n, kind=n | why` per line (the patterns are those of the lists; a kind is a name of KINDS or SECRETS; n is the most
+    mentions of that kind that one file matching the pattern may hold), which are the mentions of today that are not cut yet. A new kind in a file, or more mentions than n, is a finding; a line that nothing needs
+    any more, and an n that is higher than any file's count, are named at the end (delete the line, lower n)
+  - a string that looks like a secret (SECRETS: a token, a key block, a webhook address, a variable of the password manager, the value of a variable named SECRET, TOKEN or PASSWORD, a local home folder, a
+    password in a URL, an API key or a password with a value, an IPv4 address that is not loopback, private, documentation or an obvious example), in the files (more times than the kept list allows) and in
+    every line that any commit of the history added, also the diff of a merge against its first parent (a line is allowed there when a kept line names its file and kind: no count); only its first letters and
+    its length are printed
+  - a commit message of the history that holds a word of KINDS or a secret-looking string (the messages have no kept list; the first export replaces such a message, so that none is left to find)
   - a problem of the links (the same check as --links, on the folder: a link that lands nowhere, a document that README.md does not reach, a changelog whose newest release is not the file VERSION)
 """
 import argparse
@@ -209,6 +213,11 @@ FORBIDDEN_PATHS = collections.OrderedDict([       # paths that no exported tree 
     ('private-data', re.compile(r'^tests/data/bot_names_blocklist')),
     ('private-tools', re.compile(r'^tools/(?:web_without_docker|changelog_to_html|seo_files|map_pages|make_ai_skills|image_files_diff|image_manifest|link_inputs|relink_outputs|front_page_art|ant_models)')),
 ])
+_NOT_A_PLACEHOLDER = r'(?!(?i:changeme|change-me|example|placeholder|your|password|passwd|secret|xxx|redacted|dummy|none|null|undefined|true|false|string)|[$<{%*.])'    # the start of a value that is not one: a made-up word, or a reference (`$X`, `<x>`, `{x}`, `%s`)
+_HOME_PLACEHOLDER = r'(?i:user|username|you|yourname|your-name|me|someone|name|example|runner|shared|public|default)'                                                  # a folder name that is no person's
+_OCTET = r'(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)'
+_ADDRESS_THAT_LEAKS_NOTHING = r'(?!(?:127|10)\.|0\.0\.0\.0(?!\d|\.\d)|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|255\.255\.255\.255(?!\d|\.\d)|1\.2\.3\.4(?!\d|\.\d))'   # loopback, private, documentation, any host, the broadcast, the example of every book
+_URL_USERINFO = r'''[^/\s:@<>${}*"'()\[\]]+'''
 SECRETS = collections.OrderedDict([               # strings that look like a secret: a value, never the name of a setting (the name `ANTS_SERVER_SECRET` in a document is fine, a value after it is not)
     ('github-token', re.compile(r'\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}')),
     ('aws-key', re.compile(r'\bAKIA[0-9A-Z]{16}\b')),
@@ -217,15 +226,24 @@ SECRETS = collections.OrderedDict([               # strings that look like a sec
     ('webhook', re.compile(r'https?://(?:(?:discord|discordapp)\.com/api/webhooks/\d+/[\w-]+|hooks\.slack\.com/services/\S+)|/api/stacks/webhooks/[0-9a-fA-F-]{16,}')),
     ('password-manager', re.compile(r'\bBW_[A-Z][A-Z_]{2,}\b')),
     ('secret-value', re.compile(r'\b[A-Z][A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|API_KEY)[ \t]*[=:][ \t]*["\']?[A-Za-z0-9+/_.-]{12,}')),
+    # the kinds below come last: where two kinds read the same text, the one that is named first in this list is the one that is reported
+    ('local-path', re.compile(r'(?<![\w/.<$~-])/(?:Users|home)/(?!%s/)[A-Za-z0-9._-]+/|\b[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)(?!%s(?:\\|/))[A-Za-z0-9._-]+(?:\\{1,2}|/)' % (_HOME_PLACEHOLDER, _HOME_PLACEHOLDER))),
+    ('url-password', re.compile(r'\b[a-z][a-z0-9+.-]*://%s:(?!(?i:pass(?:word|wd)?|pwd|secret|token|changeme|x+|redacted|example)@)%s@' % (_URL_USERINFO, _URL_USERINFO))),
+    ('api-key', re.compile(r'(?<![A-Za-z0-9])(?i:api[_-]?key)["\']?[ \t]*[=:][ \t]*(?:["\']%s[A-Za-z0-9+/_.~=-]{12,}|(?=[A-Za-z0-9+/_.~=-]*\d)%s[A-Za-z0-9+/_.~=-]{12,})' % (_NOT_A_PLACEHOLDER, _NOT_A_PLACEHOLDER))),
+    ('password-value', re.compile(r'(?<![A-Za-z0-9])(?i:password|passwd|pwd)["\']?[ \t]*[=:][ \t]*(?:"%s[^"\s]{7,}"|\'%s[^\'\s]{7,}\'|(?=[A-Za-z0-9._~+/=-]*\d)%s[A-Za-z0-9._~+/=-]{8,})' % (_NOT_A_PLACEHOLDER, _NOT_A_PLACEHOLDER, _NOT_A_PLACEHOLDER))),
+    ('ipv4', re.compile(r'(?<![\w.])%s(?:%s\.){3}%s(?!\w|\.\d)' % (_ADDRESS_THAT_LEAKS_NOTHING, _OCTET, _OCTET))),
 ])
-SECRET_FREE = {'private-key': ('third_party/mbedtls/',)}     # kinds that read in the files of a vendored library as names of its constants (PEM headers of its parser)
+SECRET_FREE = {'private-key': ('third_party/mbedtls/',), 'ipv4': ('third_party/mbedtls/',)}     # kinds that read in the files of a vendored library as names of its constants (PEM headers of its parser) and as the numbers of the sections of the RFCs that it cites
 ALL_SECRETS = re.compile('|'.join('(?:%s)' % rx.pattern for rx in SECRETS.values()))
+ALL_KINDS = collections.OrderedDict(list(KINDS.items()) + list(SECRETS.items()))     # the names that a line of the kept list may use
+NEUTRAL_MESSAGE = 'Changes from the working repository'                              # what the first export puts in place of a commit message that names something private
 KEPT_FILE = os.path.join(HERE, 'check_export_kept.txt')
 Finding = collections.namedtuple('Finding', 'kind path detail')
 
 
 def read_kept(path):
-    """The kept list: [(pattern, regex, kinds)] of a file of lines `PATTERN | kind, kind | why`. A missing file is an empty list; a line that does not parse, or names a kind that KINDS does not have, is a ValueError."""
+    """The kept list: [(pattern, regex, {kind: n})] of a file of lines `PATTERN | kind=n, kind=n | why`: n (1 or more) is the most mentions of the kind that one file of the pattern may hold. A missing file is an
+    empty list; a line that does not parse, a kind without a count, a kind that KINDS and SECRETS do not have or one that is named twice is a ValueError."""
     out = []
     if not os.path.isfile(path):
         return out
@@ -235,13 +253,53 @@ def read_kept(path):
             if not line or line.startswith('#'):
                 continue
             parts = [p.strip() for p in line.split('|', 2)]
-            kinds = [k.strip() for k in parts[1].split(',')] if len(parts) > 1 else []
-            if not parts[0] or not kinds or not all(kinds):
-                raise ValueError('%s:%d: a kept line is `PATTERN | kind, kind | why`' % (path, n))
-            unknown = [k for k in kinds if k not in KINDS]
-            if unknown:
-                raise ValueError('%s:%d: no such kind of words: %s' % (path, n, ', '.join(unknown)))
-            out.append((parts[0], C.glob_to_regex(parts[0]), set(kinds)))
+            specs = [k.strip() for k in parts[1].split(',')] if len(parts) > 1 else []
+            if not parts[0] or not specs or not all(specs):
+                raise ValueError('%s:%d: a kept line is `PATTERN | kind=n, kind=n | why`' % (path, n))
+            kinds = collections.OrderedDict()
+            for spec in specs:
+                name, _eq, count = (x.strip() for x in spec.partition('='))
+                if not count.isdigit() or int(count) < 1:
+                    raise ValueError('%s:%d: `%s` has no count: a kind of a kept line is name=n, n a whole number of 1 or more (the most mentions that one file may hold)' % (path, n, spec))
+                if name not in ALL_KINDS:
+                    raise ValueError('%s:%d: no such kind of words or secrets: %s' % (path, n, name))
+                if name in kinds:
+                    raise ValueError('%s:%d: the kind %s is named twice' % (path, n, name))
+                kinds[name] = int(count)
+            out.append((parts[0], C.glob_to_regex(parts[0]), kinds))
+    return out
+
+
+class KeptUse:
+    """What the lines of the kept list were needed for: for each (line, kind) the most mentions that one file of the tree holds, and the (line, kind) pairs that a line of the history needed."""
+
+    def __init__(self):
+        self.tree = {}
+        self.history = set()
+
+    def saw(self, lines, kind, count):
+        for i in lines:
+            self.tree[(i, kind)] = max(self.tree.get((i, kind), 0), count)
+
+
+def allowance(kept, path, kind):
+    """(n, [index]): the most mentions of the kind that the kept list allows in this file (the largest n of the lines that name the file and the kind; 0 when there is none), and those lines."""
+    lines = [i for i, (_p, rx, kinds) in enumerate(kept) if kind in kinds and rx.match(path)]
+    return max((kept[i][2][kind] for i in lines), default=0), lines
+
+
+def kept_notes(kept, use):
+    """The lines of the kept list to change, as notes: a (line, kind) that nothing needs (delete it), and one whose n is higher than the most that any file holds (lower it)."""
+    out = []
+    for i, (pattern, _rx, kinds) in enumerate(kept):
+        for kind, n in kinds.items():
+            most = use.tree.get((i, kind), 0)
+            if (i, kind) in use.history:
+                continue
+            if most == 0:
+                out.append('the kept list has a line that nothing needs (delete it): %s | %s=%d' % (pattern, kind, n))
+            elif most < n:
+                out.append('the kept list allows more than the tree holds (lower the count to %d): %s | %s=%d' % (most, pattern, kind, n))
     return out
 
 
@@ -260,19 +318,28 @@ def forbidden_kind(path):
 
 
 def secrets_in(path, text):
-    """[(kind, text)] of the strings that look like a secret in the text of a file with this name."""
-    out = []
+    """[(kind, text)] of the strings that look like a secret in the text of a file with this name. A string that overlaps one that an earlier kind of SECRETS found is that kind's, not reported twice."""
+    out, spans = [], []
     if not ALL_SECRETS.search(text):
         return out
     for kind, rx in SECRETS.items():
         if path.startswith(SECRET_FREE.get(kind, ())):
             continue
-        out.extend((kind, m.group(0)) for m in rx.finditer(text))
+        found = list(rx.finditer(text))
+        out.extend((kind, m.group(0)) for m in found if not any(m.start() < end and start < m.end() for start, end in spans))
+        spans.extend(m.span() for m in found)
     return out
 
 
 def redacted(s):
     return '%s... (%d characters)' % (s[:4], len(s))
+
+
+def message_problems(text):
+    """[str] of what a commit message holds that must not read in the public repository: a word of KINDS ('kind (n)') and a string that looks like a secret ('kind: first letters... (n characters)'). The message has no kept
+    list: the same function decides which message the first export replaces (NEUTRAL_MESSAGE) and which one the gate refuses."""
+    words, _examples = words_in(text)
+    return ['%s (%d)' % kv for kv in words.items()] + ['%s: %s' % (kind, redacted(found)) for kind, found in secrets_in('', text)]
 
 
 def read_text(full):
@@ -282,11 +349,12 @@ def read_text(full):
         return None if b'\0' in head else (head + fh.read()).decode('utf-8', 'replace')
 
 
-def check_tree(tree, repo, allow, private, kept):
-    """The findings of the folder `tree`, which holds the exported tree of the checkout `repo` (its two lists, its overlay): [Finding]. `kept` is read_kept's list. Also returns the lines of the kept list that
-    nothing in the tree needed (the second value: [pattern])."""
+def check_tree(tree, repo, allow, private, kept, use=None):
+    """The findings of the folder `tree`, which holds the exported tree of the checkout `repo` (its two lists, its overlay): [Finding]. `kept` is read_kept's list; `use` (a KeptUse, or None) is told which lines of
+    it the tree needed (for kept_notes). A kind that a file holds more often than the kept list allows is a finding; the secrets of that kind are each one finding then."""
     expected = public_names(repo, allow, private)
     files = tree_files(tree)
+    use = use if use is not None else KeptUse()
     out, texts = [], {}
     for f in files:
         kind = forbidden_kind(f)
@@ -296,32 +364,38 @@ def check_tree(tree, repo, allow, private, kept):
             out.append(Finding('path', f, 'not a file of the public list (export/classify.py --list public)'))
     present = set(files)
     out.extend(Finding('missing', f, 'a file of the public list that the tree does not have') for f in sorted(set(expected) - present))
-    used = set()
     for f in files:
         try:
             text = read_text(os.path.join(tree, *f.split('/')))
         except OSError as error:
             out.append(Finding('path', f, 'cannot be read: %s' % error))
             continue
-        if text is None:
+        if text is None:                # (a file that is not text: its path is judged above, and the files that can be binary are on the public list by name; what is in them is not read)
             continue
         texts[f] = text
         if is_scanned(f):
             found, examples = words_in(text)
-            for k in found:
-                allowed = [i for i, (_p, rx, kinds) in enumerate(kept) if rx.match(f) and k in kinds]
-                used.update(allowed)
-                if not allowed:
-                    out.append(Finding('words', f, '%s (%d): %s' % (k, found[k], ' | '.join(e for e in examples if KINDS[k].search(e))[:100])))
-        out.extend(Finding('secret', f, '%s: %s' % (k, redacted(m))) for k, m in secrets_in(f, text))
+            for k, count in found.items():
+                allowed, lines = allowance(kept, f, k)
+                use.saw(lines, k, count)
+                if count > allowed:
+                    out.append(Finding('words', f, '%s (%d): %s%s' % (k, count, ' | '.join(e for e in examples if KINDS[k].search(e))[:100], ' (the kept list allows %d)' % allowed if allowed else '')))
+        by_kind = collections.OrderedDict()
+        for k, m in secrets_in(f, text):
+            by_kind.setdefault(k, []).append(m)
+        for k, matches in by_kind.items():
+            allowed, lines = allowance(kept, f, k)
+            use.saw(lines, k, len(matches))
+            if len(matches) > allowed:
+                out.extend(Finding('secret', f, '%s: %s%s' % (k, redacted(m), ' (%d of the kind, the kept list allows %d)' % (len(matches), allowed) if allowed else '')) for m in matches)
     version = texts['VERSION'].strip() if 'VERSION' in texts else None
     out.extend(Finding('links', '%s%s' % (f, ':%d' % n if n else ''), why) for f, n, why in links_problems(present, lambda name: texts.get(name, ''), version))
-    return out, [kept[i][0] + ' | ' + ', '.join(sorted(kept[i][2])) for i in range(len(kept)) if i not in used]
+    return out
 
 
 def history_paths(git_dir):
-    """Every path that any commit of the repository touched, once, as git gives it with -z (no quoting)."""
-    done = subprocess.run(['git', '-C', git_dir, 'log', '--all', '--name-only', '-z', '--no-renames', '--format='], capture_output=True)
+    """Every path that any commit of the repository touched, once, as git gives it with -z (no quoting). A merge counts with what it changed against its first parent (git log shows no path of a merge otherwise)."""
+    done = subprocess.run(['git', '-C', git_dir, 'log', '--all', '--name-only', '-z', '--no-renames', '--diff-merges=first-parent', '--format='], capture_output=True)
     if done.returncode != 0:
         raise RuntimeError('git log failed in %s: %s' % (git_dir, done.stderr.decode('utf-8', 'replace').strip()))
     return sorted({p.decode('utf-8', 'replace') for p in done.stdout.split(b'\0') if p})
@@ -333,11 +407,23 @@ def first_commit_of(git_dir, path):
     return done.stdout.strip() or '?'
 
 
-def check_history(git_dir, repo, allow, private):
-    """(the findings, the number of commits) of the whole history of the git repository at `git_dir` (every commit of every branch and tag): a path that was ever touched and is forbidden or not of the public list, and a
-    line that a commit added and that looks like a secret. The findings are [Finding]."""
+def history_messages(git_dir):
+    """[(short name of the commit, message)] of every commit of every branch and tag."""
+    done = subprocess.run(['git', '-C', git_dir, 'log', '--all', '-z', '--format=%H%x1f%B'], capture_output=True)
+    if done.returncode != 0:
+        raise RuntimeError('git log failed in %s: %s' % (git_dir, done.stderr.decode('utf-8', 'replace').strip()))
+    records = (r.decode('utf-8', 'replace').partition('\x1f') for r in done.stdout.split(b'\0') if r)
+    return [(name.strip()[:8], message) for name, _sep, message in records]
+
+
+def check_history(git_dir, repo, allow, private, kept=(), use=None):
+    """(the findings, the number of commits) of the whole history of the git repository at `git_dir` (every commit of every branch and tag): a path that was ever touched and is forbidden or not of the public list
+    (a path of the private list is not), a line that a commit added and that looks like a secret (the diff of a merge counts against its first parent), and a commit message that names something private or holds a
+    secret-looking string. A secret-looking line of a file is no finding when the kept list names that file and kind (the lines of the history have no count); `use` is told which lines of the kept list that
+    took. The findings are [Finding]. A binary file's bytes are not read: the files that can be binary are on the public list by name, which the path check holds."""
     expected = public_names(repo, allow, private)
-    proc = subprocess.Popen(['git', '-C', git_dir, '-c', 'core.quotepath=false', 'log', '--all', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--format=%x01%H'],
+    use = use if use is not None else KeptUse()
+    proc = subprocess.Popen(['git', '-C', git_dir, '-c', 'core.quotepath=false', 'log', '--all', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--diff-merges=first-parent', '--format=%x01%H'],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out, seen, commit, path, commits = [], set(), '', None, 0
     for raw in proc.stdout:
@@ -352,8 +438,13 @@ def check_history(git_dir, repo, allow, private):
         elif line.startswith('+') and not line.startswith('+++ ') and ALL_SECRETS.search(line):
             for kind, found in secrets_in(path or '', line):
                 key = (path, kind, found)
-                if key not in seen:
-                    seen.add(key)
+                if key in seen:
+                    continue
+                seen.add(key)
+                allowed, lines = allowance(kept, path, kind) if path else (0, [])
+                if allowed:
+                    use.history.update((i, kind) for i in lines)
+                else:
                     out.append(Finding('history-secret', path or '?', 'commit %s added %s: %s' % (commit, kind, redacted(found))))
     proc.stdout.close()
     error = proc.stderr.read().decode('utf-8', 'replace').strip()
@@ -363,25 +454,30 @@ def check_history(git_dir, repo, allow, private):
         kind = forbidden_kind(p)
         if kind:
             out.append(Finding('history-path', p, 'commit %s touched a path of the class %s' % (first_commit_of(git_dir, p), kind)))
-        elif p not in expected and not C.in_list(allow, p):
+        elif p not in expected and not (C.in_list(allow, p) and not C.in_list(private, p)):
             out.append(Finding('history-path', p, 'commit %s touched a path that is not on the public list' % first_commit_of(git_dir, p)))
+    for name, message in history_messages(git_dir):
+        problems = message_problems(message)
+        if problems:
+            out.append(Finding('history-message', name, 'the message of this commit holds %s' % ', '.join(problems)))
     return out, commits
 
 
 def gate(args, allow, private):
     """The gate (--tree, --history): prints the findings and returns the exit status, 1 when there is any."""
     findings, notes = [], []
+    use = KeptUse()
     try:
         kept = read_kept(args.kept)
         if args.tree:
-            found, stale = check_tree(os.path.abspath(args.tree), os.path.abspath(args.repo), allow, private, kept)
-            findings += found
-            notes += ['the kept list has a line that nothing needs (delete it): %s' % line for line in stale]
+            findings += check_tree(os.path.abspath(args.tree), os.path.abspath(args.repo), allow, private, kept, use)
             notes.append('the tree %s: %d files read' % (args.tree, len(tree_files(args.tree))))
         if args.history:
-            found, commits = check_history(os.path.abspath(args.history), os.path.abspath(args.repo), allow, private)
+            found, commits = check_history(os.path.abspath(args.history), os.path.abspath(args.repo), allow, private, kept, use)
             findings += found
             notes.append('the history of %s: %d commits read' % (args.history, commits))
+        if args.tree:
+            notes = kept_notes(kept, use) + notes
     except (ValueError, RuntimeError) as error:
         print('check_export: %s' % error, file=sys.stderr)
         return 2

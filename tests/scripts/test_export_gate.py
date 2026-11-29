@@ -3,9 +3,11 @@
 
 On made-up trees with made-up lists, in a folder that holds the tree that export/make_tree.py makes (and then changed by the test): a tree that is what the lists say passes; a path that the public list does
 not have, a path of every class of forbidden paths (also when the lists allow it), and a file of the list that is missing are findings; a word of the scan is a finding unless the kept list allows its kind in
-that file, and the kept list's own mistakes are refused; every kind of secret-looking string is a finding in a file and in a line that a commit of the history added (also one that is gone from the
-tree), and what is printed of it is its first letters and its length; a link that lands nowhere, a document that README.md does not reach and a changelog that is not the file VERSION's are findings; the
-whole history is read for paths too. And on this repository: no public file is of a forbidden class, every class is a real one (private files are in it), and the kept list reads and names public files.
+that file, as many times as its count says (a count that is too high is named), and the kept list's own mistakes are refused; every kind of secret-looking string (also a local home folder, a password in a
+URL, an API key, a password and an address that no book uses) is a finding in a file and in a line that a commit of the history added (also one that is gone from the tree, and one that only a merge added),
+and what is printed of it is its first letters and its length; a link that lands nowhere, a document that README.md does not reach and a changelog that is not the file VERSION's are findings; the whole
+history is read for paths too (not those of the private list) and for the message of every commit. And on this repository: no public file is of a forbidden class, every class is a real one (private files
+are in it), and the kept list reads and names public files.
 """
 import os
 import re
@@ -44,6 +46,11 @@ def secret_samples():
         "webhook": "https://discord" + ".com/api/webhooks/123456789012345678/" + "abcDEF-ghi_JKL",
         "password-manager": "BW_" + "SESSION",
         "secret-value": "ANTS_SERVER_" + "SECRET=" + "s3cr3t-value-abcdef123",
+        "local-path": "/Users/" + "alice/",
+        "url-password": "https://bob:" + "hunter22@",
+        "api-key": "api_" + "key=" + "abcd1234efgh5678",
+        "password-value": 'pass' + 'word: "' + 'hunter2hunter2' + '"',
+        "ipv4": "8.8" + ".8.8",
     }
 
 
@@ -54,16 +61,33 @@ def write(path, text):
 
 
 def history_of(folder, commits):
-    """A git repository in `folder` with a commit for each dict of {path: text, or None to remove the file}."""
+    """A git repository in `folder` with a commit for each item of `commits`: a dict of {path: text, or None to remove the file}, or such a dict and the message of the commit."""
     subprocess.run(["git", "init", "-q", folder], check=True)
-    for n, files in enumerate(commits):
+    for n, item in enumerate(commits):
+        files, message = item if isinstance(item, tuple) else (item, "commit %d" % n)
         for path, text in files.items():
             if text is None:
                 os.remove(os.path.join(folder, *path.split("/")))
             else:
                 write(os.path.join(folder, *path.split("/")), text)
         subprocess.run(["git", "-C", folder, "add", "-A", "-f"], check=True, env=GIT_ENV)
-        subprocess.run(["git", "-C", folder, "commit", "-q", "--allow-empty", "-m", "commit %d" % n], check=True, env=GIT_ENV, capture_output=True)
+        subprocess.run(["git", "-C", folder, "commit", "-q", "--allow-empty", "-m", message], check=True, env=GIT_ENV, capture_output=True)
+
+
+def merge_into(folder, merged):
+    """On top of the history of `folder`: a branch `side` with one commit, merged back with a merge commit that also writes `merged` ({path: text}): a change that neither parent has."""
+    def run(*args):
+        subprocess.run(["git", "-C", folder, *args], check=True, env=GIT_ENV, capture_output=True)
+    run("checkout", "-q", "-b", "side")
+    write(os.path.join(folder, "pub", "side.cpp"), "side\n")
+    run("add", "-A", "-f")
+    run("commit", "-q", "-m", "side")
+    run("checkout", "-q", "-")
+    run("merge", "-q", "--no-ff", "--no-commit", "side")
+    for path, text in merged.items():
+        write(os.path.join(folder, *path.split("/")), text)
+    run("add", "-A", "-f")
+    run("commit", "-q", "-m", "merge")
 
 
 class Gate(unittest.TestCase):
@@ -134,27 +158,53 @@ class TheWords(Gate):
         self.assertRegex(out, r"words\s+docs/guide\.md: private-doc \(1\)")
 
     def test_the_kept_list_allows_a_kind_in_the_files_it_names_and_nowhere_else(self):
-        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/guide.md | private-doc | not cut yet"])[0], 0)
-        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/*.md | private-doc"])[0], 0, "a pattern of the lists' syntax")
-        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/guide.md | hub, private-doc"])[0], 0)
-        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/guide.md | hub"])[0], 1, "another kind")
-        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/other.md | private-doc"])[0], 1, "another file")
-        code, out, _ = self.gate(tweak={"docs/guide.md": "# Guide\n\nSee SERVER.md and hub/app.py.\n"}, kept=["docs/guide.md | private-doc"])
+        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/guide.md | private-doc=1 | not cut yet"])[0], 0)
+        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/*.md | private-doc=1"])[0], 0, "a pattern of the lists' syntax")
+        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/guide.md | hub=1, private-doc=1"])[0], 0)
+        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/guide.md | hub=1"])[0], 1, "another kind")
+        self.assertEqual(self.gate(tweak=self.NAMES_IT, kept=["docs/other.md | private-doc=1"])[0], 1, "another file")
+        code, out, _ = self.gate(tweak={"docs/guide.md": "# Guide\n\nSee SERVER.md and hub/app.py.\n"}, kept=["docs/guide.md | private-doc=1"])
         self.assertEqual(code, 1, "a second kind in the same file is new")
         self.assertRegex(out, r"words\s+docs/guide\.md: hub \(1\)")
         self.assertNotIn("private-doc (", out)
 
-    def test_a_line_of_the_kept_list_that_nothing_needs_is_named_and_does_not_fail(self):
-        code, out, _ = self.gate(kept=["docs/guide.md | private-doc", "# a comment", ""])
+    def test_a_kind_that_a_file_holds_more_often_than_its_count_is_a_finding_and_a_count_that_is_too_high_is_named(self):
+        twice = {"docs/guide.md": "# Guide\n\nSee SERVER.md and HUB.md.\n"}
+        code, out, _ = self.gate(tweak=twice, kept=["docs/guide.md | private-doc=1"])
+        self.assertEqual(code, 1, "one more than the count")
+        self.assertRegex(out, r"words\s+docs/guide\.md: private-doc \(2\): .* \(the kept list allows 1\)")
+        self.assertEqual(self.gate(tweak=twice, kept=["docs/guide.md | private-doc=2"])[0], 0, "as many as the count")
+        code, out, _ = self.gate(tweak=twice, kept=["docs/guide.md | private-doc=5"])
         self.assertEqual(code, 0, out)
-        self.assertIn("note: the kept list has a line that nothing needs (delete it): docs/guide.md | private-doc", out)
+        self.assertIn("note: the kept list allows more than the tree holds (lower the count to 2): docs/guide.md | private-doc=5", out)
+        code, out, _ = self.gate(tweak=twice, kept=["docs/guide.md | private-doc=2"])
+        self.assertNotIn("lower the count", out, "a count that is the file's own is not named")
+        self.assertEqual(self.gate(tweak=twice, kept=["docs/guide.md | private-doc=1", "docs/*.md | private-doc=3"])[0], 0, "of the lines that name the file, the highest count is the one")
+        code, out, _ = self.gate(files={"docs/more.md": "# M\n\nSERVER.md and HUB.md and SITE_NAV.md.\n", "export/overlay/README.md": "# R\n\n[a](docs/guide.md) [b](docs/more.md)\n"}, tweak={"docs/guide.md": "# G\n\nSERVER.md.\n"}, kept=["docs/*.md | private-doc=3"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("lower the count", out, "the most that any of the files of a pattern holds is what counts")
+
+    def test_a_line_of_the_kept_list_that_nothing_needs_is_named_and_does_not_fail(self):
+        code, out, _ = self.gate(kept=["docs/guide.md | private-doc=1", "# a comment", ""])
+        self.assertEqual(code, 0, out)
+        self.assertIn("note: the kept list has a line that nothing needs (delete it): docs/guide.md | private-doc=1", out)
 
     def test_a_mistake_in_the_kept_list_is_refused(self):
-        for line in ("docs/guide.md | no-such-kind", "docs/guide.md", "docs/guide.md |", " | hub"):
+        for line in ("docs/guide.md | no-such-kind=1", "docs/guide.md", "docs/guide.md |", " | hub=1", "docs/guide.md | private-doc", "docs/guide.md | private-doc=0", "docs/guide.md | private-doc=x",
+                     "docs/guide.md | private-doc=-1", "docs/guide.md | private-doc=", "docs/guide.md | private-doc=1, private-doc=2", "docs/guide.md | hub=1,"):
             with self.subTest(line):
                 code, out, err = self.gate(kept=[line])
                 self.assertEqual(code, 2, out + err)
                 self.assertRegex(err, r"kept\.txt:1: ")
+
+    def test_the_kept_list_may_name_a_kind_of_secret_and_counts_it_as_well(self):
+        text = {"docs/guide.md": "# Guide\n\nA test host 8.8.8.8 and 8.8.4.4.\n"}
+        self.assertEqual(self.gate(tweak=text)[0], 1)
+        code, out, _ = self.gate(tweak=text, kept=["docs/guide.md | ipv4=1"])
+        self.assertEqual(code, 1, "two addresses, one allowed")
+        self.assertRegex(out, r"secret\s+docs/guide\.md: ipv4: 8\.8\.\.\.\. \(7 characters\) \(2 of the kind, the kept list allows 1\)")
+        self.assertEqual(self.gate(tweak=text, kept=["docs/guide.md | ipv4=2"])[0], 0)
+        self.assertEqual(self.gate(tweak=text, kept=["docs/guide.md | local-path=2"])[0], 1, "another kind")
 
     def test_a_file_that_is_not_text_is_not_read_for_words(self):
         code, out, _ = self.gate(tweak={"pub/a.cpp": "ants_server\0\1\2"})
@@ -175,6 +225,32 @@ class TheSecrets(Gate):
         code, out, _ = self.gate(tweak={"docs/guide.md": text})
         self.assertEqual(code, 0, out)
 
+    def guide(self, text):
+        return self.gate(tweak={"docs/guide.md": "# Guide\n\n%s\n" % text})
+
+    def test_a_placeholder_a_reference_and_an_address_that_leaks_nothing_are_no_secrets(self):
+        text = ("A home folder is /home/user/ or /Users/You/x or /home/runner/work or /Users/Shared/y and <user> or $HOME/x or ~/Users/y are no one's.\n"
+                "The URLs https://user:pass@example.org/ and https://alice:${PASSWORD}@example.org and https://name:<password>@host and git@github.com:org/repo and https://host:8080/a@b have no password.\n"
+                "api_key: <your key> and api_key=${API_KEY} and \"api_key\": \"your_api_key_here\" and api_key = get_the_key_from_env and api_key=short and api_key: \"short\" and API_KEY or the api key.\n"
+                "password: ${PASSWORD} and password = args.password and password: \"\" and password=%s and password: \"changeme123\" and password=hunter2 and password: 'short' and password: \"abc\" and the passwords: a, b.\n"
+                "Quoted references: password: \"${PASSWORD_VALUE}\" and password: \"<password>\" and password: \"{password}\" and password: \"%(password)s\" and password: \"********\" and password: \"...........\".\n"
+                "Addresses 127.0.0.1 0.0.0.0 10.1.2.3 192.168.1.20 172.16.9.9 172.31.255.255 192.0.2.7 198.51.100.4 203.0.113.9 255.255.255.255 1.2.3.4 and a version 1.2.3.4.5 and 8.8.8.8.8.")
+        code, out, _ = self.guide(text)
+        self.assertEqual(code, 0, out)
+
+    def test_the_sections_of_the_rfcs_in_a_vendored_library_are_no_addresses_and_anywhere_else_they_are(self):
+        base = dict(BASE, **{"third_party/mbedtls/x509.h": "/* see section 4.2.1.6 */\n"})
+        code, out, _ = self.gate(base=base, allow=ALLOW + ["third_party/mbedtls/**"])
+        self.assertEqual(code, 0, out)
+        code, out, _ = self.guide("See section 4.2.1.6.")
+        self.assertEqual(code, 1, out)
+
+    def test_a_secret_that_two_kinds_read_is_reported_once_as_the_first_kind(self):
+        code, out, _ = self.guide("ANTS_X_API_" + "KEY=abcd1234efgh5678")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.count("secret          docs/guide.md"), 1, out)
+        self.assertIn("docs/guide.md: secret-value: ", out)
+
     def test_the_headers_of_a_vendored_library_may_name_a_key_block_and_nothing_else_there_may_be_one(self):
         base = dict(BASE, **{"third_party/mbedtls/pem.h": '#define BEGIN "%s"\n' % secret_samples()["private-key"]})
         code, out, _ = self.gate(base=base, allow=ALLOW + ["third_party/mbedtls/**"])
@@ -189,6 +265,39 @@ class TheSecretPatterns(unittest.TestCase):
         for kind, text in secret_samples().items():
             self.assertEqual([k for k, _m in check_export.secrets_in("docs/x.md", text)][:1], [kind])
         self.assertEqual(check_export.secrets_in("docs/x.md", "`ANTS_SERVER_SECRET` and ANTS_TURN_SECRET: ${ANTS_TURN_SECRET:-}"), [])
+
+    def kinds_of(self, text):
+        return [k for k, _m in check_export.secrets_in("docs/x.md", text)]
+
+    def test_a_home_folder_of_a_person_is_a_secret_on_every_system(self):
+        for text in ("/Users/" + "mallory/Desktop/ants", "/home/" + "mallory/ants", "C:\\Users\\" + "mallory\\ants", "d:/Users/" + "mallory/ants", "C:\\\\Users\\\\" + "mallory\\\\ants", "in '/Users/" + "mallory/'"):
+            with self.subTest(text):
+                self.assertEqual(self.kinds_of("Run %s now." % text), ["local-path"])
+
+    def test_a_password_in_an_address_is_a_secret_and_so_is_a_key_or_a_password_with_a_value(self):
+        for kind, text in (("url-password", "postgres://app:s3" + "cret@db/x"), ("url-password", "ftp://x:y@host"), ("api-key", "bot_api_" + "key=abcd1234efgh5678"), ("api-key", "API-" + "KEY: \"abcdefghijklmnop\""),
+                           ("api-key", "api" + "Key = 'x1y2z3w4v5u6t7'"), ("password-value", "password" + "=abcdefg123"), ("password-value", "PASS" + "WORD: 'longpassword'"), ("password-value", 'db_pass' + 'word = "correct-horse"'),
+                           ("password-value", '"pass' + 'word": "hunter2hunter2"')):
+            with self.subTest(text):
+                self.assertEqual(self.kinds_of("See %s ." % text), [kind])
+
+    def test_an_address_just_outside_a_range_that_leaks_nothing_is_a_secret(self):
+        for address in ("128.0.0.1", "126.255.255.255", "11.0.0.1", "9.255.255.255", "172.15.255.255", "172.32.0.1", "192.167.0.1", "192.169.0.1", "198.51.101.1", "198.51.99.1", "203.0.114.1", "203.0.112.1", "192.0.3.1",
+                        "192.0.1.1", "100.64.0.1", "169.254.1.1", "1.1.1.1", "2.3.4.5", "255.255.255.254", "0.0.0.1", "1.2.3.40", "141.0.0.0", "93.184.216.34"):
+            with self.subTest(address):
+                self.assertEqual([m for _k, m in check_export.secrets_in("docs/x.md", "The host %s." % address)], [address])
+
+    def test_an_address_of_a_range_that_leaks_nothing_is_no_secret(self):
+        for address in ("127.0.0.1", "127.255.255.254", "0.0.0.0", "10.0.0.0", "10.255.255.255", "172.16.0.0", "172.31.255.255", "192.168.0.1", "192.168.255.255", "192.0.2.0", "192.0.2.255", "198.51.100.0", "198.51.100.255",
+                        "203.0.113.0", "203.0.113.255", "255.255.255.255", "1.2.3.4"):
+            with self.subTest(address):
+                self.assertEqual(self.kinds_of("The host %s." % address), [])
+
+    def test_a_message_is_judged_by_the_same_words_and_secrets_and_reads_nothing_of_a_kept_list(self):
+        self.assertEqual(check_export.message_problems("Fix the walk of an ant\n\nAnd the camera.\n"), [])
+        problems = check_export.message_problems("Deploy through Portainer, see SERVER.md\n\n%s\n" % secret_samples()["github-token"])
+        self.assertEqual(sorted(problems), sorted(["nginx/stack (1)", "private-doc (1)", "github-token: ghp_... (44 characters)"]))
+        self.assertNotIn(secret_samples()["github-token"], " ".join(problems))
 
 
 class TheLinks(Gate):
@@ -250,6 +359,85 @@ class TheHistory(Gate):
     def test_a_file_of_the_list_that_the_tree_no_longer_has_is_no_finding_in_the_history(self):
         code, out, err = self.gate(history=self.history(self.CLEAN + [{"docs/other.md": "# Other\n"}, {"docs/other.md": None}]))
         self.assertEqual(code, 0, out + err)
+
+
+class TheHistoryInDepth(Gate):
+    """What the history holds besides plain commits: merges, the private list, messages and the kept list."""
+    CLEAN = TheHistory.CLEAN
+    history = TheHistory.history
+
+    def merged(self, merged, commits=None):
+        def make(out):
+            folder = os.path.join(out, "history")
+            history_of(folder, self.CLEAN if commits is None else commits)
+            merge_into(folder, merged)
+            return folder
+        return make
+
+    def test_what_only_a_merge_changed_is_read_too(self):
+        text = secret_samples()["github-token"]
+        code, out, _ = self.gate(history=self.merged({"pub/a.cpp": "x = '%s'\n" % text}))
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"history-secret\s+pub/a\.cpp: commit [0-9a-f]{8} added github-token: ghp_\.\.\. \(44 characters\)")
+        code, out, _ = self.gate(history=self.merged({"stray/notes.txt": "x\n"}))
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"history-path\s+stray/notes\.txt: commit [0-9a-f]{7,} touched a path that is not on the public list")
+        self.assertEqual(self.gate(history=self.merged({"pub/a.cpp": "v3\n"}))[0], 0, "a merge that changes nothing wrong is no finding")
+
+    def test_a_path_that_the_private_list_has_is_not_one_of_the_history_though_the_public_list_has_it_too(self):
+        lists = dict(allow=ALLOW + ["extra/**"], private=PRIVATE + ["extra/secret/**"])
+        for path, code in (("extra/open/y.txt", 0), ("extra/secret/x.txt", 1)):
+            with self.subTest(path):
+                got, out, _ = self.gate(history=self.history(self.CLEAN + [{path: "x\n"}, {path: None}]), **lists)
+                self.assertEqual(got, code, out)
+                if code:
+                    self.assertRegex(out, r"history-path\s+%s: commit [0-9a-f]{7,} touched a path that is not on the public list" % re.escape(path))
+
+    def test_a_message_that_names_something_private_or_holds_a_secret_is_found_and_never_printed(self):
+        text = secret_samples()["github-token"]
+        for message, what in (("Deploy through Portainer", r"nginx/stack \(1\)"), ("What SERVER.md says", r"private-doc \(1\)"), ("A mistake: %s" % text, r"github-token: ghp_\.\.\. \(44 characters\)"),
+                              ("Fix the camera\n\nSee hub/app.py and docker-compose.yml.\n", r"dockerfile \(1\), nginx/stack \(1\)|nginx/stack \(1\), dockerfile \(1\)|hub \(1\)")):
+            with self.subTest(message):
+                code, out, _ = self.gate(history=self.history(self.CLEAN + [({"pub/a.cpp": "v3\n"}, message)]))
+                self.assertEqual(code, 1, out)
+                self.assertRegex(out, r"history-message\s+[0-9a-f]{8}: the message of this commit holds .*%s" % what)
+                self.assertNotIn(text, out)
+                self.assertNotIn("Portainer", out)
+
+    def test_the_message_of_a_commit_of_a_branch_that_is_not_merged_is_read_too(self):
+        def make(out):
+            folder = os.path.join(out, "history")
+            history_of(folder, self.CLEAN)
+            for args in (("checkout", "-q", "-b", "elsewhere"), ("commit", "-q", "--allow-empty", "-m", "Deploy through Portainer"), ("checkout", "-q", "-")):
+                subprocess.run(["git", "-C", folder, *args], check=True, env=GIT_ENV, capture_output=True)
+            return folder
+        code, out, _ = self.gate(history=make)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"history-message\s+[0-9a-f]{8}: the message of this commit holds nginx/stack \(1\)")
+
+    def test_the_message_of_a_merge_is_read_too(self):
+        def make(out):
+            folder = os.path.join(out, "history")
+            history_of(folder, self.CLEAN)
+            merge_into(folder, {})
+            subprocess.run(["git", "-C", folder, "commit", "-q", "--amend", "-m", "Merge the Portainer stack"], check=True, env=GIT_ENV, capture_output=True)
+            return folder
+        code, out, _ = self.gate(history=make)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"history-message\s+[0-9a-f]{8}: the message of this commit holds nginx/stack \(1\)")
+
+    def test_a_secret_of_a_kind_that_the_kept_list_names_for_that_file_is_allowed_in_its_history_with_no_count(self):
+        commits = self.CLEAN + [{"pub/a.cpp": "host 8.8.8.8\n"}, {"pub/a.cpp": "host 8.8.4.4\n"}, {"pub/a.cpp": "v3\n"}]
+        code, out, _ = self.gate(history=self.history(commits))
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.count("history-secret"), 2)
+        for kept in (["pub/b.cpp | ipv4=1"], ["pub/a.cpp | local-path=1"]):
+            self.assertEqual(self.gate(history=self.history(commits), kept=kept)[0], 1, kept)
+        code, out, _ = self.gate(history=self.history(commits), kept=["pub/a.cpp | ipv4=1 | the history only"])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("nothing needs", out, "the history needed the line, though the tree does not")
+        code, out, _ = self.gate(history=self.history(self.CLEAN), kept=["pub/a.cpp | ipv4=1"])
+        self.assertIn("nothing needs (delete it): pub/a.cpp | ipv4=1", out)
 
 
 class TheRealRepository(unittest.TestCase):

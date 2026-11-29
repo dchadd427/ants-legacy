@@ -6,7 +6,7 @@ the public repository's main (the clone's own fetched origin/main when it has an
 repository got is overwritten), whose message is `vX.Y.Z - title`, the entry of the public changelog (what a player sees: nothing for operators, no commit range) and the trailer that names the work
 repository's commit; the dry run makes the same commit in a throwaway clone and prints the message and the stat; a second run on a tree that the public repository already has makes nothing; nothing is ever
 pushed (the push command is printed). It stops, with the public clone untouched, when the checkout has changes, is not the release that is named, is the wrong commit for the tag, the public clone has
-changes or no main, the tree has a finding (a secret, a private word, a link) or the message names something private (it has no kept list). One test runs the first export and then a release on its result
+changes, no main or a detached HEAD, the tree has a finding (a secret, a private word, a link) or the message names something private or holds a secret-looking string (it has no kept list). One test runs the first export and then a release on its result
 (where git filter-repo is installed; it is skipped with a loud line where it is not, except where ANTS_REQUIRE_FILTER_REPO=1).
 """
 import os
@@ -231,6 +231,18 @@ class TheRefusals(Release):
         self.assertEqual(code, 2, out + err)
         self.assertIn("cannot clone", err)
 
+    def test_a_public_clone_on_a_detached_head_is_refused_and_left_as_it_was(self):
+        self.release()
+        git(self.public, "checkout", "-q", "--detach")
+        code, out, err = self.sync()
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("detached HEAD", err)
+        self.assertEqual(git(self.public, "for-each-ref", "--format=%(refname)"), "refs/heads/main", "no branch was made")
+        self.assertEqual(git(self.public, "rev-parse", "HEAD"), self.seed)
+        self.assertEqual(git(self.public, "status", "--porcelain"), "")
+        git(self.public, "checkout", "-q", "main")
+        self.assertEqual(self.sync()[0], 0, "on a branch it is made")
+
     def test_a_secret_a_private_word_or_a_broken_link_in_the_tree_stops_it_before_the_public_clone_is_touched(self):
         token = "ghp_" + "a1B2c3D4" * 5
         self.release(files={"src/leak.cpp": "t = '%s'\n" % token, "docs/GUIDE.md": "# Guide\n\nSee SERVER.md and [gone](gone.md).\n"})
@@ -252,12 +264,22 @@ class TheRefusals(Release):
         self.untouched()
 
     def test_the_message_is_held_to_the_scan_of_words_with_no_kept_list(self):
-        self.work.commit("kept", {"export/check_export_kept.txt": "CHANGELOG.md | private-doc\n"})
+        self.work.commit("kept", {"export/check_export_kept.txt": "CHANGELOG.md | private-doc=1\n"})
         self.release(players="See SERVER.md for the rest.")
         code, out, err = self.sync()
         self.assertEqual(code, 1, out + err)
         self.assertRegex(err, r"message\s+the commit message: private-doc \(1\)")
         self.assertNotRegex(err, r"words\s+CHANGELOG\.md", "the tree passes: the kept list allows the changelog's mention")
+        self.untouched()
+
+
+    def test_the_message_is_held_to_the_scan_of_secrets_as_well(self):
+        self.work.commit("kept", {"export/check_export_kept.txt": "CHANGELOG.md | ipv4=1\n"})
+        self.release(players="Reach the host at " + "8.8" + ".8.8 now.")
+        code, out, err = self.sync()
+        self.assertEqual(code, 1, out + err)
+        self.assertRegex(err, r"message\s+the commit message: ipv4: 8\.8\.\.\.\. \(7 characters\)")
+        self.assertNotRegex(err, r"secret\s+CHANGELOG\.md", "the kept list allows the tree's one address")
         self.untouched()
 
 

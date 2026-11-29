@@ -7,7 +7,7 @@ Run it from a clean checkout of the release commit (the file VERSION must say X.
   1. the tree of the release, in a folder: export/make_tree.py (the public files at their public names, the overlay in place, the public changelog), judged by export/check_export.py --tree
      (the paths, the words except the kept list, the secret-looking strings, the links); a finding stops it before the public repository is touched (exit 1)
   2. the public repository: --public-repo is a clone of it that the commit is made in (the branch sync/vX.Y.Z, started at origin/main after a fetch when the clone has an origin, else at main; the clone
-     must have no changes), or a URL, or nothing (export/public_remote.txt): then a new clone in a new folder. A full replacement: every tracked file goes and the files of the tree come, so that a
+     must have no changes and a branch checked out, not a detached HEAD), or a URL, or nothing (export/public_remote.txt): then a new clone in a new folder. A full replacement: every tracked file goes and the files of the tree come, so that a
      deletion or a rename needs no diff to apply, and a stray change made in the public repository is overwritten
   3. one commit: the subject `vX.Y.Z - <the title of the release's entry in the public changelog>`, the body is that entry as the public changelog has it (what a player sees, the rules, the fixes: nothing
      for operators, no commit range), and the trailer `Export-Of: <the commit of this repository>`. The author is the clone's (else this checkout's) user.name and user.email. The text of the message
@@ -91,6 +91,8 @@ def prepare_clone(args, scratch):
             raise Stop('%s is not a git working clone of the public repository' % where)
         if git(where, 'status', '--porcelain', '--untracked-files=no'):
             raise Stop('%s has changes that are not committed: the commit is made in a clone with none' % where)
+        if git(where, 'symbolic-ref', '-q', 'HEAD', check=False).returncode != 0:
+            raise Stop('%s is on a detached HEAD, so there is no branch to go back to afterwards: check out main (or the branch it was on) first' % where)
         return where, False
     where = tempfile.mkdtemp(prefix='ants-sync-public-', dir=scratch if args.dry_run else None)
     done = subprocess.run(['git', 'clone', '-q', '--no-local', '--branch', 'main', '--single-branch', source, os.path.join(where, 'public')], capture_output=True, text=True)
@@ -138,18 +140,18 @@ def sync(args, scratch):
         count = M.make(repo, tree, allow, private)
     except ValueError as error:
         raise Stop(str(error))
-    findings, stale = X.check_tree(tree, repo, allow, private, kept)
+    use = X.KeptUse()
+    findings = X.check_tree(tree, repo, allow, private, kept, use)
     text = None
     if not findings:
         with open(os.path.join(tree, 'CHANGELOG.md'), encoding='utf-8', newline='') as fh:
             text = message_of(fh.read(), version, head)
-        words, _ = X.words_in(text)
-        findings += [X.Finding('message', 'the commit message', '%s (%d)' % kv) for kv in words.items()]
+        findings += [X.Finding('message', 'the commit message', problem) for problem in X.message_problems(text)]
     if findings:
         for f in sorted(findings, key=lambda f: (f.kind, f.path))[:100]:
             print('%-15s %s: %s' % (f.kind, f.path, f.detail), file=sys.stderr)
         raise Stop('the tree of %s has %d finding(s): nothing was made. The causes are in this repository: fix them there and export again.' % (args.release, len(findings)), 1)
-    print('==> %s: %d files, no finding (%d line(s) of the kept list that nothing needs)' % (args.release, count, len(stale)))
+    print('==> %s: %d files, no finding (%d note(s) on the kept list: a line that nothing needs, or a count that is higher than any file holds)' % (args.release, count, len(X.kept_notes(kept, use))))
 
     public, fresh = prepare_clone(args, scratch)
     name, email = identity(public, repo, args.dry_run)
