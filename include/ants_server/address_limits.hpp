@@ -45,7 +45,7 @@ struct AddressLimitField {
 };
 
 /// Every limit once, in the order of the struct. A limit that is added to the struct and not here has no option and no key (the tests compare the two).
-inline constexpr std::array<AddressLimitField, 7> kAddressLimitFields{{
+inline constexpr std::array<AddressLimitField, 6> kAddressLimitFields{{
     {"connections_per_second", &AddressLimits::connections_per_second, 1, 1000, 20, "new connections from one address in a second"},
     {"rooms_per_minute", &AddressLimits::rooms_per_minute, 1, 1000, 10, "rooms made from one address in a minute"},
     {"rooms_open", &AddressLimits::rooms_open, 1, 255, 16, "rooms from one address that are open at once"},

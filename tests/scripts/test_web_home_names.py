@@ -99,7 +99,7 @@ class TheChecksAreNotVacuous(unittest.TestCase):
     copy with nothing changed must pass"""
     FILES = (["tools/size_limits.py", "tools/size_limits_private.py", "tools/ci_light.sh", "web/lobby.html", "web/local_time.js", "tests/scripts/quiet_time.js", "web/shell.html", "web/shapes.js", "web/rejoin_key.js", "web/alert_core.js", "web/home/home.js", "web/home/games.js", "web/home/alerts.js", "web/home/alerts.css", "web/home/chat.js",
               "web/home/names.js", "web/home/names.css", "tests/scripts/test_web_home_names.py", "tests/scripts/web_home_names_check.js", "tests/scripts/web_page_harness.js", "Dockerfile", "build_web.sh", ".github/workflows/ci.yml"]
-             + ["web/front/" + n for n in ("name_letters.js", "lobby_rules.js", "lobby_net.js", "lobby_chat.js", "rematch.js", "game_modes.js", "game_type.js", "room_fog.js", "room_sheet.js", "seat_menu.js", "map_picker.js", "player_name.js", "map_maker_link.js", "lobby_direct.js")])
+             + ["web/front/" + n for n in ("name_letters.js", "lobby_rules.js", "lobby_net.js", "lobby_chat.js", "rematch.js", "game_modes.js", "game_type.js", "room_fog.js", "room_sheet.js", "seat_menu.js", "map_picker.js", "player_name.js", "map_maker_link.js")])
 
     @classmethod
     def setUpClass(cls):

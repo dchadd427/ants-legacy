@@ -37,7 +37,6 @@ tests/scripts/test_web_map_files.py | dockerfile=3, nginx/stack=3
 tests/scripts/test_web_mapmaker.py | dockerfile=6, site-page=6, nginx/stack=2
 tests/scripts/test_web_mapmaker_fill.py | dockerfile=1
 tests/scripts/test_web_mapmaker_play.py | dockerfile=1, site-page=1, nginx/stack=2, private-path=1
-tests/scripts/test_web_p2p.py | dockerfile=7, site-page=3, private-tool=2, nginx/stack=7
 tests/scripts/test_web_player_name.py | site-page=11
 tests/scripts/test_web_replay.py | dockerfile=3, site-page=18, nginx/stack=5, private-path=1
 tests/scripts/test_web_replay_open.py | site-page=8

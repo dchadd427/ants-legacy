@@ -388,7 +388,6 @@ private:
     std::unique_ptr<LockstepRunner> runner_;
     std::array<Client, sim::MAX_PLAYERS> clients_{};
     uint8_t bot_seats_{0};                  // bit s: seat s is a bot (no connection; acknowledged by this host). A new host after a migration has none: the bots leave with the old host
-    uint8_t people_{0};                     // bit s: seat s was a person's when the match began (a bot's seat is not; a host with a seat is one): a relay credential needs two of them
     std::vector<DesyncMsg> desyncs_;
     uint32_t diverged_drops_{0};
     std::function<void(uint8_t)> on_left_;

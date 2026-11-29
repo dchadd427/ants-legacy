@@ -359,10 +359,10 @@
    "old": "    planned_ = Planned{command, OrderPlan{display_, take_seq()}};",
    "new": "    planned_ = Planned{command, OrderPlan{display_ + 1, take_seq()}};",
    "build": [
-    "test_prediction_hints"
+    "test_netgame"
    ],
-   "test": "ANTS_TEST_FILTER=RH6 timeout 900 ./build/tests/test_net/test_prediction_hints",
-   "expect": "RH6"
+   "test": "ANTS_TEST_FILTER=N25.6 timeout 900 ./build/tests/test_net/test_netgame",
+   "expect": "N25.6"
   },
   {
    "id": "plan_names_another_number_than_the_order_gets",
@@ -370,10 +370,10 @@
    "old": "    last_order_seq_ = plan && plan->command == command ? plan->plan.seq : take_seq();",
    "new": "    last_order_seq_ = take_seq();",
    "build": [
-    "test_prediction_hints"
+    "test_netgame"
    ],
-   "test": "ANTS_TEST_FILTER=RH6 timeout 900 ./build/tests/test_net/test_prediction_hints",
-   "expect": "RH6"
+   "test": "ANTS_TEST_FILTER=N25.6 timeout 900 ./build/tests/test_net/test_netgame",
+   "expect": "N25.6"
   },
   {
    "id": "stall_lags_are_never_forgotten",

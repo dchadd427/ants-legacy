@@ -264,7 +264,7 @@ class TheSecretPatterns(unittest.TestCase):
     def test_every_kind_reads_as_a_secret_and_the_name_of_a_setting_does_not(self):
         for kind, text in secret_samples().items():
             self.assertEqual([k for k, _m in check_export.secrets_in("docs/x.md", text)][:1], [kind])
-        self.assertEqual(check_export.secrets_in("docs/x.md", "`ANTS_SERVER_SECRET` and ANTS_TURN_SECRET: ${ANTS_TURN_SECRET:-}"), [])
+        self.assertEqual(check_export.secrets_in("docs/x.md", "`ANTS_SERVER_SECRET` and ANTS_ADMIN_GATE_SECRET: ${ANTS_ADMIN_GATE_SECRET:-}"), [])
 
     def kinds_of(self, text):
         return [k for k, _m in check_export.secrets_in("docs/x.md", text)]

@@ -257,7 +257,7 @@ void run_address_limit_tests() {
             ASSERT_FALSE(set_address_limit(l, f.key, -1, why));
             if (f.min > 1) ASSERT_FALSE(set_address_limit(l, f.key, f.min - 1, why));
         }
-        ASSERT_EQ(seen.size(), size_t{7});                                  // (the table is the struct: seven numbers)
+        ASSERT_EQ(seen.size(), size_t{6});                                  // (the table is the struct: six numbers)
         AddressLimits l;
         std::string why;
         ASSERT_FALSE(set_address_limit(l, "rooms_per_hour", 5, why));

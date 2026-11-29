@@ -93,7 +93,6 @@ void HostSession::start(uint32_t now_ms) {
         clients_[p].acked_seen = sequencer_.acked(p);
         humans = static_cast<uint8_t>(humans | bit(p));
     }
-    people_ = static_cast<uint8_t>(humans | (seatless() ? 0u : bit(cfg_.host_player)));
     attendance_.seat_humans(humans, now_ms);
     next_presence_ms_ = now_ms;
 }
@@ -129,7 +128,6 @@ void HostSession::resume(uint32_t now_ms, uint32_t resume_turn, uint8_t old_host
         }
         send_turns(s.conn, s.next_receive, resume_turn);
     }
-    people_ = following;
     // the old host and every seat of the roster that did not follow leave with the first turn (a seat that already dropped stays as it is)
     const uint8_t roster = sim_->roster_mask();
     if (old_host < sim::MAX_PLAYERS && old_host != cfg_.host_player) announce_drop(old_host);
@@ -158,7 +156,6 @@ void HostSession::start_restored(uint32_t now_ms, uint8_t humans, uint8_t droppe
     for (uint8_t p = 0; p < sim::MAX_PLAYERS; ++p) {
         if (is_bot_seat(p)) sequencer_.set_active(p, true);        // a bot's seat is level with the match (the host acknowledges every turn for it)
     }
-    people_ = humans;
     attendance_.seat_restored(humans, dropped, now_ms);
     for (uint8_t p = 0; p < sim::MAX_PLAYERS; ++p) {   // a seat without a key can never be taken back: it is gone, as a lost link without a key is (its Drop is sealed after the pause)
         if ((humans & bit(p)) != 0 && (dropped & bit(p)) == 0 && key_is_zero(keys_[p]) && attendance_.dropped(p, now_ms)) announce_drop(p);

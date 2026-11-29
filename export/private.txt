@@ -31,8 +31,6 @@ ai_skills/**
 docker/emsdk_warm.cpp
 docker/nginx.conf
 docker/trusted-proxies.conf
-docker/turn-entrypoint.sh
-docker/turnserver.conf
 docker/web-log.sh
 
 # docs: documents of the running service (ARCHITECTURE.md lists the server's folders in the one block of its tree: its public version is export/overlay/docs/ARCHITECTURE.md)
@@ -90,7 +88,6 @@ tests/data/live_*
 !tests/data/live_delay_mutants.json
 tests/data/lobby_budget_mutants.json
 tests/data/lobby_chat_mutants.json
-tests/data/lobby_direct_mutants.json
 tests/data/lobby_return_mutants.json
 tests/data/maker_name_cases.json
 tests/data/map_card_mutants.json
@@ -122,7 +119,6 @@ tests/data/special_ants_mutants.json
 tests/data/test_*
 !tests/data/test_speed_mutants.json
 tests/data/trusted_proxies_mutants.json
-tests/data/turn_relay_mutants.json
 tests/data/web_*
 !tests/data/web_app_manifest_mutants.json
 !tests/data/web_buttons_mutants.json
@@ -162,7 +158,6 @@ tests/scripts/test_nginx_*
 tests/scripts/test_server_user.py
 tests/scripts/test_supply_chain.py
 tests/scripts/test_thumbnail_png.py
-tests/scripts/test_turn_relay.py
 tests/scripts/test_web_activity.py
 tests/scripts/test_web_admin.py
 tests/scripts/test_web_analytics.py
@@ -290,7 +285,6 @@ web/death_*
 web/front/ants.png
 web/front/game_*
 web/front/lobby_chat.*
-web/front/lobby_direct.*
 web/front/lobby_rules.js
 web/front/map_*
 web/front/mapmaker_ai.*

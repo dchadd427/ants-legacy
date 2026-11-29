@@ -59,7 +59,7 @@ add_test(NAME test_rejoin COMMAND test_rejoin)
 set_tests_properties(test_rejoin PROPERTIES COST 25)
 
 # The limits per network address (ants_server/address_limits.hpp, docs/ADDRESS_LIMITS.md): the windows, which address a connection counts under, and a real room manager at the door (a household that plays, a burst of
-# rooms, codes tried one after another, relay credentials, lobbies of a crowded address, the control interface's numbers)
+# rooms, codes tried one after another, lobbies of a crowded address, the control interface's numbers)
 add_executable(test_address_limits
     test_address_limits.cpp
 )
