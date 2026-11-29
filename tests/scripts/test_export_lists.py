@@ -175,8 +175,11 @@ class TheRealLists(unittest.TestCase):
         public = {classify.public_name(f) for f in self.pub}          # (by the names that the public repository has: an overlay file is there without its prefix)
         for prefix in ("hub/", "imgconv/", "ai_skills/", "src/ants_server/", "include/ants_server/", "src/ants_db/", "include/ants_db/", "src/ants_ctl/", "include/ants_ctl/",
                        "src/ants_history/", "include/ants_history/", "src/ants_thumb/", "third_party/sqlite/", "tests/test_server/", "tests/test_app_server/", "tests/test_db/", "tests/test_ctl/", "web/home/", "export/",
-                       "Dockerfile", "docker-compose", ".github/workflows/"):
+                       "Dockerfile", "docker-compose"):
             self.assertEqual([f for f in public if f.startswith(prefix)], [], prefix)
+        self.assertEqual([f for f in public if f.startswith(".github/workflows/")], [".github/workflows/ci.yml"], "the one workflow of the public repository is the overlay's")
+        self.assertIn("export/overlay/.github/workflows/ci.yml", self.pub)
+        self.assertNotIn(".github/workflows/ci.yml", self.pub, "the live workflow is the work repository's own (it is not copied: the overlay takes its place)")
         for name in ("docker/nginx.conf", "web/lobby.html", "web/matches.html", "web/admin.html", "web/legal.html", "web/site_nav.js", "AGENTS.md", "README.md", "SECURITY.md"):
             if name in self.files:
                 self.assertNotIn(name, self.pub, name)                                          # (the working copy stays private: the public repository has the overlay's version at AGENTS.md, README.md and SECURITY.md)

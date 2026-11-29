@@ -25,6 +25,8 @@
 # --asan, locally) and the browser-based checks are opt-in (docs/TESTING.md).
 #
 # CI does not deploy: the site follows main through the host's own automatic update (docs/private/WORKFLOW_DEPLOY.md, "Deploy").
+#
+# The job `export_dry_run` is the one that is not a leg of the five names: it makes the tree that the public repository gets (export/dry_run.sh) and builds and tests it, so that a change of this repository that breaks that tree fails here (docs/private/WORKFLOW_DEPLOY.md, "The dry run of the export"). It is not a required check. The workflow that the work repository will keep on the day it is made private is staged in export/cutover/ci.yml.
 name: CI
 
 on:
@@ -90,7 +92,7 @@ jobs:
 
   linux_tests:
     name: Linux tests (${{ matrix.name }})
-    # pinned: the compiler under the required check changes only with this file (the default image has GCC 15 now, which the code also builds with)
+    # pinned: the compiler under the required check changes only with this file (the default image is Ubuntu 26.04 with GCC 15 now, whose build stops under -Werror at src/ants_net/turn.cpp: a -Wstringop-overflow warning)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -733,6 +735,41 @@ jobs:
           echo "the job that decides what runs: $CHANGES; the web image job: $IMAGE; the server, hub and stack job: $STACK"
           [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
           [ "$IMAGE" = success ] && [ "$STACK" = success ] || { echo "a web job failed, was cancelled or did not run: this check fails"; exit 1; }
+
+  # The dry run of the export (export/dry_run.sh): every file on one list, the links and the words of the public tree, and that tree, made in a folder of the workspace, configures, builds with warnings as errors and
+  # passes its own quick tier. A change of this repository that breaks the public tree fails here, in the pull request, and not in the public repository's CI after the release. It is not one of the five required checks.
+  export_dry_run:
+    name: Export dry run
+    # pinned like the public repository's Linux jobs: the tree is built here with the compiler that it is built with there
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 400M
+      CCACHE_BASEDIR: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The default generator, as the python tests of the legs configure with: a test of the build files (tests/scripts/test_cmake_version.py) reads the ones that the Makefile generator writes
+      # git-filter-repo: export/first_export.sh and its test (tests/scripts/test_export_first.py), which this job requires (ANTS_REQUIRE_FILTER_REPO below): where it is missing the test is skipped
+      - name: Install SDL2, SDL2_ttf, ccache, PyYAML, Pillow, NumPy, git-filter-repo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy git-filter-repo
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-export-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-export-${{ runner.os }}-
+
+      - name: Dry run of the export (the lists, the links, the public tree, the commit of a release made from it, the tests of the export, the tree built and its quick tier)
+        env:
+          ANTS_REQUIRE_FILTER_REPO: "1"
+        run: bash export/dry_run.sh "$GITHUB_WORKSPACE/public_tree"
 
   # Not one of the five required checks: it runs for a pull request that changes a Dockerfile or this check, and proves that the images did not change with it (tools/image_files_diff.sh builds the web image and the
   # game server's image from the pull request's base Dockerfiles and from this tree's, with one build context and one build id, and compares every file and the image's configuration, and for the web image what its

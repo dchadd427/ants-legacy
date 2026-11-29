@@ -33,6 +33,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs, present  # noqa: E402
 FRONT = os.path.join(REPO, "web", "front")
 CHECK = os.path.join(REPO, "tests", "scripts", "web_mapmaker_check.js")
 DIALOG_CHECK = os.path.join(REPO, "tests", "scripts", "web_mapmaker_dialog_check.js")
@@ -1021,6 +1022,7 @@ class ThePage(unittest.TestCase):
                         shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
                     self.assertNotEqual(done.returncode, 0, "the check did not notice: " + m["id"])
 
+    @needs("web/front/mapmaker_submit.js", "tests/scripts/web_mapmaker_submit_check.js")
     def test_submit_for_approval_and_my_submissions_pass_their_checks_on_a_fake_dom_and_a_fake_server(self):
         done = run_check(script=SUBMIT_CHECK)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -1032,12 +1034,13 @@ class ThePage(unittest.TestCase):
         """tests/data/mapmaker_submit_mutants.json (tools/mutate.py runs it too, with `--keep-going --jobs 1`)"""
         import mutant_specs  # noqa: E402  (here and not at the top: the copies in which the mutants run have this file but not that one)
         spec = mutant_specs.load(os.path.join(REPO, "tests", "data", "mapmaker_submit_mutants.json"))
-        self.assertGreaterEqual(len(spec["mutants"]), 40)
+        self.assertGreaterEqual(len(spec["mutants"]), 40 if present("web/front/mapmaker_submit.js") else 6)          # (the mutants of the site's script that sends maps are its own half of the list)
         ids = [m["id"] for m in spec["mutants"]]
         self.assertEqual(len(ids), len(set(ids)), "an id twice")
         with tempfile.TemporaryDirectory() as tmp:
             for name in SCRIPTS + ("mapmaker_submit.js",):
-                shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
+                if os.path.isfile(os.path.join(FRONT, name)):
+                    shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
             for m in spec["mutants"]:
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
@@ -1057,12 +1060,13 @@ class ThePage(unittest.TestCase):
         and the composition of an input method with it, a caret that is not put back, a focus that goes to another control: each broken copy must fail the check of its dialog"""
         import mutant_specs  # noqa: E402  (here and not at the top: the copies in which the mutants run have this file but not that one)
         spec = mutant_specs.load(os.path.join(REPO, "tests", "data", "mapmaker_focus_mutants.json"))
-        self.assertGreaterEqual(len(spec["mutants"]), 20)
+        self.assertGreaterEqual(len(spec["mutants"]), 20 if present("web/front/mapmaker_submit.js") else 10)          # (the mutants of the site's script that sends maps are its own half of the list)
         ids = [m["id"] for m in spec["mutants"]]
         self.assertEqual(len(ids), len(set(ids)), "an id twice")
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS + ("mapmaker_submit.js", "mapmaker_play.js"):
-                shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
+                if os.path.isfile(os.path.join(FRONT, name)):
+                    shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
             for m in spec["mutants"]:
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
@@ -1077,56 +1081,12 @@ class ThePage(unittest.TestCase):
                         shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
                     self.assertNotEqual(done.returncode, 0, "the check did not notice: " + m["id"])
 
-    def test_the_pages_rules_for_the_makers_name_are_the_servers(self):
-        """The page's copy of the maker-name rules (mapmaker_submit.js: LOOK, makerProblem) is held to the server's (src/ants_server/map_names.cpp: kLookalikes, kWords): the same look-alike letters
-        with the same Latin letters, the same reserved words, the same script ranges, the same bot rule and the same link marks"""
-        cpp = read("src", "ants_server", "map_names.cpp")
-        server = dict((chr(int(code, 16)), letter) for code, letter in re.findall(r"\{(0x[0-9A-F]{4}), '(\w)'\}", cpp))
-        look = re.search(r"var LOOK = '([^']+)'", read("web", "front", "mapmaker_submit.js")).group(1)
-        self.assertEqual(len(look) % 2, 0)
-        page = dict((look[i], look[i + 1].lower()) for i in range(0, len(look), 2))      # (the page lower-cases the whole name afterwards)
-        self.assertEqual(len(page) * 2, len(look), "a letter twice in LOOK")
-        self.assertEqual(page, server, "the look-alike letters of the page and of the server")
-        self.assertGreaterEqual(len(server), 40)
-        words = re.search(r"kWords\[\] = \{([^}]+)\}", cpp).group(1)
-        server_words = re.findall(r'"(\w+)"', words)
-        page_words = re.search(r"\^\(the\)\?\(([a-z|]+)\)\$", read("web", "front", "mapmaker_submit.js")).group(1).split("|")
-        self.assertEqual(sorted(page_words), sorted(server_words), "the reserved words")
-        self.assertEqual(len(server_words), 11)
-        # the accents: the server's table (U+00C0 .. U+017F) is the page's rule (NFD without the marks, and the strokes of ACCENTS) on every one of those characters
-        table = re.search(r'const char kAccents\[\] = "([^"]+)";', cpp).group(1)
-        self.assertEqual(len(table), 0x180 - 0xC0)
-        probe = "".join(chr(c) for c in range(0xC0, 0x180))
-        done = subprocess.run([NODE, "-e", "const S = require(%s); const o = []; for (const c of %s) o.push(S.skeletons(c)[0] || '.'); console.log(JSON.stringify(o));" %
-                               (json.dumps(os.path.join(FRONT, "mapmaker_submit.js")), json.dumps(probe))], capture_output=True, text=True)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        page_table = "".join("." if x == "." else ("?" if ord(x[0]) >= 0x80 else x) for x in json.loads(done.stdout))
-        expected = "".join("." if t == "." else ("i" if t == "l" else t) for t in table)          # (the page's "l" is "i" too)
-        self.assertEqual(page_table.replace("?", "."), expected, "the accents of the page and of the server")
-        # the digits that look like letters, and the "l"
-        self.assertIn('"oi eas"', cpp)
-        self.assertIn("'oi eas'", read("web", "front", "mapmaker_submit.js"))
-        # the link marks are the same text in both
-        self.assertIn('lower.find("://")', cpp)
-        self.assertIn('lower.find("www.")', cpp)
-        self.assertIn('lower.find("```")', cpp)
-
-    def test_a_player_never_publishes_and_nothing_can_be_replaced_by_the_script_that_sends_maps(self):
-        submit = read("web", "front", "mapmaker_submit.js")
-        # the calls: a map goes to the admin's queue (POST /submissions), the list is read (GET), a waiting map is withdrawn: nothing else, nothing of the admin's side or the lobby's lists
-        self.assertEqual(sorted(re.findall(r"calls\('(GET|POST|PUT|DELETE|PATCH)', ([^,]+),", submit)), [("GET", "'/submissions'"), ("GET", "'/submissions'"), ("POST", "'/submissions' + q"), ("POST", "'/submissions/' + enc(rec.id) + '/withdraw'")])
-        self.assertNotRegex(submit, r"/admin|/maps|PUT|DELETE|PATCH|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|localStorage|sessionStorage", "the admin page and the lists are not touched, and text is text")
-        self.assertIn("function enc(t) { return encodeURIComponent(t); }", submit, "a space is %20 and a plus stays a plus")
-        self.assertIn("var ready = works && !twin && !big && door !== 'off' && door !== 'checking' && !bad() && !sending;", submit, "the button works only for a map that the checker says works, when the door is on")
-        self.assertIn("if (sending || bad() || !works) return;", submit)
-        self.assertIn("own()[0], bytes, function (res)", submit, "a send never uses a token that came from a link")
+    def test_the_script_that_sends_maps_is_loaded_when_it_is_needed_and_nothing_in_the_page_fails_without_it(self):
         # the script is loaded when it is needed, by a site's part of the page (the site's own tests hold that); nothing in the page fails without it
         self.assertNotIn("mapmaker_submit.js", self.page)
         self.assertIn('id="mine-tabs"', self.page)
         self.assertIn("var NEEDED = [", self.app)
         self.assertNotIn("'MapSubmit'", self.app.split("var NEEDED = [")[1].split("]")[0], "the page starts without the script that sends maps")
-        # a status link keeps the token in the fragment, never in a request line (the address loses it once it is taken in: the site's part of the page does that)
-        self.assertIn("'#sent=' + tokens.join(',')", submit)
 
     def test_my_maps_is_in_the_page_and_the_menu_and_only_the_players_own_saved_copy_can_be_deleted(self):
         ids = re.findall(r'\bid="([^"]+)"', self.page)
@@ -1280,12 +1240,8 @@ class ThePage(unittest.TestCase):
         self.assertIn("@media (min-width: 601px) and (min-height: 451px) and (max-height: 860px) { .tools { padding: 8px 10px; gap: 4px; } .toolbtns { gap: 4px; } .tool { min-height: 34px; padding: 4px 10px; } .toolnote .dsk, .side .sidetags { display: none; }", self.css)
         self.assertIn("#size-line .sizebadges.two { display: block; }", self.css, "two badges on a phone's size line are on a line of their own")
         self.assertIn("Long orders (rules 2): ants can walk orders of 450 tiles and more.", self.app)
-        for name in ("mapmaker_mine.js", "mapmaker_submit.js"):
-            self.assertIn("env.tags(tags, ", read("web", "front", name))
+        self.assertIn("env.tags(tags, ", read("web", "front", "mapmaker_mine.js"))
         self.assertIn("env.tags(tags, file.kind, file.rules);", self.code["mapmaker_mine.js"], "a row of My maps")
-        submit = read("web", "front", "mapmaker_submit.js")
-        self.assertIn("env.tags(tags, kind, cur.file.rules);", submit, "the card of Submit for approval")
-        self.assertIn("file && file.rules);", submit, "a row of My submissions")
         self.assertIn("fillTags(h, map.file.kind, map.file.rules);", self.app, "the crop screen of a Resize")
         self.assertIn("fillTags(h, 'extended', file.rules);", self.app, "the crop screen of Make a Classic map")
 
@@ -1528,7 +1484,6 @@ class TheGroundAndTheSprites(unittest.TestCase):
         self.assertIn("if (id === 'ants') askAnts();", self.tools)
         self.assertNotIn("MapAnts", self.app.split("var NEEDED = ")[1].split("];")[0], "the page does not need the box to start: without it the tool is the clump of before")
         self.assertIn("act: act", self.tools, "one change, one step of the history")
-        self.assertRegex(read(".github", "workflows", "ci.yml"), r"ls -l [^\n]*\bfront/mapmaker_ants\.js\b[^\n]*\bfront/mapmaker_ants\.css\b")
         ants = read("web", "front", "mapmaker_ants.js")
         self.assertNotRegex(ants, r"innerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function", "words are put in with textContent only")
 
@@ -1646,7 +1601,6 @@ class TheGroundAndTheSprites(unittest.TestCase):
         self.assertIn("if (id === 'pickup') askPick();", self.tools)
         self.assertNotIn("MapPickup", self.app.split("var NEEDED = ")[1].split("];")[0], "the page does not need the tool to start: a part that did not load is said, and the tool is Pan")
         self.assertIn("act: act", self.tools, "one change, one step of the history")
-        self.assertRegex(read(".github", "workflows", "ci.yml"), r"ls -l [^\n]*\bfront/mapmaker_pickup\.js\b[^\n]*\bfront/mapmaker_pickup\.css\b")
         pickup = read("web", "front", "mapmaker_pickup.js")
         self.assertNotRegex(pickup, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function", "words are put in with textContent only")
         self.assertNotRegex(pickup, r"XMLHttpRequest|fetch\(|localStorage|indexedDB|createObjectURL|\.bytes\[[^\]]*\]\s*=[^=]", "the tool reads and gives changes; it writes no byte itself and keeps nothing")
@@ -1673,7 +1627,13 @@ class TheGroundAndTheSprites(unittest.TestCase):
         self.assertIn("apply: tools.act", self.app, "one change, one step of the history")
         self.assertIn("MapView.visible(st.view, map.file, st.width, st.height)", self.app, "the part you see is the one that the canvas draws")
         self.assertNotIn("MapEdges", self.app.split("var NEEDED = ")[1].split("];")[0], "the page does not need Fix edges to start")
-        self.assertRegex(read(".github", "workflows", "ci.yml"), r"ls -l [^\n]*\bfront/mapmaker_edges\.js\b")
+
+    @needs(".github/workflows/ci.yml", "Dockerfile")
+    def test_the_ci_check_of_the_image_names_the_files_of_the_parts_that_the_app_loads_later(self):
+        ci = read(".github", "workflows", "ci.yml")
+        self.assertRegex(ci, r"ls -l [^\n]*\bfront/mapmaker_ants\.js\b[^\n]*\bfront/mapmaker_ants\.css\b")
+        self.assertRegex(ci, r"ls -l [^\n]*\bfront/mapmaker_pickup\.js\b[^\n]*\bfront/mapmaker_pickup\.css\b")
+        self.assertRegex(ci, r"ls -l [^\n]*\bfront/mapmaker_edges\.js\b")
 
     def test_the_editor_is_not_changed_by_the_pictures(self):
         """the bytes of the open file stay the one copy: nothing of the new code writes a byte, and the sprite layer only reads"""
@@ -1687,12 +1647,15 @@ class TheGroundAndTheSprites(unittest.TestCase):
 
 
 class TheImageCarriesThePage(unittest.TestCase):
-    def test_the_dockerfile_the_ci_and_the_local_build_have_it(self):
+    def test_the_local_build_has_it(self):
+        self.assertIn('web/mapmaker.html', read("build_web.sh"))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
+    def test_the_dockerfile_and_the_ci_have_it(self):
         self.assertRegex(read("Dockerfile"), r"(?m)^COPY --from=builder /src/mapmaker\.html /usr/share/nginx/html/mapmaker\.html$")
         self.assertNotRegex(read("Dockerfile"), r"(?m)^COPY web/mapmaker\.html ")
         self.assertRegex(read(".github", "workflows", "ci.yml"), r"ls -l [^\n]*\bmapmaker\.html\b")
         self.assertRegex(read(".github", "workflows", "ci.yml"), r"ls -l [^\n]*\bfront/mapmaker_app\.js\b")
-        self.assertIn('web/mapmaker.html', read("build_web.sh"))
         ci = read(".github", "workflows", "ci.yml")
         self.assertIn("node tests/scripts/web_mapmaker_core_check.js --module lvl_core_from_image --require", ci)
         self.assertIn("node tests/scripts/web_mapmaker_pickup_check.js --module lvl_core_from_image --require", ci)
@@ -1729,10 +1692,13 @@ class TheImageCarriesThePage(unittest.TestCase):
             sides = [float(v) for v in re.search(r"padding:\s*([^;]*);", rule).group(1).replace("px", "").split()]
             self.assertGreaterEqual(sides[2] if len(sides) > 2 else sides[0], frame, "the editor's bottom padding clears the frame: %s" % rule.strip())
 
-    def test_every_file_of_the_page_is_in_front_and_the_folder_is_copied_whole(self):
-        self.assertIn("COPY web/front/ /usr/share/nginx/html/front/", read("Dockerfile"))
+    def test_every_file_of_the_page_is_in_front(self):
         for name in ALL_SCRIPTS + ("mapmaker.css",):
             self.assertTrue(os.path.isfile(os.path.join(FRONT, name)), name)
+
+    @needs("Dockerfile")
+    def test_the_image_copies_the_folder_whole(self):
+        self.assertIn("COPY web/front/ /usr/share/nginx/html/front/", read("Dockerfile"))
 
     def test_the_opt_in_browser_check_is_there_and_says_what_it_covers(self):
         script = read("tests", "scripts", "test_web_mapmaker.sh")

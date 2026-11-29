@@ -3,7 +3,7 @@
 
 The quick tier runs the game's side (tests/test_app/test_game_menu.cpp: the table, Esc's rule, the settings, the input that the game does not take) and the page's script on a fake of the DOM
 (tests/scripts/web_game_menu_check.js); nothing but a real page shows the chain: the real Esc key, the real game's answers, a real fullscreen and pointer lock, real touches, real sizes.
-Needs the web page of this tree (`tools/web_without_docker.py -- tests/scripts/test_web_game_menu.sh`), a Chromium-based browser and Python 3; a recording (--replay, or ANTS_CAMERA_REPLAY: as
+Needs the web page of this tree (`./build_web.sh`, then `tools/serve_web.py -- tests/scripts/test_web_game_menu.sh`), a Chromium-based browser and Python 3; a recording (--replay, or ANTS_CAMERA_REPLAY: as
 for tests/scripts/test_web_camera.sh) makes the parts that watch a replay run. No game server is needed (the games are on this computer, against a computer player or alone). What it checks:
 
   * outside a match (profile `outside`; every step runs against the real game, and no step is a stand-in): the gear on the quick help, the setup screen, the results and under a dialog opens a small form with the
@@ -38,7 +38,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import web_aspect_check as aspect                                            # noqa: E402
 from web_aspect_check import Browser, NotReachable, SHAPE_ENTRIES, Tab                # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 
 LOCAL = "play?map=tiny&bots=easy,none,none"                             # a game for you and one computer player: Leave game is a forfeit
 ALONE = "play?map=tiny"                                                 # a game for one: Leave game ends the match

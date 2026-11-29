@@ -1,0 +1,594 @@
+# Continuous integration: every pull request, every push to main, and every manual run is built and tested on Windows (MSVC), macOS (Apple clang) and Linux (GCC), and the web build
+# (Emscripten: the game page, the Map Maker and the map core) is built and checked once. main is protected: it takes a change only through a pull request whose five checks pass, and
+# these five checks are the jobs "Linux (GCC)", "macOS (Apple clang)", "Windows (MSVC 2022)", "Windows (MSVC 2026)" and "Web (Emscripten)": rename or split none of them without changing
+# the branch protection in the same release (tests/scripts/test_ci_workflow.py keeps the names). What runs where is listed in docs/TESTING.md ("Continuous Integration"); the tiers of
+# tests and the release procedure: docs/WORKFLOW.md.
+#
+# The Linux and macOS work is shared between jobs that run side by side (the tests, not the build, take the time), behind the same two names:
+#   - `linux_tests` and `macos_tests` build and test. Each is a matrix of legs: ctest in parts (Linux), the tool self-tests and the script suites, the python tests (in slices on Linux, the
+#     groups that depend on the system on macOS: tests/scripts/run_python_tests.py). Every leg builds what it needs from the compiler cache (about a minute).
+#   - `linux`, `macos`, `windows_2022`, `windows_2026` and `web` are small jobs that carry the required names. Each looks at the result of the jobs behind it and at the job `changes`, and it
+#     passes only when `changes` succeeded and every job behind it passed, or (macOS and the two Windows names only) when `changes` said that the change needs none of them and they were skipped.
+#     They run whatever the legs did (`if: always()`), because a job whose needs failed would otherwise be skipped, and a skipped job counts as passing for a required check: the explicit test is what
+#     keeps a failed leg, a cancelled one, or a job that failed to decide, from passing. `windows_tests` is one matrix of four legs behind the two names (MSVC 2022 and MSVC 2026, each in two
+#     halves, see the job), so a failed Windows leg turns both names red; `web_build` is the one leg behind the Web name (the web build and its checks, in the pinned Emscripten image).
+#   - `changes`, the first job, decides for a pull request (never for a push or a manual run) whether the change is of documents, web pages and page tests only, apart from the few files that the C++ tests
+#     and the macOS script suite read (tools/ci_light.sh; the rules are in docs/WORKFLOW.md). It judges the change against the base branch of the pull request (not against main), and a run starts again
+#     when a pull request is edited (`edited`: a new base branch is one of the edits), so that the decision is made for the base that the pull request has now. Then `macos_tests` and `windows_tests` are
+#     skipped (their small jobs say so and pass); Linux and the web leg run in full for every change. If `changes` itself fails, none of the five names passes.
+#
+# The suites are the ones run_tests.sh runs (a test compares the two lists): ctest runs every test program that the CMake project registers (assets, simulation, network, bots, replays,
+# application), then the self-tests of the four tools (map_sweep, bot_arena, replay_tool, lvl_tool; bot_watch and gen_food_footprints are only built, so that no change breaks them unseen; on Linux and macOS also a sweep of Community-Maps, checked by tools/community_maps.py), the opaque-box E2E runner and, where bash and python3 exist (macOS, Linux), the start script's suite
+# (start_game.sh --dry-run) and the repository checks (the version and changelog consistency check and the python tests of tests/scripts). There is no sanitizer job (AddressSanitizer and UBSan: ./run_tests.sh
+# --asan, locally) and the browser-based checks are opt-in (docs/TESTING.md).
+#
+# CI does not deploy.
+name: CI
+
+on:
+  pull_request:
+    # the default types, and `edited` (a pull request that gets another base branch is judged again; so is one whose title or text is edited, which costs a run and is never less checked)
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One run per pull request (or branch, for a push or a manual run): a newer push cancels the run of the older one. Two pull requests of one branch do not cancel each other.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# The token is read-only, and every checkout keeps no credentials (`persist-credentials: false`): no job pushes, and the code of a pull request runs in them (tests/scripts/test_ci_workflow.py).
+permissions:
+  contents: read
+
+env:
+  # The tests choose SDL's dummy drivers themselves; this is for the game binary that the script suites start (no window, no sound card on a runner).
+  SDL_VIDEODRIVER: dummy
+  SDL_AUDIODRIVER: dummy
+  CTEST_OUTPUT_ON_FAILURE: "1"
+  # How the Linux legs share ctest (names of tests, as regular expressions; the times are those of a run of the whole of ctest, in seconds): test_engine_lookups takes 530 and decides the time of a
+  # leg that has it, so it runs alone; the next legs take the five tests that take 160 to 290 seconds, and every other test (the ones that are short: a new test lands here, and a name that
+  # matches nothing is an error because of --no-tests=error).
+  CTEST_ALONE: "^test_engine_lookups$"
+  CTEST_LONG: "^(test_ai|test_ai_part2|test_lockstep|test_ai_worker|test_engine_copy)$"
+  # How the two Windows legs of each compiler share ctest (the times are those of a run of the whole of ctest on a Windows runner, in seconds): test_ai_part2 takes 620 and decides the time of the
+  # leg that has it; that leg takes the six tests that take 90 to 620 seconds, and the other one takes every other test (test_engine_lookups, 550, and the ones that are short: a new
+  # test lands there, which has the room, and a name that matches nothing is an error because of --no-tests=error), the tool self-tests and the E2E runner.
+  CTEST_WINDOWS_LONG: "^(test_ai|test_ai_part2|test_lockstep|test_app_integration|test_replay_app|test_ai_worker)$"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: Which checks does this change need?
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      light: ${{ steps.decide.outputs.light }}
+    steps:
+      # The whole history, for the merge base of a pull request and its base. Nothing is pushed from here: the checkout keeps no credentials.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The decision and every changed file are printed. The commit ids and the name of the base branch come through the environment; no other text of the pull request (title, head branch, body) is read by this job, and the base name is only compared with a literal, never evaluated or printed by the script. The change is judged
+      # against the base of the pull request (the commit that its base branch is at in this run: an `edited` run, which a new base branch starts, has the new one). A pull request into main is always full (the script compares BASE_REF with the literal main and prints nothing of it).
+      - name: Light checks or all of them?
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash tools/ci_light.sh
+
+  linux_tests:
+    name: Linux tests (${{ matrix.name }})
+    # pinned: the compiler under the required check changes only with this file (the default image is Ubuntu 26.04 with GCC 15 now, whose build stops under -Werror at src/ants_net/turn.cpp: a -Wstringop-overflow warning)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The legs are chosen so that none takes much longer than the longest test or group (docs/TESTING.md has the times): ctest in three parts, the tool self-tests with the E2E runner and the
+        # script suites, and the python tests in three slices (`run_python_tests.py --shard`; the three groups of the page tests that take minutes each are in different slices). Every leg builds
+        # everything: with the compiler cache that is about a minute, and the python tests use some built programs (bot_arena), which they skip when they are not there.
+        include:
+          - id: ctest-lookups
+            name: "ctest: test_engine_lookups alone"
+            part: ctest-lookups
+          - id: ctest-long
+            name: "ctest: the next longest tests"
+            part: ctest-long
+          - id: ctest-rest
+            name: "ctest: all the other tests"
+            part: ctest-rest
+          - id: scripts
+            name: "tool self-tests, E2E runner, script suites"
+            part: scripts
+          - id: python-1
+            name: "python tests, slice 1 of 3"
+            part: python
+            slice: 1/3
+          - id: python-2
+            name: "python tests, slice 2 of 3"
+            part: python
+            slice: 2/3
+          - id: python-3
+            name: "python tests, slice 3 of 3"
+            part: python
+            slice: 3/3
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 400M
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # python3-yaml: tests/scripts/test_ci_workflow.py reads this file with PyYAML (its checks of the legs are skipped without it, and a test fails on these machines when it is missing)
+      # python3-pil, python3-numpy: the tests of the HUD art, the app icon and the picture files run their real decoders with them (a machine without them skips those tests)
+      - name: Install SDL2, SDL2_ttf, ccache, Ninja, PyYAML, Pillow, NumPy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev ccache ninja-build python3-yaml python3-pil python3-numpy
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-${{ runner.os }}-
+
+      - name: Configure (Release, warnings are errors)
+        run: |
+          gcc --version | head -1
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build the game and the test programs
+        id: build
+        run: |
+          cmake --build build -- -k 0
+          cmake --build build --target map_sweep bot_arena replay_tool lvl_tool bot_watch gen_food_footprints -- -k 0
+          ccache -s
+
+      - name: Build the E2E runner
+        id: build_e2e
+        if: ${{ matrix.part == 'scripts' }}
+        run: |
+          cmake -S tests/e2e -B build_e2e -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build_e2e
+
+      - name: Test programs (ctest, test_engine_lookups alone)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-lookups' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -R "$CTEST_ALONE"
+
+      - name: Test programs (ctest, the next longest tests)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-long' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -R "$CTEST_LONG"
+
+      - name: Test programs (ctest, all the other tests)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-rest' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -E "${CTEST_ALONE}|${CTEST_LONG}"
+
+      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool) and the community maps
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts' }}
+        run: |
+          status=0
+          build/map_sweep --selftest || status=1
+          build/map_sweep Community-Maps --ticks 600 --jobs 2 --out build/community_sweep.json > build/community_sweep.log 2>&1 || { grep -q '^Findings$' build/community_sweep.log && sed -n '/^Findings$/,$p' build/community_sweep.log || tail -40 build/community_sweep.log; status=1; }
+          python3 tools/community_maps.py verify Community-Maps build/community_sweep.json || status=1
+          build/bot_arena --selftest || status=1
+          build/replay_tool --selftest || status=1
+          build/lvl_tool --selftest || status=1
+          exit $status
+
+      - name: Opaque-box E2E runner
+        if: ${{ !cancelled() && steps.build_e2e.conclusion == 'success' && matrix.part == 'scripts' }}
+        run: build_e2e/e2e_runner --all
+
+      - name: Script suites (the start script)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts' }}
+        run: |
+          status=0
+          bash tests/scripts/test_start_game.sh || status=1
+          exit $status
+
+      # Every slice runs the version check (a second), so that each leg of the python tests ends with the same repository checks.
+      - name: Repository checks (version and changelog consistency, python tests of the tools and the tiers)
+        if: ${{ !cancelled() && matrix.part == 'python' }}
+        env:
+          SLICE: ${{ matrix.slice }}
+        run: |
+          status=0
+          python3 tools/check_version_consistency.py || status=1
+          python3 tests/scripts/run_python_tests.py --shard "$SLICE" || status=1
+          exit $status
+
+      - name: Keep the test logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-test-logs-${{ matrix.id }}
+          path: build/Testing/Temporary/
+          if-no-files-found: ignore
+
+  # The required check "Linux (GCC)": it passes when every leg of linux_tests passed. It runs whatever the legs did (a job whose needs failed would be skipped, and a skipped job counts as passing).
+  linux:
+    name: Linux (GCC)
+    needs: [changes, linux_tests]
+    if: ${{ always() }}
+    # pinned like linux_tests (its legs), for the same reason
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Did every Linux job pass?
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULT: ${{ needs.linux_tests.result }}
+        run: |
+          echo "the job that decides what runs: $CHANGES; the Linux test jobs: $RESULT"
+          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
+          [ "$RESULT" = success ] || { echo "a Linux test job failed, was cancelled or did not run: this check fails"; exit 1; }
+
+  macos_tests:
+    name: macOS tests (${{ matrix.name }})
+    needs: changes
+    # Skipped for a change of web pages, documents and page tests only (the job `changes`); it does not run when that job failed (the small job `macos` then fails).
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two legs: ctest, which takes as long as its longest test (about 410 seconds), and the rest. Of the python tests the leg runs the groups that depend on the system (servers, sockets, HTTP,
+        # clocks, shells, file names and paths, compilers; run_python_tests.py --skip-linux-only): Linux runs every python test.
+        include:
+          - id: ctest
+            name: ctest
+            part: ctest
+          - id: scripts-python
+            name: tool self-tests, script suites, python tests
+            part: scripts-python
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 400M
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Not `brew install sdl2`: Homebrew's sdl2 is now sdl2-compat (the SDL2 interface on top of SDL3), under which eight test programs failed in the first run of this job
+      # (pointer, window and canvas checks, pixel fingerprints, one crash). The game is written for SDL2, so SDL2 and SDL2_ttf (with HarfBuzz, as Homebrew's and the distributions'
+      # SDL2_ttf have: the text widths that some tests pin to the pixel depend on it) are built from the release sources, the versions of a developer's Mac, and cached.
+      - name: Install ccache and Ninja
+        run: brew install ccache ninja
+
+      - name: Restore SDL2 and SDL2_ttf
+        id: sdl
+        uses: actions/cache@v6
+        with:
+          path: ~/sdl2
+          key: sdl2-${{ runner.os }}-${{ runner.arch }}-2.32.10-ttf-2.24.0-harfbuzz-v2
+
+      - name: Build SDL2 2.32.10 and SDL2_ttf 2.24.0 from source
+        if: steps.sdl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdl-src" && cd "$RUNNER_TEMP/sdl-src"
+          curl -fsSL -o SDL2.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
+          curl -fsSL -o SDL2_ttf.tar.gz https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.tar.gz
+          printf '%s  %s\n' \
+            '5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165' 'SDL2.tar.gz' \
+            '0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd' 'SDL2_ttf.tar.gz' | shasum -a 256 -c -
+          tar xzf SDL2.tar.gz && tar xzf SDL2_ttf.tar.gz
+          cmake -S SDL2-2.32.10 -B sdl2-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl2" -DSDL_TEST=OFF
+          cmake --build sdl2-build
+          cmake --install sdl2-build
+          cmake -S SDL2_ttf-2.24.0 -B ttf-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl2" -DCMAKE_PREFIX_PATH="$HOME/sdl2" -DSDL2TTF_VENDORED=ON -DSDL2TTF_HARFBUZZ=ON -DSDL2TTF_SAMPLES=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build ttf-build
+          cmake --install ttf-build
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-${{ runner.os }}-
+
+      - name: Configure (Release, warnings are errors)
+        run: |
+          clang --version | head -1
+          cmake --version | head -1
+          "$HOME/sdl2/bin/sdl2-config" --version
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="$HOME/sdl2"
+
+      - name: Build the game and the test programs
+        id: build
+        run: |
+          cmake --build build -- -k 0
+          cmake --build build --target map_sweep bot_arena replay_tool lvl_tool bot_watch gen_food_footprints -- -k 0
+          ccache -s
+
+      - name: Build the E2E runner
+        id: build_e2e
+        if: ${{ matrix.part == 'scripts-python' }}
+        run: |
+          cmake -S tests/e2e -B build_e2e -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build_e2e
+
+      - name: Test programs (ctest)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error
+
+      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool) and the community maps
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts-python' }}
+        run: |
+          status=0
+          build/map_sweep --selftest || status=1
+          build/map_sweep Community-Maps --ticks 600 --jobs 2 --out build/community_sweep.json > build/community_sweep.log 2>&1 || { grep -q '^Findings$' build/community_sweep.log && sed -n '/^Findings$/,$p' build/community_sweep.log || tail -40 build/community_sweep.log; status=1; }
+          python3 tools/community_maps.py verify Community-Maps build/community_sweep.json || status=1
+          build/bot_arena --selftest || status=1
+          build/replay_tool --selftest || status=1
+          build/lvl_tool --selftest || status=1
+          exit $status
+
+      - name: Opaque-box E2E runner
+        if: ${{ !cancelled() && steps.build_e2e.conclusion == 'success' && matrix.part == 'scripts-python' }}
+        run: build_e2e/e2e_runner --all
+
+      - name: Script suites (the start script)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts-python' }}
+        run: |
+          status=0
+          bash tests/scripts/test_start_game.sh || status=1
+          exit $status
+
+      - name: Repository checks (version and changelog consistency, python tests of the tools and the tiers that depend on the system)
+        if: ${{ !cancelled() && matrix.part == 'scripts-python' }}
+        run: |
+          status=0
+          python3 tools/check_version_consistency.py || status=1
+          python3 tests/scripts/run_python_tests.py --skip-linux-only || status=1
+          exit $status
+
+      - name: Keep the test logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-test-logs-${{ matrix.id }}
+          path: build/Testing/Temporary/
+          if-no-files-found: ignore
+
+  # The required check "macOS (Apple clang)": it passes when every leg of macos_tests passed, or when `changes` succeeded and said that the change is of pages, documents and page tests only
+  # and the legs were skipped. It runs whatever the legs did, and fails when `changes` did not succeed.
+  macos:
+    name: macOS (Apple clang)
+    needs: [changes, macos_tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Did every macOS job pass (or was it right to skip them)?
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          LIGHT: ${{ needs.changes.outputs.light }}
+          RESULT: ${{ needs.macos_tests.result }}
+        run: |
+          echo "the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the macOS test jobs: $RESULT"
+          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
+          [ "$RESULT" = success ] && exit 0
+          [ "$RESULT" = skipped ] && [ "$LIGHT" = true ] && { echo "skipped for a change of pages, documents and page tests only"; exit 0; }
+          echo "a macOS test job failed, was cancelled or did not run: this check fails"
+          exit 1
+
+  # The legs behind the required names "Windows (MSVC 2022)" and "Windows (MSVC 2026)" (the jobs windows_2022 and windows_2026 below carry the names, as `linux` and `macos` do for theirs).
+  # Each compiler runs in two legs side by side (one job that built and then ran all of ctest took 30 to 39 of its 40 minutes): `long` runs ctest for the tests of CTEST_WINDOWS_LONG, `rest` runs ctest
+  # for every other test, the tool self-tests and the E2E runner, so every test runs once on each compiler. As on Linux, every leg builds everything and passes nothing on: a build handed over as an
+  # artifact would start the tests later than a second build beside it does. A Windows build takes 13 to 22 minutes (the compiler cache hits about a third of the compiles), the tests of a leg about ten.
+  windows_tests:
+    name: Windows tests (${{ matrix.name }})
+    needs: changes
+    # Skipped for a change of web pages, documents and page tests only (the job `changes`): there is nothing to build. A matrix job that is skipped is reported once, under the unexpanded template
+    # of its name, which is why the required names are carried by the small jobs below, and not by these legs. It does not run when `changes` failed (the small jobs then fail).
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Visual Studio 2022 (MSVC 19.4x) is what developers build with (windows-2022); windows-latest (and windows-2025) have Visual Studio 2026, the newest compiler.
+        # Both compilers run for every event, so that neither required name can pass without its compiler. The `part` of a leg says which of the two halves it runs (the steps below ask for it).
+        include:
+          - id: msvc2022-long
+            name: "MSVC 2022: ctest, the long tests"
+            os: windows-2022
+            part: long
+          - id: msvc2022-rest
+            name: "MSVC 2022: ctest, all the other tests, tool self-tests, E2E runner"
+            os: windows-2022
+            part: rest
+          - id: msvc2026-long
+            name: "MSVC 2026: ctest, the long tests"
+            os: windows-latest
+            part: long
+          - id: msvc2026-rest
+            name: "MSVC 2026: ctest, all the other tests, tool self-tests, E2E runner"
+            os: windows-latest
+            part: rest
+    env:
+      # The compiler cache: sccache (with the Ninja generator under the MSVC environment, as the Visual Studio generators cannot use a launcher), its folder cached like the
+      # ccache folder of the Linux job (keyed by the runner image and the commit, restored from the latest older one).
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: 600M
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .sccache
+          key: sccache-${{ matrix.os }}-${{ github.sha }}
+          restore-keys: sccache-${{ matrix.os }}-
+
+      # sccache: a pinned release of Mozilla's compiler cache, its SHA-256 checked (the digest is the one that GitHub shows for the release asset).
+      - name: Install sccache 0.14.0
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $version = '0.14.0'
+          $sha256 = '74a3ffd4207e8e0e62af7747bd03b42deab0f6dabc7ef0a8cdd950f83f1037c8'
+          $zip = Join-Path $env:RUNNER_TEMP "sccache-v$version.zip"
+          Invoke-WebRequest -Uri "https://github.com/mozilla/sccache/releases/download/v$version/sccache-v$version-x86_64-pc-windows-msvc.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLower() -ne $sha256) { throw 'sccache: the checksum of the download is not the pinned one' }
+          $folder = Join-Path $env:RUNNER_TEMP 'sccache'
+          Expand-Archive -Path $zip -DestinationPath $folder
+          $exe = Get-ChildItem -Path $folder -Recurse -Filter sccache.exe | Select-Object -First 1
+          Add-Content -Path $env:GITHUB_PATH -Value $exe.DirectoryName
+          & $exe.FullName --version
+
+      # The Visual C++ environment (cl, link, the include and library paths) for the steps below; the action is pinned to the commit of its tag v1.13.0.
+      - name: Set up the MSVC environment (x64)
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+
+      # SDL2 and SDL2_ttf are not installed: CMakeLists.txt downloads the prebuilt Visual C++ packages itself (FetchContent), as it does on a developer's PC.
+      - name: Configure (Ninja, Release, warnings are errors, sccache)
+        run: |
+          cmake --version | head -1
+          cl 2>&1 | head -1 || true
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+      - name: Build the game and the test programs (Release)
+        id: build
+        run: |
+          cmake --build build
+          cmake --build build --target map_sweep bot_arena replay_tool lvl_tool bot_watch gen_food_footprints
+
+      - name: Build the E2E runner (Release)
+        id: build_e2e
+        if: ${{ matrix.part == 'rest' }}
+        run: |
+          cmake -S tests/e2e -B build_e2e -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          cmake --build build_e2e
+
+      - name: Compiler cache statistics
+        if: ${{ !cancelled() }}
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
+
+      - name: Test programs (ctest, the long tests)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'long' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -R "$CTEST_WINDOWS_LONG"
+
+      - name: Test programs (ctest, all the other tests)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'rest' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -E "$CTEST_WINDOWS_LONG"
+
+      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'rest' }}
+        run: |
+          status=0
+          build/map_sweep.exe --selftest || status=1
+          build/bot_arena.exe --selftest || status=1
+          build/replay_tool.exe --selftest || status=1
+          build/lvl_tool.exe --selftest || status=1
+          exit $status
+
+      - name: Opaque-box E2E runner
+        if: ${{ !cancelled() && steps.build_e2e.conclusion == 'success' && matrix.part == 'rest' }}
+        run: build_e2e/e2e_runner.exe --all
+
+      - name: Keep the test logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ matrix.id }}-test-logs
+          path: build/Testing/Temporary/
+          if-no-files-found: ignore
+
+  # The required checks "Windows (MSVC 2022)" and "Windows (MSVC 2026)": each passes when every leg of windows_tests passed, or when `changes` succeeded and said that the change is of pages,
+  # documents and page tests only and the legs were skipped. They run whatever the legs did, and fail when `changes` did not succeed. The legs are one matrix, so a failed leg of either compiler
+  # fails both checks.
+  windows_2022:
+    name: Windows (MSVC 2022)
+    needs: [changes, windows_tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Did every Windows job pass (or was it right to skip them)?
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          LIGHT: ${{ needs.changes.outputs.light }}
+          RESULT: ${{ needs.windows_tests.result }}
+        run: |
+          echo "the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the Windows test jobs: $RESULT"
+          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
+          [ "$RESULT" = success ] && exit 0
+          [ "$RESULT" = skipped ] && [ "$LIGHT" = true ] && { echo "skipped for a change of pages, documents and page tests only"; exit 0; }
+          echo "a Windows test job failed, was cancelled or did not run: this check fails"
+          exit 1
+
+  windows_2026:
+    name: Windows (MSVC 2026)
+    needs: [changes, windows_tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Did every Windows job pass (or was it right to skip them)?
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          LIGHT: ${{ needs.changes.outputs.light }}
+          RESULT: ${{ needs.windows_tests.result }}
+        run: |
+          echo "the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the Windows test jobs: $RESULT"
+          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
+          [ "$RESULT" = success ] && exit 0
+          [ "$RESULT" = skipped ] && [ "$LIGHT" = true ] && { echo "skipped for a change of pages, documents and page tests only"; exit 0; }
+          echo "a Windows test job failed, was cancelled or did not run: this check fails"
+          exit 1
+
+  # The one leg of the required check "Web (Emscripten)": the web build (build_web.sh: the game page, the Map Maker, the sprite and sound catalog and the map core) in the pinned Emscripten image, and its
+  # checks (ci/web_check.sh): the files of dist/ and what tools/serve_web.py answers for them, the map core's browser module run in node together with the Map Maker's checks, and the python tests of
+  # the game page, the replay pages and the Map Maker. The job `web` below carries the name.
+  web_build:
+    name: Web leg (Emscripten build and checks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # The Emscripten SDK image, pinned to a release and its digest: the compiler under the required check changes only with this file. The script runs in it as root, with this checkout as /src.
+      EMSDK_IMAGE: emscripten/emsdk:3.1.74@sha256:af45409f3199d88db4b1b03af0098532c8fb33a375ac257463eeb0a622870d06
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the web page and check it (ci/web_check.sh in the Emscripten image)
+        run: docker run --rm -v "$PWD":/src -w /src "$EMSDK_IMAGE" bash ci/web_check.sh
+
+  # The required check "Web (Emscripten)": it passes when the leg passed. It runs whatever the leg did, and fails when `changes` did not succeed. (The leg always runs: nothing of a change makes the web
+  # checks unnecessary.)
+  web:
+    name: Web (Emscripten)
+    needs: [changes, web_build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Did the web job pass?
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.web_build.result }}
+        run: |
+          echo "the job that decides what runs: $CHANGES; the web job: $BUILD"
+          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
+          [ "$BUILD" = success ] || { echo "the web job failed, was cancelled or did not run: this check fails"; exit 1; }

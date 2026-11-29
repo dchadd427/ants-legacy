@@ -4,16 +4,19 @@
   - Wiring: the CMake target lvl_core exports exactly the functions of src/ants_assets/lvl_core_c.cpp, the web image copies the module and its wrapper, the CI's check of the image lists them and
     runs the Node test on them (with --require), the local web build copies them, and the Node test's expectation (tests/data/lvl_core/) is there for every file it names.
   - The Node test (tests/scripts/lvl_core_check.js) is RUN when node and a built module are there: the folder of $ANTS_LVL_CORE_DIR, else build_web/lvl_core of the checkout (cmake --build build_web
-    --target lvl_core, or tools/web_without_docker.py). Without a module it is skipped and says so: the module is then NOT tested here (the web job of the CI runs it from the image, with --require).
+    --target lvl_core, or ./build_web.sh). Without a module it is skipped and says so: the module is then NOT tested here (the web job of the CI runs it from the image, with --require).
 """
 import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 NODE = shutil.which("node")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 
 
 def read(*parts):
@@ -48,14 +51,18 @@ class TheWiring(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(REPO, "src", "ants_assets", source)), source)
         self.assertRegex(text[:text.index("add_executable(lvl_core")][-400:], r"(?s)if\(EMSCRIPTEN\)\s*$")
 
-    def test_the_image_the_ci_and_the_local_build_carry_the_module_and_its_wrapper(self):
-        docker, ci, build = read("Dockerfile"), read(".github", "workflows", "ci.yml"), read("build_web.sh")
+    def test_the_local_build_carries_the_module_and_its_wrapper(self):
+        build = read("build_web.sh")
+        self.assertIn("lvl_core/lvl_core.js", build)
+        self.assertIn("web/lvl_core_api.js", build)
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
+    def test_the_image_and_the_ci_carry_the_module_and_its_wrapper(self):
+        docker, ci = read("Dockerfile"), read(".github", "workflows", "ci.yml")
         self.assertIn("COPY --from=builder /src/build_web/lvl_core/lvl_core.js /src/build_web/lvl_core/lvl_core.wasm /usr/share/nginx/html/", docker)
         self.assertRegex(docker, r"(?m)^COPY web/lvl_core_api\.js ")
         self.assertIn("lvl_core.js lvl_core.wasm lvl_core_api.js", ci)
         self.assertIn("node tests/scripts/lvl_core_check.js --module lvl_core_from_image --require", ci)
-        self.assertIn("lvl_core/lvl_core.js", build)
-        self.assertIn("web/lvl_core_api.js", build)
 
     def test_the_native_test_is_registered_and_run_by_the_runner(self):
         self.assertIn("add_test(NAME test_lvl_core COMMAND test_lvl_core)", read("tests", "test_assets", "CMakeLists.txt"))

@@ -6,7 +6,7 @@ A faithful, deterministic C++17 engine remake and port of the 1998 real-time str
 
 The engine loads the original game's data files (`ants.chd` and `Maps/*.LVL`) directly, without pre-conversion. The game's mechanics are re-derived from the disassembly of the original program, system by system ([the original program](docs/ORIGINAL_PROGRAM.md)); the network play, the computer players, the 16:9 picture, the zoom, the touch controls and the browser build are this project's own. It runs a deterministic 20 Hz simulation, with 32-channel spatial audio, MP3 music (the original's four pieces), TrueType text and an SDL2 2D renderer (hardware-accelerated, with a software fallback).
 
-**Current version: v0.23.1** (shown on screen in the corner, next to the FPS meter when the setting **Show FPS** is on; in the room and the match of a network game the same corner also shows **ping** when the setting **Show ping** is on, off by default, see [Network play](docs/MULTIPLAYER.md)). The releases since v0.16.10 are in the short **[What’s new](CHANGELOG.md)** (also published at **[beta.playants.org/changelog](https://beta.playants.org/changelog)**); the releases before v0.16.10 are only in git history. How work flows from a commit to a release: [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
+**Current version: v0.23.2** (shown on screen in the corner, next to the FPS meter when the setting **Show FPS** is on; in the room and the match of a network game the same corner also shows **ping** when the setting **Show ping** is on, off by default, see [Network play](docs/MULTIPLAYER.md)). The releases since v0.16.10 are in the short **[What’s new](CHANGELOG.md)** (also published at **[beta.playants.org/changelog](https://beta.playants.org/changelog)**); the releases before v0.16.10 are only in git history. How work flows from a commit to a release: [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
 
 ## Play
 
@@ -69,8 +69,8 @@ The script builds the game each time it starts (quick when nothing changed) and 
 - [The python tests](docs/TESTING_PYTHON.md): suite 5.2: what the scripts of `tests/scripts` cover
 - [The python tests of the site and the server](docs/private/TESTING_PYTHON_SITE.md): the groups of suite 5.2 for the front page, the site's pages, the hub, nginx and the server's scripts
 - [Workflow](docs/WORKFLOW.md): the test tiers, branches, pull requests, releases, the version policy and the changelog; the rules for contributors are in [`AGENTS.md`](AGENTS.md)
-- [Deploy and light checks](docs/private/WORKFLOW_DEPLOY.md): the light checks of a pull request, the deploy, base images and the browser checks without Docker
-- [The export lists](export/README.md): which files go to the public repository and which stay private, the check that every file is on exactly one list and that the public documents link only each other (suite 5.3), which list a new file goes on, and the files that read differently in the public repository (README, AGENTS, SECURITY, the ignore and attribute files, the owners, the architecture page)
+- [Deploy and light checks](docs/private/WORKFLOW_DEPLOY.md): the light checks of a pull request, the deploy, base images, the browser checks without Docker and the steps that copy a release to the public repository
+- [The export lists](export/README.md): which files go to the public repository and which stay private, the check that every file is on exactly one list and that the public documents link only each other (suite 5.3), which list a new file goes on, the files that read differently in the public repository (README, AGENTS, SECURITY, the ignore and attribute files, the owners, the architecture page) and the run-book of the cutover (the first export, the push, the branch protection)
 - [Third-party notices of the server](THIRD_PARTY_NOTICES_SERVER.md): SQLite and the country list of the visit counter; the rest is in `THIRD_PARTY_NOTICES.md`
 
 **How it works**

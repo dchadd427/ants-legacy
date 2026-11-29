@@ -47,8 +47,9 @@ PRIVATE_NAME_DIGESTS = (
     ("80a4cf760a0fa2bff988c75b611448073519d9f9b9cbbde4410f8846097c7a7a", 12),
 )
 PRIVATE_RUN = re.compile(r"[a-z0-9_.\-]+")
-VENDORED_CODE = {"third_party/sqlite/sqlite3.c", "third_party/sqlite/sqlite3.h"}       # (the files of other people's code that are copied unchanged; our own files beside them are checked)
+VENDORED_CODE = set()       # (the files of other people's code that are copied unchanged and are not looked at for these words; our own files beside them are checked: hygiene_private.py names the ones that only the working repository has)
 FORBIDDEN_ALLOWED = {"tools/check_hygiene.py", "tests/scripts/test_hygiene.py"}
+LINKS_READ_ELSEWHERE = ()      # (folders whose documents stand at another place in another tree: their links are read there, not from here; hygiene_private.py names the ones that only the working repository has)
 
 CMAKE_EXCEPTIONS = set()
 
@@ -278,8 +279,9 @@ def headings_of(text):
     return out
 
 
-def check_anchors(root, files):
-    """Every relative link `file.md#anchor` or `#anchor` in a tracked .md file names a real heading of that file."""
+def check_anchors(root, files, elsewhere=None):
+    """Every relative link `file.md#anchor` or `#anchor` in a tracked .md file names a real heading of that file (the files under a folder of `elsewhere`, LINKS_READ_ELSEWHERE by default, are left out)."""
+    elsewhere = tuple(LINKS_READ_ELSEWHERE if elsewhere is None else elsewhere)
     fileset = set(files)
     anchors = {}
     def anchors_of(rel):
@@ -288,7 +290,7 @@ def check_anchors(root, files):
         return anchors[rel]
     out = []
     for rel in files:
-        if not rel.endswith(".md") or "/overlay/" in "/" + rel:       # (a file under a folder named overlay stands at another place in another tree: its links are read there, not from here)
+        if not rel.endswith(".md") or rel.startswith(elsewhere):
             continue
         here = os.path.dirname(rel)
         for n, line in prose_lines(read_bytes(root, rel).decode("utf-8", "replace")):
@@ -345,7 +347,8 @@ def private_name_matcher(digests=PRIVATE_NAME_DIGESTS):
     return holds
 
 
-def check_forbidden(root, files, allowed=FORBIDDEN_ALLOWED, digests=PRIVATE_NAME_DIGESTS):
+def check_forbidden(root, files, allowed=FORBIDDEN_ALLOWED, digests=PRIVATE_NAME_DIGESTS, vendored=None):
+    vendored = VENDORED_CODE if vendored is None else vendored
     out = []
     holds = private_name_matcher(digests)
     for rel in files:
@@ -355,7 +358,7 @@ def check_forbidden(root, files, allowed=FORBIDDEN_ALLOWED, digests=PRIVATE_NAME
             for start, end in holds.spans(low):
                 shown[start:end] = "*" * (end - start)
             out.append("%s: the path names a private planning document or repository (PRIVATE_NAME_DIGESTS; the name is hidden here)" % "".join(shown))
-        if rel.startswith("previews/") or "/previews/" in rel or rel in VENDORED_CODE:       # (vendored code is not ours: SQLite's own comments say "the other thread")
+        if rel.startswith("previews/") or "/previews/" in rel or rel in vendored:       # (vendored code is not ours: another project's own comments may say "the other thread")
             continue
         if os.path.splitext(rel)[1].lower() in TEXT_SUFFIXES_SKIPPED:
             continue
@@ -435,24 +438,23 @@ SPELLING_SKIPPED = (
     "docs/legacy/",            # extracts of the original program, kept as the original wrote them
     "third_party/",            # other people's code
 )
-_NOTICE = re.escape("This map cannot be played with these %ss." % BRITISH)    # the server's notice, which the web lobby matches word for word (protocol 21)
-# The British forms that still exist, each by place so that `x = q.<word>` anywhere else is found: the older spelling is accepted and written for one release (docs/private/REPLAYS_SERVER.md, "The match history")
-_QUOTED = r"""["'`]%s["'`]""" % BRITISH      # the key "<word>" of a seat in a match record (written next to color, read by the pages when color is missing), and the older parameter's name in code and prose
-_PARAM = r"\b%s=" % BRITISH                  # the query parameter <word>= of GET /history (still accepted), in the server, its tests and the notes
-_PROP = r"\.%s\b" % BRITISH                 # the same key read as a property
-_OBJKEY = r"\b%s:" % BRITISH                 # ... or written as an object key (a test's older record)
+_NOTICE = re.escape("This map cannot be played with these %ss." % BRITISH)    # the notice of the wire protocol, which a client matches word for word (protocol 21)
 SPELLING_KEPT = {              # file -> patterns that may keep the British word on a line
-    # the wire notice: the server's text, the lobby page that compares with it, the tests that pin it
-    "include/ants_net/protocol.hpp": [_NOTICE], "web/front/lobby_rules.js": [_NOTICE], "tests/scripts/test_web_lobby_rules.py": [_NOTICE],
-    "tests/scripts/web_lobby_rules_check.js": [_NOTICE], "tests/test_net/test_lockstep_protocols.cpp": [_NOTICE],
-    # the older spelling of the history's color: the alias in the query, the deprecated key of a record, the pages' fallback, the note, and the tests of each
-    "src/ants_server/control_history.cpp": [_QUOTED, _PARAM], "src/ants_server/history_record.cpp": [_QUOTED], "include/ants_server/control.hpp": [_PARAM],
-    "docker/nginx.conf": [_PARAM], "web/history_page.js": [_QUOTED, _PARAM, _PROP], "docs/private/REPLAYS_SERVER.md": [_QUOTED, _PARAM],
-    "tests/test_server/test_history_record.cpp": [_QUOTED], "tests/test_server/test_history_store.cpp": [_QUOTED, _PARAM],
-    "tests/test_server/test_history_service.cpp": [_QUOTED, _PARAM],
-    "tests/scripts/test_nginx_history.py": [_QUOTED, _PARAM], "tests/scripts/web_history_check.js": [_PARAM, _OBJKEY],
-    "tests/scripts/web_matches_check.py": [_QUOTED], "tests/scripts/test_web_matches.py": [_PROP, _QUOTED],
+    # the wire notice: the protocol's text and the test that pins it
+    "include/ants_net/protocol.hpp": [_NOTICE], "tests/test_net/test_lockstep_protocols.cpp": [_NOTICE],
 }
+
+# The places that only the working repository has (the older spelling of a record's key in the services, their pages and tests, and the code of other people that sits beside them) are in
+# tools/hygiene_private.py, the same tables: it adds its entries here when it is there. A tree without those files has no such file, and the tables above are all of its own.
+try:
+    import hygiene_private
+except ModuleNotFoundError as missing:
+    if missing.name != "hygiene_private":
+        raise
+else:
+    SPELLING_KEPT.update(hygiene_private.SPELLING_KEPT)
+    VENDORED_CODE.update(hygiene_private.VENDORED_CODE)
+    LINKS_READ_ELSEWHERE = LINKS_READ_ELSEWHERE + tuple(hygiene_private.LINKS_READ_ELSEWHERE)
 
 
 def check_spelling_table(root, files, kept=None):

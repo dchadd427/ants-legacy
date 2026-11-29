@@ -26,6 +26,13 @@ Work that is not released yet is written in the same template under a heading th
 `tools/release.py X.Y.Z "title"` turns that heading into "## vX.Y.Z - date - title" and refuses when there is no "## Next" or it is empty.
 -->
 
+## v0.23.2 - 2026-11-28 - No more sliding ants
+
+**For players:**
+- Ants no longer slide around after quick re-orders: every ant, yours and the others', is drawn exactly where the game has it (the sliding is off; the page's `?glide=on` brings it back for a comparison).
+
+**Details:** [commits](https://github.com/dchadd427/ants-server/compare/d62e680f...c6b4b20a)
+
 ## v0.23.1 - 2026-11-28 - Times in your own time zone
 
 **For players:**

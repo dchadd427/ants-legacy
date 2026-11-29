@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The screen that stays on while a recording plays, in a REAL browser (opt-in; see tests/scripts/test_web_wake_lock.sh, docs/PLAY_IN_BROWSER.md "The screen stays on" and web/wake_lock.js).
 
-No Docker image, no game server, no game program: the check serves the pages of web/ itself, with the fake door and the stand-in for the game of tests/scripts/web_live_check.py (Module._ants_replay_get /
+No Docker image, no game server, no game program: the check serves the pages of web/ itself, with the fake door and the stand-in for the game of tests/scripts/web_live_rig.py (Module._ants_replay_get /
 _ants_replay_do: the state of a recording, play and pause), so what it shows is the page's own part: that the REAL page calls the REAL web/wake_lock.js, that Chromium's REAL navigator.wakeLock is asked
 for while the recording plays, and that the lock is let go on pause and at the end. The calls of navigator.wakeLock.request are noted by a stand-in that runs before the page (it still makes the real call).
 It does not show a match that is played (that needs the real game: the node check tests/scripts/web_wake_lock_check.js runs the page's call with the game's answers), nor what a phone's screen does
-(a browser on a computer holds no screen). The DevTools protocol is spoken with the client of web_hidden_check.py (standard library only); the browser has its own profile and port.
+(a browser on a computer holds no screen). The DevTools protocol is spoken with the client of devtools_client.py (standard library only); the browser has its own profile and port.
 Parts (--only): replay (a recording that plays asks for the lock once, pause lets it go, play asks again, the end lets it go, "Watch again" asks again), live (a match that is watched asks while it
 plays), hidden (the tab is put behind another: Chromium drops the lock, nothing is asked while it is hidden, the page asks again when it is shown, and not when the recording was paused meanwhile),
 refused (the browser refuses the lock: the page plays on and says nothing), none (a browser with no wake lock: the page plays on, nothing is asked).
@@ -18,9 +18,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import web_live_check as live                                              # noqa: E402  (the fake door, the stand-in for the game and the waiting)
+import web_live_rig as live                                              # noqa: E402  (the fake door, the stand-in for the game and the waiting)
 from web_aspect_check import Browser, NotReachable, Tab                    # noqa: E402
-from web_hidden_check import find_browser                                  # noqa: E402
+from devtools_client import find_browser                                  # noqa: E402
 
 SPY = """
 window.__wake = { calls: [], sentinels: [], refused: [], released: 0, errors: [], unhandled: 0, all: [] };
@@ -44,7 +44,7 @@ LAST_RELEASED = "__wake.sentinels.length > 0 && __wake.sentinels[__wake.sentinel
 
 
 class WakeDoor(live.Door):
-    """The fake door of web_live_check.py, and the scripts and styles of web/ that it does not serve (the game page needs the bar's script to get as far as the call that is checked here)."""
+    """The fake door of web_live_rig.py, and the scripts and styles of web/ that it does not serve (the game page needs the bar's script to get as far as the call that is checked here)."""
 
     def route(self, h, path):
         name = path[1:]

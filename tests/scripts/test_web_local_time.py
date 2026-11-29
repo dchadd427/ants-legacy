@@ -5,7 +5,7 @@
   - the formatter RUNS (node: tests/scripts/web_local_time_check.js) in seven zones (Pacific, New York, Berlin, Kolkata, Tokyo, Auckland, UTC): the same moments as the zone's own rules give them, 12 AM and
     12 PM, the day words through the days when the clocks change, the build's Pacific stamp, the times of a schedule that a server keeps; and with a German language and a 24-hour clock on the machine;
   - every broken copy of it is noticed (tests/data/local_time_mutants.json, run on copies of the script);
-  - the game page loads it before its own code, and the image, the CI's listing and the web build carry it;
+  - the game page loads it before its own code, and the web build carries it (the image and the CI's listing of it: a tree that has them);
 The pages of the site that load it, and the scan that no page of the site writes a clock of its own, are held by tests/scripts/test_web_local_time_pages.py.
 """
 import json
@@ -18,6 +18,8 @@ import tempfile
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 SCRIPT = os.path.join(REPO, "web", "local_time.js")
 CHECK = os.path.join(REPO, "tests", "scripts", "web_local_time_check.js")
 NODE = shutil.which("node")
@@ -97,10 +99,13 @@ class TheGamePageAndTheImage(unittest.TestCase):
             self.assertIn(later, page)
             self.assertLess(tags[0].start(), page.index(later), later)
 
-    def test_the_image_the_ci_and_the_web_build_carry_the_script(self):
+    def test_the_web_build_carries_the_script(self):
+        self.assertIn('web/local_time.js" "${DIST_DIR}/"', read("build_web.sh"))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
+    def test_the_image_and_the_ci_carry_the_script(self):
         self.assertIn("COPY web/local_time.js /usr/share/nginx/html/local_time.js", read("Dockerfile"))
         self.assertRegex(read(".github", "workflows", "ci.yml"), r"hud_fullscreen\.js wake_lock\.js local_time\.js p2p\.js")
-        self.assertIn('web/local_time.js" "${DIST_DIR}/"', read("build_web.sh"))
 
 
 if __name__ == "__main__":

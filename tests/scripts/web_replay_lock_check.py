@@ -4,7 +4,7 @@ docs/PLAY_IN_BROWSER.md "The mouse in fullscreen").
 
 The game page takes the pointer lock when the player's click makes fullscreen, lets it go when fullscreen ends, and moves its own cursor by the mouse's motion, held to the picture, so that
 every edge scrolls the map. A replay (and a live match watched: the same page) was left with a free mouse; it must do what the game does, and its bar must stay clickable while the mouse
-is held. Needs the web page of this tree (`tools/web_without_docker.py -- tests/scripts/test_web_replay_lock.sh`), a Chromium-based browser, Python 3 and a recording (ANTS_CAMERA_REPLAY or
+is held. Needs the web page of this tree (`./build_web.sh`, then `tools/serve_web.py -- tests/scripts/test_web_replay_lock.sh`), a Chromium-based browser, Python 3 and a recording (ANTS_CAMERA_REPLAY or
 --replay, as for tests/scripts/test_web_camera.sh). No game server is needed: the page's `fetch('/replays/<file>')` is answered here. Headless Chrome grants the lock and its input gives the
 page the real locked motion (`movementX / movementY`, the position frozen). What it checks:
 
@@ -31,7 +31,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import web_aspect_check as aspect                                            # noqa: E402
 from web_aspect_check import Browser, NotReachable, Tab                      # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 from web_camera_check import Replay                                          # noqa: E402  (the tab with the recording, answered by the check)
 
 SPY = """

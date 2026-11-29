@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The letters of a name (hub/name_letters.py; docs/HUB_NICKNAMES.md, "The letters"; run by ./run_tests.sh --tools and the CI, with the other python tests of tests/scripts).
+"""The letters of a name (run by ./run_tests.sh --tools and the CI, with the other python tests of tests/scripts).
 
-The table is ONE file; tools/gen_name_letters.py makes the game's table (src/ants_net/name_letters_data.inc) and the page's (the generated block of web/front/name_letters.js) from it.
-  - TheGenerator: the committed outputs are what the generator makes (`--check`), and `--check` fails on an output that was edited by hand or a table that overlaps itself.
+The table is ONE table; tools/gen_name_letters.py makes the game's copy (src/ants_net/name_letters_data.inc) and the page's (the generated block of web/front/name_letters.js) from it. A tree
+that has no home of the table (the public one) holds the two copies to each other; the working repository also holds them to the table (a test of its own).
+  - TheGenerator: the committed copies are what the generator makes (`--check`), and `--check` fails on a copy that was edited by hand or a table that overlaps itself.
   - TheFont: every letter of the table is drawn by the game's font file (its own character table is read, not assumed: a letter that the file lacks would be a box in the results screen), is a Unicode
     letter, is in NFC and is no combining mark, and the table holds what the pictures promised (the Latin and Vietnamese letters, the modern Cyrillic ones) and nothing of Greek or the other scripts.
   - TheScript: web/front/name_letters.js and src/ants_net/name_rules.cpp agree with the table on every code point (tests/scripts/web_name_letters_check.js, tests/test_net/test_lobby_names.cpp N4.70).
@@ -19,9 +20,8 @@ import unicodedata
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "tools"))
-from hub import name_letters  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_name_letters  # noqa: E402
 
 FONT = os.path.join(REPO, "Original-Ants", "LibreFranklin-Medium.ttf")
@@ -29,6 +29,12 @@ WEB_FONT = os.path.join(REPO, "web", "front", "LibreFranklin-Medium.ttf")
 GENERATOR = os.path.join(REPO, "tools", "gen_name_letters.py")
 CHECK = os.path.join(REPO, "tests", "scripts", "web_name_letters_check.js")
 NODE = shutil.which("node")
+
+
+def committed_rows():
+    """[(first, last, alphabet, name)] of the game's table as it is committed (the page's block and the working repository's table are held to it by TheGenerator)"""
+    with open(os.path.join(REPO, gen_name_letters.INC), encoding="utf-8") as f:
+        return gen_name_letters.rows_of_inc(f.read())
 
 
 def font_code_points(path):
@@ -84,7 +90,7 @@ def font_code_points(path):
 
 
 def table_code_points():
-    return {cp for ranges in name_letters.ALPHABETS.values() for first, last in ranges for cp in range(first, last + 1)}
+    return {cp for first, last, _, _ in committed_rows() for cp in range(first, last + 1)}
 
 
 class TheGenerator(unittest.TestCase):
@@ -92,26 +98,32 @@ class TheGenerator(unittest.TestCase):
         run = subprocess.run([sys.executable, GENERATOR, "--check"], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
 
+    def check(self, root, *options):
+        return subprocess.run([sys.executable, GENERATOR, "--root", root, *options], capture_output=True, text=True)
+
     def test_a_table_that_was_edited_without_the_generator_fails_the_check(self):
         with tempfile.TemporaryDirectory() as root:
-            for rel in (gen_name_letters.INC, gen_name_letters.JS, "hub/name_letters.py", "hub/__init__.py"):
+            for rel in (gen_name_letters.INC, gen_name_letters.JS):
                 os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
                 shutil.copy(os.path.join(REPO, rel), os.path.join(root, rel))
-            self.assertEqual(subprocess.run([sys.executable, GENERATOR, "--check", "--root", root], capture_output=True).returncode, 0)
+            self.assertEqual(self.check(root, "--check").returncode, 0)
+            for rel, old, new in ((gen_name_letters.INC, "{0x41, 0x5A, 0}", "{0x41, 0x5B, 0}"), (gen_name_letters.JS, "[0x61, 0x7A, 0]", "[0x61, 0x7B, 0]")):
+                with self.subTest(rel):
+                    path = os.path.join(root, rel)
+                    with open(path, encoding="utf-8") as f:
+                        text = f.read()
+                    self.assertIn(old, text)
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(text.replace(old, new))
+                    self.assertEqual(self.check(root, "--check").returncode, 1)
+                    self.assertEqual(self.check(root).returncode, 0)
+                    self.assertEqual(self.check(root, "--check").returncode, 0)
             path = os.path.join(root, gen_name_letters.INC)
             with open(path, encoding="utf-8") as f:
                 text = f.read()
             with open(path, "w", encoding="utf-8") as f:
-                f.write(text.replace("{0x41, 0x5A, 0}", "{0x41, 0x5B, 0}"))
-            self.assertEqual(subprocess.run([sys.executable, GENERATOR, "--check", "--root", root], capture_output=True).returncode, 1)
-            subprocess.run([sys.executable, GENERATOR, "--root", root], capture_output=True, check=True)
-            self.assertEqual(subprocess.run([sys.executable, GENERATOR, "--check", "--root", root], capture_output=True).returncode, 0)
-            module = os.path.join(root, "hub", "name_letters.py")
-            with open(module, encoding="utf-8") as f:
-                text = f.read()
-            with open(module, "w", encoding="utf-8") as f:
-                f.write(text.replace("(0x61, 0x7A),", "(0x61, 0x7A), (0x70, 0x72),"))           # a range that overlaps another
-            run = subprocess.run([sys.executable, GENERATOR, "--check", "--root", root], capture_output=True, text=True)
+                f.write(text.replace("{0x61, 0x7A, 0},  // latin\n", "{0x61, 0x7A, 0},  // latin\n{0x70, 0x72, 0},  // latin\n"))           # a range that overlaps another
+            run = self.check(root, "--check")
             self.assertEqual(run.returncode, 1)
             self.assertIn("overlap", run.stderr)
 
@@ -128,7 +140,7 @@ class TheFont(unittest.TestCase):
             self.assertIn(cp, drawn, "U+%04X %s is not in the font" % (cp, ch))
             self.assertEqual(unicodedata.category(ch)[0], "L", "U+%04X is no letter" % cp)
             self.assertEqual(unicodedata.normalize("NFC", ch), ch, "U+%04X is not in NFC" % cp)
-        for ch in name_letters.DIGITS:
+        for ch in "0123456789":
             self.assertIn(ord(ch), drawn)
 
     def test_the_table_holds_what_was_promised_and_nothing_of_the_other_scripts(self):
@@ -137,22 +149,19 @@ class TheFont(unittest.TestCase):
             self.assertIn(ord(ch), points, ch)
         for ch in "ЁАяёЄІЇҐґЎўЂЈЉЊЋЏ":
             self.assertIn(ord(ch), points, ch)
-        for ch in "αΑאاกऀ一あ가×÷ſѠӘ\U0001f600́ ":      # Greek, Hebrew, Arabic, Thai, Devanagari, CJK, kana, Hangul, two signs, the long s, an old letter, Cyrillic Ext, an emoji, a mark, a blank
+        for ch in "αΑאاกऀ一あ가×÷ſѠӘ\U0001f600́ ":      # Greek, Hebrew, Arabic, Thai, Devanagari, CJK, kana, Hangul, two signs, the long s, an old letter, Cyrillic Ext, an emoji, a mark, a blank
             self.assertNotIn(ord(ch), points, repr(ch))
-        self.assertEqual(name_letters.alphabet("a"), "latin")
-        self.assertEqual(name_letters.alphabet("Ж"), "cyrillic")
-        self.assertIsNone(name_letters.alphabet("3"))
-        self.assertTrue(name_letters.is_digit("7") and not name_letters.is_digit("٣") and not name_letters.is_digit("77"))
         # the two alphabets share no code point
-        both = [{cp for first, last in ranges for cp in range(first, last + 1)} for ranges in name_letters.ALPHABETS.values()]
+        both = [{cp for first, last, index, _ in committed_rows() if index == which for cp in range(first, last + 1)} for which in (0, 1)]
+        self.assertTrue(both[0] and both[1])
         self.assertFalse(both[0] & both[1])
 
 
 @unittest.skipUnless(NODE, "node is not installed: the page's twin of the table is not run")
 class TheScript(unittest.TestCase):
     def test_the_page_and_the_table_agree_on_every_code_point_and_every_case(self):
-        expected = json.dumps([[first, last, index] for index, ranges in enumerate(name_letters.ALPHABETS.values()) for first, last in ranges])
-        run = subprocess.run([NODE, CHECK, expected], capture_output=True, text=True, cwd=REPO)          # (the table as this file's own module has it: the page's generated copy is held to it code point by code point)
+        expected = json.dumps([[first, last, index] for first, last, index, _ in committed_rows()])
+        run = subprocess.run([NODE, CHECK, expected], capture_output=True, text=True, cwd=REPO)          # (the table as the game has it: the page's generated copy is held to it code point by code point)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
 

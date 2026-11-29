@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Map Maker's "Start from a game map" in a REAL browser (opt-in; see tests/scripts/test_web_mapmaker_open.sh and docs/MAP_EDITOR.md).
 
-Needs the web image of this tree served by nginx (tools/web_without_docker.py builds and serves it without Docker; the game server is not needed: the page then has no list from the site and offers the
+Needs the web build of this tree served as a site serves it (`./build_web.sh`, then tools/serve_web.py; the game server is not needed: the page then has no list from the site and offers the
 six originals), a Chromium-based browser and Python 3. A throwaway headless browser opens the editor like a person:
 
   * originals   every one of the six original maps is fetched from the site's /maps/files/ and is byte for byte the file of Original-Ants/Maps (read only);
@@ -18,7 +18,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from web_aspect_check import Browser, NotReachable, Tab                      # noqa: E402
-from web_hidden_check import find_browser                                    # noqa: E402
+from devtools_client import find_browser                                    # noqa: E402
 import web_mapmaker_browser as editor                                        # noqa: E402
 
 REPO = editor.REPO

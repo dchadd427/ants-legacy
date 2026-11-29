@@ -143,6 +143,19 @@ class TheSplit(Tree):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertFalse(os.path.exists(self.data("whole_public_server_mutants.json")))
 
+    def test_a_mutant_of_an_overlay_file_is_private_because_the_exported_tree_has_the_file_under_another_name(self):
+        write(os.path.join(self.root, "export", "overlay", "web", "page.js"), "one two three five seven\n")
+        write(os.path.join(self.root, "lists", "allow.txt"), ALLOW + "tests/test_x/CMakeLists.txt\nexport/overlay/**\n")
+        spec = json.loads(SPEC)
+        spec["mutants"] = [dict(spec["mutants"][0], id="g_overlay", file="export/overlay/web/page.js")] + spec["mutants"][:1]
+        write(self.data("demo_mutants.json"), json.dumps(spec, indent=1) + "\n")
+        done = self.tool("--why", "demo")
+        self.assertIn("g_overlay", done.stdout, done.stdout + done.stderr)
+        self.assertIn("changes the overlay file export/overlay/web/page.js", done.stdout)
+        self.tool("--write", "demo")
+        self.assertEqual([m["id"] for m in json.loads(read(self.data("demo_mutants.json")))["mutants"]], ["a_public"])
+        self.assertEqual([m["id"] for m in json.loads(read(self.data("demo_server_mutants.json")))["mutants"]], ["g_overlay"])
+
     def test_a_path_on_neither_list_is_refused(self):
         spec = json.loads(SPEC)
         spec["mutants"][0]["file"] = "src/unlisted.cpp"

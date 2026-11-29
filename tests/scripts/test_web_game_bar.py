@@ -19,6 +19,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import size_limits  # noqa: E402
+from private_files import needs  # noqa: E402
 
 SCRIPT = os.path.join(REPO, "web", "game_bar.js")
 STYLE = os.path.join(REPO, "web", "game_bar.css")
@@ -32,12 +33,15 @@ def read(path):
 
 
 class TheFiles(unittest.TestCase):
-    def test_the_image_and_the_build_carry_the_files(self):
+    def test_the_web_build_carries_the_files(self):
+        self.assertIn('web/game_bar.css" "${SCRIPT_DIR}/web/game_bar.js" "${DIST_DIR}/"', read(os.path.join(REPO, "build_web.sh")))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
+    def test_the_image_carries_the_files(self):
         docker = read(os.path.join(REPO, "Dockerfile"))
         for name in ("game_bar.css", "game_bar.js"):
             self.assertEqual(docker.count("COPY web/%s /usr/share/nginx/html/%s\n" % (name, name)), 1, name)
         self.assertIn("site_nav.css site_nav.js game_bar.css game_bar.js", read(os.path.join(REPO, ".github", "workflows", "ci.yml")))
-        self.assertIn('web/game_bar.css" "${SCRIPT_DIR}/web/game_bar.js" "${DIST_DIR}/"', read(os.path.join(REPO, "build_web.sh")))
 
     def test_they_are_ascii_plain_es5_and_within_their_budget(self):
         raw = gzipped = 0

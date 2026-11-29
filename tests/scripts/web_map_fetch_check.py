@@ -6,7 +6,7 @@ the whole chain works: the game (WebAssembly) asks the page, the page fetches /m
 the game looks, and the game loads it and plays the same match as the other browser.
 
 Needs the web image of this tree served by nginx (tools/web_without_docker.py builds and serves it without Docker: `tools/web_without_docker.py -- tests/scripts/test_web_map_fetch.sh`), the native
-`ants_server` of this tree (--server), a Chromium-based browser and Python 3 (the DevTools protocol is spoken with the client of web_hidden_check.py, standard library only). The check starts the
+`ants_server` of this tree (--server), a Chromium-based browser and Python 3 (the DevTools protocol is spoken with the client of devtools_client.py, standard library only). The check starts the
 server itself, with the options of docker-compose.stack.yml (and a folder of maps of its own), and puts a small front door of its own before the site: /ws and the server's public routes (/live,
 /replays, /maps, /busy, /stats) go to the server, everything else to the site's nginx, which is what the site's nginx does in the image (here it has no server to ask: no Docker network). Parts (--only NAME):
 
@@ -35,7 +35,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from web_hidden_check import find_browser, free_port                          # noqa: E402
+from devtools_client import find_browser, free_port                          # noqa: E402
 from web_rejoin_check import Player, Server, wait_for, REPO                    # noqa: E402
 
 PARTS = ("match", "missing", "differs")

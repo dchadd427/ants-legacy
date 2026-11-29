@@ -16,6 +16,8 @@ import tempfile
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 CHECK = os.path.join(REPO, "tools", "check_version_consistency.py")
 STAMP = os.path.join(REPO, "cmake", "ants_stamp_build_id.cmake")
 RESOLVE = os.path.join(REPO, "docker", "resolve_build_id.sh")
@@ -342,6 +344,7 @@ class ResolveBuildId(unittest.TestCase):
         out, _ = self.resolve("", info)
         self.assertRegex(out, r"^[0-9]{8}-[0-9]{4}$")
 
+    @needs(".dockerignore")
     def test_docker_ignore_lets_only_head_and_refs_of_git_through(self):
         ignore = read(os.path.join(REPO, ".dockerignore")).splitlines()
         self.assertIn(".git", ignore)

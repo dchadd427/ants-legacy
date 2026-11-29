@@ -12,12 +12,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SHELL = os.path.join(REPO, "web", "shell.html")
 SCRIPT = os.path.join(REPO, "web", "hud_fullscreen.js")
 CHECK_JS = os.path.join(REPO, "tests", "scripts", "web_hud_fullscreen_check.js")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from private_files import needs  # noqa: E402
 
 
 def read(*path):
@@ -50,10 +53,13 @@ class ThePage(unittest.TestCase):
         for code in range(70, 77):
             self.assertRegex(net, r"case %d: return " % code)
 
-    def test_the_image_and_the_web_build_carry_the_script(self):
+    def test_the_web_build_carries_the_script(self):
+        self.assertIn('web/hud_fullscreen.js" "${DIST_DIR}/"', read("build_web.sh"))
+
+    @needs("Dockerfile", ".github/workflows/ci.yml")
+    def test_the_image_carries_the_script(self):
         self.assertIn("COPY web/hud_fullscreen.js /usr/share/nginx/html/hud_fullscreen.js", read("Dockerfile"))
         self.assertIn("game_bar.js hud_fullscreen.js wake_lock.js", read(".github", "workflows", "ci.yml"))
-        self.assertIn('web/hud_fullscreen.js" "${DIST_DIR}/"', read("build_web.sh"))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed: the page's code for the HUD's Fullscreen button was NOT run (tests/scripts/web_hud_fullscreen_check.js)")

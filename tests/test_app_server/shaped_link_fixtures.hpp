@@ -212,6 +212,7 @@ struct Params {
     uint8_t mode{0};                  // the room's game mode (sim::GameMode as a byte: 1 is "187", the duel)
     bool others_confirmed{true};      // the picture draws every other player's ants from the confirmed engine (ants_app/others_view.hpp), the product's picture; false: the plain predicted picture (--others predicted)
     bool others_aim{true};            // ... and an attack click names the tile where the predicted engine has the ant (off: the tile where it is drawn)
+    bool glide{false};                // the application is told --glide on (the slide and the hold of view_glide.hpp). false: it is told nothing, so that it has the product's default (off)
 };
 
 class Session {
@@ -230,6 +231,7 @@ public:
         cfg.settings_path = (scratch_root() / ("settings_" + std::to_string(++sessions_made) + ".ini")).string();
         cfg.prediction = p_.predict;
         cfg.others_confirmed = p_.others_confirmed;
+        if (p_.glide) cfg.glide = true;                                              // (never set to false: a test of the default must find the application's own)
         if (p_.local) {
             cfg.default_map_path = (maps_folder() / p_.map).string();
             cfg.play_at_once = true;

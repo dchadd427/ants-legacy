@@ -1,5 +1,5 @@
 // Runs the code that decides the name a person plays under on the web (web/front/player_name.js): nobody types a name any more; a person who is logged in with Discord plays under the login's
-// name made to fit the game's rules, everybody else under a guest name that this browser keeps. The rules of a name are the page's own (the NAME block of web/lobby.html, run here as the page has it).
+// name made to fit the game's rules, everybody else under a guest name that this browser keeps. The rules of a name are the page's own (the NAME block of web/shell.html, run here as the page has it; the front page of a site carries the same text).
 //   1. fit: the text of a login made to fit (NFKD, only printable ASCII is kept, blanks, 2 to 32 characters, nameCheck), on a table;
 //   2. fromMe: what the answer of /hub/me says, in today's shape ({name, mod}) and in the shape with an other name ({name, mod, pick, other, key}), and what it does not say;
 //   3. the guest name: six digits, the whole range of 900,000, a name that nameCheck takes as it is and that is never a computer player's, valid and invalid stored values;
@@ -8,14 +8,14 @@
 //      a login and a log out never change, a browser that refuses its storage;
 //   5. forWindow: what the page gives it (its fetch, its storage, its crypto and its clock).
 // tests/scripts/test_web_player_name.py runs this with node (the quick tier) and the mutants of tests/data/player_name_mutants.json against it.
-// usage: node web_player_name_check.js web/front/player_name.js web/lobby.html     (exit 0: every check holds; every failure is printed)
+// usage: node web_player_name_check.js web/front/player_name.js web/shell.html     (exit 0: every check holds; every failure is printed; the page is any page that has the NAME block)
 'use strict';
 const fs = require('fs');
 globalThis.AntsNameLetters = require(require('path').resolve(__dirname, '..', '..', 'web', 'front', 'name_letters.js'));       // (the letters of a name: front/name_letters.js, a script tag of the page before the script that is checked)
 
 const modulePath = process.argv[2];
-const lobbyPath = process.argv[3];
-if (!modulePath || !lobbyPath) { console.log('usage: web_player_name_check.js player_name.js lobby.html'); process.exit(2); }
+const pagePath = process.argv[3];
+if (!modulePath || !pagePath) { console.log('usage: web_player_name_check.js player_name.js shell.html'); process.exit(2); }
 
 let checks = 0;
 let failures = 0;
@@ -37,7 +37,7 @@ function between(text, begin, end, file) {
     return text.slice(from, text.lastIndexOf('\n', stop - 1) + 1);
 }
 const P = require(require('path').resolve(modulePath));
-const nameCheck = new Function(between(fs.readFileSync(lobbyPath, 'utf8'), 'NAME_BEGIN', 'NAME_END', lobbyPath) + '\nreturn nameCheck;')();
+const nameCheck = new Function(between(fs.readFileSync(pagePath, 'utf8'), 'NAME_BEGIN', 'NAME_END', pagePath) + '\nreturn nameCheck;')();
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
