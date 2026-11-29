@@ -16,9 +16,9 @@ std::array<uint8_t, 20> hmac_sha1(const uint8_t* key, size_t key_size, const uin
     } else {
         for (size_t i = 0; i < key_size; ++i) k[i] = key[i];
     }
-    std::vector<uint8_t> inner(kBlock + message_size);
+    std::vector<uint8_t> inner(kBlock);                                         // (the block's own size, the message appended: a vector made at `kBlock + message_size` has no storage if the sum wraps to 0, and GCC 15 follows that as a write at address zero)
     for (size_t i = 0; i < kBlock; ++i) inner[i] = static_cast<uint8_t>(k[i] ^ 0x36u);
-    for (size_t i = 0; i < message_size; ++i) inner[kBlock + i] = message[i];
+    inner.insert(inner.end(), message, message + message_size);
     const std::array<uint8_t, 20> inner_digest = ws_sha1(inner.data(), inner.size());
     std::vector<uint8_t> outer(kBlock + inner_digest.size());
     for (size_t i = 0; i < kBlock; ++i) outer[i] = static_cast<uint8_t>(k[i] ^ 0x5Cu);

@@ -88,7 +88,7 @@ jobs:
 
   linux_tests:
     name: Linux tests (${{ matrix.name }})
-    # pinned: the compiler under the required check changes only with this file (the default image is Ubuntu 26.04 with GCC 15 now, whose build stops under -Werror at src/ants_net/turn.cpp: a -Wstringop-overflow warning)
+    # pinned: the compiler under the required check changes only with this file (the default image has GCC 15 now, which the code also builds with)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
