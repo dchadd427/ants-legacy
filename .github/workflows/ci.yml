@@ -18,10 +18,12 @@
 # only the draft test of each job: a path filter would leave a required name waiting for ever, and the cost is held down by the quick tier alone for a draft, the cancelled runs of a pull request that
 # got a newer push, and the compiler cache. The tests that the public repository runs on macOS and Windows are not repeated here.
 #
-# The runners share the host's Docker (the socket is mounted into them), so every image, container and volume that a job makes carries the number of its run and the name of its job (`RUN_TAG`:
-# the legs of one run do not share one) and is removed by a step of the job that names exactly what the job makes, and a container is reached by its address on Docker's network, never by a
-# published port (a port is published on the host, not in the runner). Each runner has its own builder (`ants-builder-` and the runner's name), and the last step of each Docker job cuts the build
-# cache to 20 GB, so that the Mac's disk does not fill up.
+# There is one runner, so the jobs of a run (and of every other run) take turns, one at a time, in the 8 GB that Docker Desktop has on the maintainer's 16 GB Mac; nothing here assumes that two of them
+# run together, and none needs more than that memory (the numbers: docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac"). The runner shares the host's Docker (the socket is mounted into it), so
+# every image, container and volume that a job makes carries the number of its run and the name of its job (`RUN_TAG`: the legs of one run do not share one, and a re-run or a second runner, if one is
+# started, does not meet them) and is removed by a step of the job that names exactly what the job makes, and a container is reached by its address on Docker's network, never by a published port
+# (a port is published on the host, not in the runner). Each runner has its own builder (`ants-builder-` and the runner's name), and the last step of each Docker job cuts the build cache to 20 GB, so
+# that the Mac's disk does not fill up.
 #
 # Every action is pinned by the commit of its release (the release is in the comment after it; Dependabot raises the pair, .github/dependabot.yml).
 #
@@ -477,7 +479,7 @@ jobs:
           docker buildx prune --builder "ants-builder-$RUNNER_NAME" --max-used-space 20gb -f
           docker builder prune --max-used-space 20gb -f
 
-  # The other leg of the required check "Web (Docker images)", side by side with the web image: the game server's image, the chat hub's image and the stack files.
+  # The other leg of the required check "Web (Docker images)", next to the web image (the runner takes one after the other): the game server's image, the chat hub's image and the stack files.
   # The time limit is 1.5 times what the leg took on the Mac (cold, no layer cache, an idle Docker Desktop): the three builds 263 seconds and the checks 7, 270 in all, rounded up to the minute.
   web_stack:
     name: Web leg (the server and hub images, the stack files)

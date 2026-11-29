@@ -1160,6 +1160,38 @@
    "new": "    timeout-minutes: 90\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_every_job_has_a_time_limit_and_the_matrices_do_not_stop_at_the_first_failure"
+  },
+  {
+   "id": "the_runner_script_starts_two_runners_by_default",
+   "file": "tools/private/runner_mac.sh",
+   "old": "COUNT=1\nTOKEN=\"\"",
+   "new": "COUNT=2\nTOKEN=\"\"",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_a_token_from_the_standard_input_registers_the_runner_through_the_environment_and_the_container_that_stays_has_none"
+  },
+  {
+   "id": "the_runner_script_wants_12_gb_of_docker_desktop",
+   "file": "tools/private/runner_mac.sh",
+   "old": "MIN_MEMORY=8000000000",
+   "new": "MIN_MEMORY=12000000000",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_does_not_call_a_folder_unshared_when_the_mount_failed_for_another_reason_and_checks_the_memory"
+  },
+  {
+   "id": "the_runner_script_lets_7_gb_of_docker_desktop_pass",
+   "file": "tools/private/runner_mac.sh",
+   "old": "MIN_MEMORY=8000000000",
+   "new": "MIN_MEMORY=7000000000",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_does_not_call_a_folder_unshared_when_the_mount_failed_for_another_reason_and_checks_the_memory"
+  },
+  {
+   "id": "status_is_silent_about_two_runners_in_8_gb",
+   "file": "tools/private/runner_mac.sh",
+   "old": "-gt 1 ]; then\n        echo \"NOTE: $(names",
+   "new": "-gt 2 ]; then\n        echo \"NOTE: $(names",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_status_says_when_there_are_more_runners_than_the_memory_of_docker_desktop_fits"
   }
  ]
 }

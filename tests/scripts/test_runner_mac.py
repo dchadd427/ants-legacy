@@ -5,7 +5,8 @@ It is run here against a stand-in `docker` that records what it was asked and an
 (a secret of the person who types it) goes to one throwaway container through the environment and nowhere else (not an argument, not a file, not the log, not the containers that stay); a
 runner that is registered starts again, and an update replaces its container, without a token; a count, a missing Docker and a running job are refused or told; the containers have what the
 workflow's jobs need (the labels, the Docker socket, a work volume and a state volume of their own, the restart policy); the image is the one that tools/private/runner/Dockerfile pins by digest;
-`doctor` finds a folder that Docker Desktop shares with the containers, and too little memory; and `prune` cuts the build caches.
+one runner is started unless more are asked for (Docker Desktop's 8 GB fit one job at a time); `doctor` finds a folder that Docker Desktop shares with the containers, and less memory than 8 GB; and `prune` cuts the
+build caches.
 
 Nothing here is public: the exported tree has neither the script nor this test.
 """
@@ -32,7 +33,12 @@ case "$1" in
         case "$*" in
             *MemTotal}}) cat "$FAKE_DIR/memory" 2>/dev/null || echo 17179869184 ;;
             "info") ;;
-            *) echo "Docker Desktop: 10 processors and 8319438848 bytes of memory" ;;
+            *)                                                                              # (the format that the script asks for, with the processors and the memory that this Docker Desktop has)
+                text="${*#info --format }"
+                mem="$(cat "$FAKE_DIR/memory" 2>/dev/null || echo 17179869184)"
+                text="${text//\{\{.NCPU\}\}/10}"
+                echo "${text//\{\{.MemTotal\}\}/$mem}"
+                ;;
         esac
         ;;
     pull) ;;
@@ -125,28 +131,46 @@ class TheRunnerScript(unittest.TestCase):
                 with open(os.path.join(folder, name), "rb") as f:
                     self.assertNotIn(TOKEN.encode(), f.read(), os.path.join(folder, name))
 
+    def containers_started(self):
+        return [re.search(r"--name (\S+)", c).group(1) for c in self.calls() if c.startswith("run -d ")]
+
+    def assert_runner_containers(self, count):
+        launches = [c for c in self.calls() if c.startswith("run -d ")]
+        self.assertEqual(len(launches), count)
+        for k, line in enumerate(launches, 1):
+            for needle in ("--restart unless-stopped", "--name ants-ci-runner-%d" % k, "-e RUNNER_NAME=ants-mac-%d" % k, "-e LABELS=ants-mac", "-v /var/run/docker.sock:/var/run/docker.sock",
+                           "-v ants-ci-state-%d:/runner-state" % k, "-v ants-ci-work-%d:/_work" % k, "-e CONFIGURED_ACTIONS_RUNNER_FILES_DIR=/runner-state", "-e DISABLE_AUTOMATIC_DEREGISTRATION=true"):
+                self.assertIn(needle, line)
+            self.assertNotIn("RUNNER_TOKEN", line)
+
     def test_the_script_is_executable_and_stops_at_the_first_failure(self):
         self.assertTrue(os.access(SCRIPT, os.X_OK))
         self.assertEqual(subprocess.run(["bash", "-n", SCRIPT], capture_output=True).returncode, 0)
         with open(SCRIPT, encoding="utf-8") as f:
             self.assertIn("set -euo pipefail", f.read())
 
-    def test_a_token_from_the_standard_input_registers_the_runners_through_the_environment_and_the_containers_that_stay_have_none(self):
+    def test_a_token_from_the_standard_input_registers_the_runner_through_the_environment_and_the_container_that_stays_has_none(self):
         done = self.run_script("start", stdin=TOKEN + "\n")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(self.events(), ["register: the token came in the environment"] * 2)
-        launches = [c for c in self.calls() if c.startswith("run -d ")]
-        self.assertEqual(len(launches), 2)
-        for k, line in enumerate(launches, 1):
-            for needle in ("--restart unless-stopped", "--name ants-ci-runner-%d" % k, "-e RUNNER_NAME=ants-mac-%d" % k, "-e LABELS=ants-mac", "-v /var/run/docker.sock:/var/run/docker.sock",
-                           "-v ants-ci-state-%d:/runner-state" % k, "-v ants-ci-work-%d:/_work" % k, "-e CONFIGURED_ACTIONS_RUNNER_FILES_DIR=/runner-state", "-e DISABLE_AUTOMATIC_DEREGISTRATION=true"):
-                self.assertIn(needle, line)
-            self.assertNotIn("RUNNER_TOKEN", line)
+        self.assertEqual(self.events(), ["register: the token came in the environment"])
+        self.assertEqual(self.containers_started(), ["ants-ci-runner-1"])                 # (one runner unless more are asked for: the jobs run one after another in Docker Desktop's 8 GB)
+        self.assert_runner_containers(1)
         registrations = [c for c in self.calls() if c.startswith("run --rm ") and c.endswith(" true")]
-        self.assertEqual(len(registrations), 2)
+        self.assertEqual(len(registrations), 1)
         for line in registrations:
             self.assertRegex(line, r"(^| )-e RUNNER_TOKEN( |$)")                          # (the name only: the value is the script's environment, not an argument)
             self.assertNotIn("RUNNER_TOKEN=", line)
+        self.assert_no_token_anywhere(done)
+
+    def test_a_count_starts_that_many_runners_each_with_a_name_and_volumes_of_its_own(self):
+        done = self.run_script("start", "--count", "2", stdin=TOKEN + "\n")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.events(), ["register: the token came in the environment"] * 2)
+        self.assertEqual(self.containers_started(), ["ants-ci-runner-1", "ants-ci-runner-2"])
+        self.assert_runner_containers(2)
+        self.assertIn("Docker Desktop's 8 GB fit one", done.stderr)                        # (more than one runner is told what it needs; the one runner of the default is not)
+        self.assertNotIn("8 GB fit one", self.run_script("start", "--count", "1").stderr)
+        self.assertEqual(len([c for c in self.calls() if c.startswith("run --rm ") and c.endswith(" true")]), 2)
         self.assert_no_token_anywhere(done)
 
     def test_a_token_is_never_an_argument_it_is_asked_for_with_nothing_shown_and_taken_from_the_input(self):
@@ -175,13 +199,13 @@ class TheRunnerScript(unittest.TestCase):
         again = self.run_script("start")                                                  # (no token, no keyboard: it must not ask)
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertEqual(self.events(), [])
-        self.assertEqual(len([c for c in self.calls() if c.startswith("start ")]), 2)
+        self.assertEqual([c for c in self.calls() if c.startswith("start ")], ["start ants-ci-runner-1"])
         self.assertEqual([c for c in self.calls() if c.startswith("run -d ")], [])
         os.remove(os.path.join(self.fake, "containers"))                                  # (the containers were deleted, the state volumes were not)
         os.remove(os.path.join(self.fake, "calls"))
         remade = self.run_script("start")
         self.assertEqual(remade.returncode, 0, remade.stdout + remade.stderr)
-        self.assertEqual(len([c for c in self.calls() if c.startswith("run -d ")]), 2)
+        self.assertEqual(len([c for c in self.calls() if c.startswith("run -d ")]), 1)
         self.assertEqual(self.events(), [])
 
     def test_a_runner_that_is_not_registered_and_has_no_token_is_refused_before_anything_starts(self):
@@ -221,20 +245,20 @@ class TheRunnerScript(unittest.TestCase):
     def test_an_update_replaces_the_containers_without_a_token_and_waits_for_a_job(self):
         self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
         os.remove(os.path.join(self.fake, "calls"))
-        self.touch("busy-ants-ci-runner-2")
+        self.touch("busy-ants-ci-runner-1")
         refused = self.run_script("update")
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("running a job", refused.stderr)
         self.assertEqual([c for c in self.calls() if c.startswith("rm ") or c.startswith("run ")], [])
         forced = self.run_script("update", "--force")
         self.assertEqual(forced.returncode, 0, forced.stdout + forced.stderr)
-        self.assertEqual(len([c for c in self.calls() if c.startswith("run -d ")]), 2)
+        self.assertEqual(len([c for c in self.calls() if c.startswith("run -d ")]), 1)
         self.assertEqual(len([c for c in self.calls() if c.startswith("pull ")]), 1)
         self.assertNotIn("register: no token", self.events())
         self.assert_no_token_anywhere(refused, forced)
 
     def test_stop_keeps_the_runners_and_remove_deletes_them_with_their_volumes(self):
-        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
+        self.assertEqual(self.run_script("start", "--count", "2", stdin=TOKEN + "\n").returncode, 0)
         os.remove(os.path.join(self.fake, "calls"))
         self.assertEqual(self.run_script("stop").returncode, 0)
         self.assertEqual([c for c in self.calls() if c.startswith("stop ")], ["stop ants-ci-runner-1", "stop ants-ci-runner-2"])
@@ -244,14 +268,22 @@ class TheRunnerScript(unittest.TestCase):
         self.assertTrue(any(c.startswith("volume rm ants-ci-work-2 ants-ci-state-2") for c in self.calls()))
         self.assertIn("rm -f ants-ci-runner-1", self.calls())
 
-    def test_status_says_which_runner_has_a_job(self):
+    def test_status_says_which_runner_has_a_job_and_expects_one_runner(self):
         self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
         self.touch("busy-ants-ci-runner-1")
         done = self.run_script("status")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("ants-ci-runner-1: running, since 2026-01-01T00:00:00Z; RUNNING A JOB", done.stdout)
-        self.assertIn("ants-ci-runner-2: running, since 2026-01-01T00:00:00Z\n", done.stdout)
+        self.assertIn("one runner takes the jobs one after another, and 8 GB fit it", done.stdout)
+        self.assertNotIn("NOTE", done.stdout)
         self.assertEqual(self.run_script("status").returncode, 0)
+
+    def test_status_says_when_there_are_more_runners_than_the_memory_of_docker_desktop_fits(self):
+        self.assertEqual(self.run_script("start", "--count", "2", stdin=TOKEN + "\n").returncode, 0)
+        done = self.run_script("status")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("ants-ci-runner-2: running, since 2026-01-01T00:00:00Z\n", done.stdout)
+        self.assertIn("NOTE: 2 runners are there", done.stdout)
 
     def test_the_image_is_the_one_that_the_dockerfile_of_the_runner_pins_by_digest_and_every_container_starts_from_it(self):
         with open(os.path.join(REPO, "tools", "private", "runner", "Dockerfile"), encoding="utf-8") as f:
@@ -261,7 +293,7 @@ class TheRunnerScript(unittest.TestCase):
         pulls = [c for c in self.calls() if c.startswith("pull ")]
         self.assertEqual(pulls, ["pull " + pinned])
         launches = [c for c in self.calls() if c.startswith("run -d ")]
-        self.assertEqual(len(launches), 2)
+        self.assertEqual(len(launches), 1)
         for line in launches:
             self.assertTrue(line.endswith(" " + pinned), line)
         self.assertEqual(self.run_script("update").returncode, 0)
@@ -297,15 +329,20 @@ class TheRunnerScript(unittest.TestCase):
         self.assertEqual(unsure.stdout.count("could not tell whether"), 5)
         self.assertNotIn("is not shared", unsure.stdout)
         os.remove(os.path.join(self.fake, "broken"))
-        self.touch("memory", "8319438848\n")
+        self.touch("memory", "7300000000\n")                                              # (a Docker Desktop at 7 GB)
         small = self.run_script("doctor")
         self.assertEqual(small.returncode, 1, small.stdout + small.stderr)
-        self.assertIn("12 GB or more", small.stdout)
+        self.assertIn("needs 8 GB", small.stdout)
+        self.assertNotIn("12 GB", small.stdout)
+        self.touch("memory", "8319438848\n")                                              # (what Docker Desktop at 8 GB reports: it fits one runner)
+        enough = self.run_script("doctor")
+        self.assertEqual(enough.returncode, 0, enough.stdout + enough.stderr)
+        self.assertIn("8 GB fits one runner", enough.stdout)
         self.touch("memory", "12884901888\n")
         self.assertEqual(self.run_script("doctor").returncode, 0)
 
     def test_prune_cuts_the_cache_of_each_runners_builder_and_of_dockers_own_and_a_runner_without_a_builder_is_no_error(self):
-        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
+        self.assertEqual(self.run_script("start", "--count", "2", stdin=TOKEN + "\n").returncode, 0)
         os.remove(os.path.join(self.fake, "calls"))
         done = self.run_script("prune")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

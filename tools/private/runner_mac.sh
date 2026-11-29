@@ -2,7 +2,7 @@
 # The CI runner of the work repository, on the maintainer's Mac: a Linux GitHub Actions runner in a Docker container on Docker Desktop (every job of .github/workflows/ci.yml says
 # `runs-on: [self-hosted, linux, ants-mac]`). docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac", is the home of the steps and of what to do when it does not run.
 #
-#   tools/private/runner_mac.sh start [--count N]   register N runners (default 2) and start their containers. The registration token of the repository (Settings > Actions > Runners >
+#   tools/private/runner_mac.sh start [--count N]   register N runners (default 1: Docker Desktop's 8 GB fit one job at a time) and start their containers. The registration token of the repository (Settings > Actions > Runners >
 #                                                   New self-hosted runner) is asked for with nothing shown as you type, or read from the standard input (`pbpaste | tools/private/runner_mac.sh start`);
 #                                                   it is never an argument (an argument stays in the shell's history and in the list of processes)
 #   tools/private/runner_mac.sh update [--force]    start the containers again from the pinned image (they keep their registration: no token)
@@ -33,8 +33,8 @@ CACHE_CAP="${ANTS_RUNNER_CACHE_CAP:-20gb}"
 PREFIX="ants-ci-runner"
 LABELS="ants-mac"                       # (the runner adds self-hosted, Linux and the architecture itself)
 SHARED_BY_DEFAULT="/Users /Volumes /private /tmp /var/folders"     # (the folders that Docker Desktop for Mac shares until it is told not to)
-MIN_MEMORY=12000000000                  # (bytes: what the runners need to compile side by side)
-COUNT=2
+MIN_MEMORY=8000000000                   # (bytes: what one runner needs to compile; Docker Desktop's 8 GB setting reports a little more, 8319438848)
+COUNT=1
 TOKEN=""
 
 die() { echo "runner_mac.sh: $*" >&2; exit 1; }
@@ -108,6 +108,7 @@ cmd_start() {
         esac
     done
     case "$COUNT" in [1-4]) ;; *) die "--count is a number from 1 to 4" ;; esac
+    if [ "$COUNT" -gt 1 ]; then echo "NOTE: $COUNT runners compile side by side, and Docker Desktop's 8 GB fit one: give it more memory (Settings > Resources > Memory) before the jobs start" >&2; fi
     need_docker
     docker pull "$IMAGE" >/dev/null
     for k in $(seq 1 "$COUNT"); do
@@ -170,8 +171,11 @@ cmd_stop() {
 cmd_status() {
     local name state
     need_docker
-    docker info --format "Docker Desktop: {{.NCPU}} processors and {{.MemTotal}} bytes of memory for all containers (the runners build side by side: 12 GB or more is advised)"
+    docker info --format "Docker Desktop: {{.NCPU}} processors and {{.MemTotal}} bytes of memory for all containers (one runner takes the jobs one after another, and 8 GB fit it)"
     [ -n "$(names)" ] || { echo "there is no runner container: \`$0 start\`"; return 0; }
+    if [ "$(names | wc -l | tr -d ' ')" -gt 1 ]; then
+        echo "NOTE: $(names | wc -l | tr -d ' ') runners are there, and they compile side by side: Docker Desktop's 8 GB fit one (\`stop --remove\`, then \`start\` with no count, makes one)"
+    fi
     for name in $(names); do
         state="$(docker inspect --format '{{.State.Status}}, since {{.State.StartedAt}}' "$name")"
         if busy "$name"; then state="$state; RUNNING A JOB"; fi
@@ -201,10 +205,10 @@ cmd_doctor() {
     fi
     memory="$(docker info --format '{{.MemTotal}}')"
     if [ "$memory" -lt "$MIN_MEMORY" ]; then
-        echo "WARNING: Docker Desktop has $memory bytes of memory; the runners compile side by side and need 12 GB or more (Settings > Resources > Memory)"
+        echo "WARNING: Docker Desktop has $memory bytes of memory; a runner needs 8 GB to compile (Settings > Resources > Memory; 8 GB fits one runner, which takes the jobs one after another)"
         bad=1
     else
-        echo "ok: $memory bytes of memory"
+        echo "ok: $memory bytes of memory (8 GB fits one runner)"
     fi
     [ "$bad" = 0 ] || return 1
     echo "Docker Desktop shares no folder with the runners, and has the memory."

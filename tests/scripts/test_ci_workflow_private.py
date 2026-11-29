@@ -371,7 +371,7 @@ class TheImageLegs(unittest.TestCase):
             self.assertNotIn("--all", "\n".join(last), "the internal images of the builder are not pruned")
 
     def test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches(self):
-        """Two legs of a run (`web_image`, `web_stack`, `image_files`) and two runs of a leg (the two runners, a re-run) share the host's Docker: the cleanup of one must not remove what another is using (a
+        """Two legs of a run (`web_image`, `web_stack`, `image_files`) and two runs of a leg (a re-run, a run of another pull request, a second runner if one is started) share the host's Docker: the cleanup of one must not remove what another is using (a
         container that a test of the other leg is asking, an image that it has just built). Each leg has a tag of its own (the run's numbers and the job's name), and each filter of its last steps names what its own steps
         make: here every filter of every leg and run is tried against every name that every other leg and run makes, and against its own (it must take all of them, or something is left behind)."""
         def tag_of(job, run, attempt):
@@ -561,6 +561,18 @@ class Documents(unittest.TestCase):
             self.assertIn(needle, self.deploy)
         self.assertTrue(os.access(os.path.join(REPO, "tools", "private", "runner_mac.sh"), os.X_OK))
         self.assertNotIn("cutover/ci.yml", self.readme + self.deploy + self.agents, "the staged workflow is the live one now")
+
+    def test_the_page_of_the_runner_says_one_runner_at_the_8_gb_that_docker_desktop_has_and_the_script_agrees(self):
+        """The Mac has 16 GB and Docker Desktop stays at 8: one runner, jobs one after another. The page and the workflow's header say it, and `doctor` of the script warns below the same 8 GB (the script's own
+        tests, test_runner_mac.py, hold its default and its threshold)."""
+        self.assertNotIn("12 GB or more", self.deploy)
+        self.assertNotIn("ants-mac-2", self.deploy)
+        self.assertIn("one runner", self.deploy)
+        self.assertIn("8 GB", self.deploy)
+        self.assertIn("one runner", WORKFLOW.text)
+        with open(os.path.join(REPO, "tools", "private", "runner_mac.sh"), encoding="utf-8") as f:
+            threshold = int(re.search(r"(?m)^MIN_MEMORY=(\d+)", f.read()).group(1))
+        self.assertTrue(7.5e9 < threshold <= 8.2e9, threshold)                              # (Docker Desktop's 8 GB setting reports 8.3 GB and passes; a 7 GB one reports about 7.3 and does not)
 
     def test_the_documents_and_the_workflow_say_the_same_of_the_required_checks_and_of_the_plan_that_they_need(self):
         """The branch protection of a private repository needs a paid plan: the workflow's header, the page of the runner and the rules of AGENTS.md all say that the five checks are required once the plan allows it, and name them."""
