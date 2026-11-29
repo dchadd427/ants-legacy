@@ -38,7 +38,7 @@ The maintainer's rule: no tool changes, re-saves, repairs, re-renders or deletes
 
 **Releasing.** `tools/release.py X.Y.Z "title" [--date YYYY-MM-DD] [--dry-run]` writes `VERSION`, turns the top `## Next` section of `CHANGELOG.md` (the draft that the release's own pull request holds, see below) into `## vX.Y.Z - date - title`, updates the README's version line, and runs `tools/check_version_consistency.py` (before and after; it refuses, with a message and with nothing written, when there is no draft or the files disagree). `--dry-run` shows the diff; `--open-pr [--try TEXT ...] [--draft]` then runs `gh pr create` with the title and the entry. The tool is tested on scratch copies of the files (`tests/scripts/test_release_tool.py`).
 
-The light checks of a pull request, the deploy and the base images are described in the documentation of the deploy.
+The light checks of a pull request, the deploy, the base images and what follows a release (its copy to the public repository) are described in the documentation of the deploy.
 
 ## Version policy
 

@@ -1,6 +1,6 @@
-# The private workflow of the work repository (Linux only), staged here until the cutover of the repository split: it is not under .github/workflows, so it never runs. At the cutover it takes the
-# place of .github/workflows/ci.yml, and the five-platform workflow (Linux, macOS, two Windows, Web) goes to the public repository as its overlay file (export/overlay/.github/workflows/ci.yml), where
-# the platforms are free. Until then the live file runs today's five checks, and its "Export dry run" job is the one job of this file that already runs (the same steps). What this file runs is what only
+# The private workflow of the work repository (Linux only), staged here for the day the work repository is made private: it is not under .github/workflows, so it never runs. The five-platform workflow
+# (Linux, macOS, two Windows, Web) is also the public repository's, as its overlay file (export/overlay/.github/workflows/ci.yml), where the platforms are free. The work repository is public for now,
+# so the live file keeps running the same five checks; on the day it is made private, this file takes its place. The live file's "Export dry run" job is the one job of this file that already runs (the same steps). What this file runs is what only
 # this repository has: the quick tier, the dry run of the export, the tests of the game server and the site by label and by file, the server's script suites, and the images. The public tree's own
 # tests run in the public repository: this repository's pull requests find a break of the public tree through the dry run, which builds the tree and runs its quick tier.
 #

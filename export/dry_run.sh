@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The dry run of the export: the check that a change made here does not break the public tree. It is the "Export dry run" job of the CI (.github/workflows/ci.yml now; export/cutover/ci.yml
-# when the workflows are split) and can be run by hand.
+# The dry run of the export: the check that a change made here does not break the public tree. It is the "Export dry run" job of the CI (.github/workflows/ci.yml; export/cutover/ci.yml
+# when the work repository is made private) and can be run by hand.
 #
 #   bash export/dry_run.sh [DIR]      DIR: where the tree is made (default: a new folder under $RUNNER_TEMP, else $TMPDIR, else /tmp)
 #

@@ -2,10 +2,10 @@
 """The work repository's own CI workflows keep their promises (run by ./run_tests.sh --fast and by the CI). The public repository's workflow (the five platforms, as export/overlay/.github/workflows/ci.yml, and
 as .github/workflows/ci.yml in the exported tree) is held by tests/scripts/test_ci_workflow.py; its machinery is tests/scripts/ci_workflow.py. Two files are held here:
 
-  - the LIVE workflow, .github/workflows/ci.yml: until the cutover of the repository split it is still today's five-platform workflow (main's branch protection needs its five names) with the dry run of the
+  - the LIVE workflow, .github/workflows/ci.yml: while this repository is public it is the five-platform workflow (main's branch protection needs its five names) with the dry run of the
     export added. Its platform jobs are held by the same checks as the public file's (the legs, the names, the small jobs, ctest, the light answers, the swallowed failures) and are held to be the public
     file's (the same legs, and the jobs that no part of this repository touches word for word); what is its own is held here: the web image legs and the image check, the documents that name the pipeline
-  - the STAGED workflow, export/cutover/ci.yml, which never runs (it is not under .github/workflows) and takes the live one's place at the cutover: Linux only, with the quick tier, the dry run of the export,
+  - the STAGED workflow, export/cutover/ci.yml, which never runs (it is not under .github/workflows) and takes the live one's place on the day this repository is made private: Linux only, with the quick tier, the dry run of the export,
     the tests that CMake labels `private`, the server's script suites, the python tests of the private files, and the images. Held as the live one is, and by what its legs run: the label that picks the
     ctest tests, the files that its python slices pick, the parts of the script suite
 
@@ -49,7 +49,7 @@ def names_of(workflow):
 
 
 class TheLiveWorkflow(unittest.TestCase):
-    """.github/workflows/ci.yml: what main's branch protection needs of it, until the cutover."""
+    """.github/workflows/ci.yml: what main's branch protection needs of it while this repository is public."""
 
     def test_the_five_required_job_names_and_the_jobs(self):
         names = names_of(LIVE)
@@ -90,7 +90,7 @@ class TheLiveWorkflow(unittest.TestCase):
 
     def test_the_legs_run_the_server_script_suites_and_the_export_lists_that_the_public_workflow_leaves_to_this_one(self):
         """The public workflow runs the game's suites only; what only this repository has (the server's end-to-end script, the lists of the export) is run by the legs of the live file, as ./run_tests.sh
-        runs it (the staged workflow's legs do it after the cutover)."""
+        runs it (the staged workflow's legs do it once it has taken the live one's place)."""
         for job in ("linux_tests", "macos_tests"):
             block = "\n".join(LIVE.job_block(job))
             for needle in ("tests/scripts/test_ants_server.sh --list-parts", "tests/scripts/test_ants_server.sh --part"):
@@ -100,7 +100,7 @@ class TheLiveWorkflow(unittest.TestCase):
             self.assertIn(needle, linux)
 
     def test_the_platform_jobs_are_the_public_workflows_apart_from_what_only_this_repository_has(self):
-        """The five-platform jobs run here until the cutover, where they become the public workflow: their legs are the public file's (the same ids, names, parts, systems and slices), so that a leg
+        """The five-platform jobs run here as they run in the public repository: their legs are the public file's (the same ids, names, parts, systems and slices), so that a leg
         that one gets and the other does not is found. The public file's tests (and the live file's, below) hold what each leg does."""
         if not yaml:
             self.skipTest("PyYAML is needed")
@@ -231,8 +231,8 @@ class TheImageLegs(unittest.TestCase):
 
 
 class TheWorkflowsShareTheirJobs(unittest.TestCase):
-    """The staged workflow's image jobs and its dry run are the live ones, word for word (the comments apart): the live file is the one that runs and that people edit before the cutover, so a change to
-    one of these jobs that the staged file did not get would be lost at the cutover."""
+    """The staged workflow's image jobs and its dry run are the live ones, word for word (the comments apart): the live file is the one that runs and that people edit until the staged one takes its place, so a change to
+    one of these jobs that the staged file did not get would be lost then."""
 
     def test_the_image_jobs_and_the_dry_run_are_the_same_in_both(self):
         for job in SHARED_JOBS:
