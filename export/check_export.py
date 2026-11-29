@@ -211,7 +211,7 @@ FORBIDDEN_PATHS = collections.OrderedDict([       # paths that no exported tree 
     ('site-folders', re.compile(r'^(?:web/home/|web/site/|imgconv/|ai_skills/|docs/private/)')),
     ('private-hooks', re.compile(r'(?:^|/)private\.cmake$|_private\.(?:py|sh)$')),
     ('private-data', re.compile(r'^tests/data/bot_names_blocklist')),
-    ('private-tools', re.compile(r'^tools/(?:web_without_docker|changelog_to_html|seo_files|map_pages|make_ai_skills|image_files_diff|image_manifest|link_inputs|relink_outputs|front_page_art|ant_models)')),
+    ('private-tools', re.compile(r'^tools/(?:private/|web_without_docker|changelog_to_html|seo_files|map_pages|make_ai_skills|image_files_diff|image_manifest|link_inputs|relink_outputs|front_page_art|ant_models)')),
 ])
 _NOT_A_PLACEHOLDER = r'(?!(?i:changeme|change-me|example|placeholder|your|password|passwd|secret|xxx|redacted|dummy|none|null|undefined|true|false|string)|[$<{%*.])'    # the start of a value that is not one: a made-up word, or a reference (`$X`, `<x>`, `{x}`, `%s`)
 _HOME_PLACEHOLDER = r'(?i:user|username|you|yourname|your-name|me|someone|name|example|runner|shared|public|default)'                                                  # a folder name that is no person's

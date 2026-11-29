@@ -92,7 +92,7 @@ cmake --build build_e2e
 
 Every pull request, every push to `main`, and every manual run is built and tested by GitHub Actions (`.github/workflows/ci.yml`). A newer push to a branch or pull request cancels the run of the older one.
 
-The five jobs of the table below are the checks that `main` requires, as [`WORKFLOW.md`](WORKFLOW.md#branches-pull-requests-and-releases) describes; CI does not deploy.
+The five jobs of the table below are the checks that `main` requires, as [`WORKFLOW.md`](WORKFLOW.md#branches-pull-requests-and-releases) describes; CI does not deploy. The table is the public repository's workflow; the repository where the work is done is private, and its own workflow (Linux only, on the maintainer's machine) is in the documentation of the deploy.
 
 The jobs run side by side, and the slowest Windows leg decides how long a run takes. On Linux and macOS the time is in the tests, not in the build (the compiler caches make a build a minute), so their work is shared between jobs that run at the same time, the legs (`Linux tests (...)`, `macOS tests (...)`; a Windows compiler has two, which both build everything, as a build takes 13 to 22 minutes there), and each required name is a small job that fails when a leg behind it failed, was cancelled or did not run, or when the first job failed. The first job, "Which checks does this change need?", decides on the light checks: a pull request of documents, web pages and their tests only skips the macOS and Windows legs (their names still report).
 

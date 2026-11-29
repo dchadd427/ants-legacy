@@ -545,7 +545,7 @@ class TheImageAndTheCi(PageCase):
         ci = read(".github", "workflows", "ci.yml")
         self.assertNotIn("four.html page", ci)
         self.assertIn("ls -l index.html play.html lobby.html", ci)
-        self.assertIn("python3 tests/scripts/web_routes_check.py --web http://127.0.0.1:18080/", ci)
+        self.assertIn("python3 tests/scripts/web_routes_check.py --web http://$site/", ci)                  # (the address of the nginx container on Docker's network: the runners are containers, a published port would be the host's)
 
     def test_the_local_build_packs_the_lobby_and_the_game_page_s_own_path(self):
         self.assertIn('"${DIST_DIR}/play.html"', read("build_web.sh"))

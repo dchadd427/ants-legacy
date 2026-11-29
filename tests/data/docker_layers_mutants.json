@@ -516,8 +516,8 @@
   {
    "id": "ci_image_check_continues_on_error",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Image files unchanged by a Dockerfile change\n    runs-on: ubuntu-latest\n",
-   "new": "    name: Image files unchanged by a Dockerfile change\n    runs-on: ubuntu-latest\n    continue-on-error: true\n",
+   "old": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-mac]\n",
+   "new": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-mac]\n    continue-on-error: true\n",
    "test": "python3 tests/scripts/test_image_files_diff.py",
    "expect": "test_it_cannot_be_made_to_pass"
   },

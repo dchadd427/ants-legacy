@@ -276,6 +276,7 @@ tools/link_inputs.py
 tools/make_ai_skills.py
 tools/map_page_slugs.json
 tools/map_pages.py
+tools/private/**
 tools/relink_outputs.sh
 tools/seo_files.py
 tools/web_without_docker.py
@@ -335,6 +336,7 @@ tests/scripts/test_ci_light_private.py
 tests/scripts/test_ci_workflow_private.py
 tests/scripts/test_name_letters_hub.py
 tests/scripts/test_release_tool_site.py
+tests/scripts/test_runner_mac.py
 tools/hygiene_private.py
 tools/size_limits_private.py
 tools/ci_light_private.sh

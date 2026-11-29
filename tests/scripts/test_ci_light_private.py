@@ -5,7 +5,7 @@ What is held here:
   - the files of the light kinds that a program of the jobs a light pull request skips reads are listed in tools/ci_light_private.sh, and each is full (NATIVE_READS says who reads it); a scan of the
     sources (C++, the shell suites, the node checks and the page harness) finds a read that is not listed;
   - the pages that no skipped job reads stay light, and the files of the game server, the hub, the images and the stack are full;
-  - what the workflow runs for each kind of change (the jobs that a light answer skips).
+  - what the public workflow (the five platforms, export/overlay/.github/workflows/ci.yml) runs for each kind of change (the jobs that a light answer skips).
 """
 import os
 import re
@@ -114,7 +114,7 @@ class ThePagesAndFilesOfTheSite(base.Rig, unittest.TestCase):
     def test_the_jobs_that_run_for_each_kind_of_change(self):
         sys.path.insert(0, HERE)
         import ci_workflow as workflow
-        doc = workflow.Workflow(os.path.join(REPO, ".github", "workflows", "ci.yml")).doc                  # (the live workflow: the one whose jobs run for a change)
+        doc = workflow.Workflow(os.path.join(REPO, "export", "overlay", ".github", "workflows", "ci.yml")).doc                  # (the public workflow: the five platforms, which is where the light answer skips jobs)
         every = list(doc["jobs"])
         for name, files, light in CHANGE_TYPES:
             with self.subTest(name):
@@ -123,7 +123,7 @@ class ThePagesAndFilesOfTheSite(base.Rig, unittest.TestCase):
                 skipped = sorted(set(every) - set(running))
                 self.assertEqual(skipped, sorted(SKIPPED_WHEN_LIGHT) if light else [], name)
                 # the required names are all reported (by the small jobs, which run for every kind of change)
-                for job in ("changes", "linux", "macos", "windows_2022", "windows_2026", "web", "linux_tests", "web_image", "web_stack"):
+                for job in ("changes", "linux", "macos", "windows_2022", "windows_2026", "web", "linux_tests", "web_build"):
                     self.assertIn(job, running, name)
                 self.assertEqual("macos_tests" in running, not light, name)
                 self.assertEqual("windows_tests" in running, not light, name)

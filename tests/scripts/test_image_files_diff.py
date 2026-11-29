@@ -1184,7 +1184,7 @@ class TheCiJob(unittest.TestCase):
         header = self.text[:self.text.index("\njobs:\n")]
         self.assertNotIn("Image files unchanged", header)
         self.assertIn("    timeout-minutes: 60\n", self.job)
-        self.assertIn("    runs-on: ubuntu-latest\n", self.job)
+        self.assertIn("    runs-on: [self-hosted, linux, ants-mac]\n", self.job)
 
     def test_the_docs_say_what_the_job_is_for_and_that_a_new_copy_line_is_a_note(self):
         """The words of the notes are the tool's own (they are in the output of tools/image_manifest.py); the page of the topic quotes them, the others point to it."""
