@@ -1,0 +1,14 @@
+# no_history.txt: the public files that the first export puts in WITHOUT their old history: the filter keeps or drops a path, it never edits a line, and the old revisions of these files say what the
+# exported text does not (the host's set-up and the service's doors in prose, the paragraphs for operators of the changelog). Their history in the public repository starts at the first export, where they
+# enter at their present text, in the one commit that also adds the overlay and the derived changelog (export/first_export.sh).
+# One path per line. The documents that were split into a public half and a private half (docs/private/NAME_*.md holds the other half of docs/NAME.md) are all here, and a file that the export writes
+# from its working copy (CHANGELOG.md) is too: tests/scripts/test_export_lists.py holds both.
+
+CHANGELOG.md
+docs/BUILD_AND_RUN.md
+docs/NETWORK_PORT.md
+docs/PLAY_IN_BROWSER.md
+docs/REPLAYS.md
+docs/TESTING_PYTHON.md
+docs/TESTING_SUITES.md
+docs/WORKFLOW.md

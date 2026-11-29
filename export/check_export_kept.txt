@@ -1,0 +1,67 @@
+# check_export_kept.txt: the mentions of private names that the public files of today still hold, so that the gate of the export (check_export.py --tree) refuses every NEW one.
+# A line is `PATTERN | kind=n, kind=n | why` (PATTERN: a path or a pattern of the lists of the export; kind: a name of KINDS (a word) or of SECRETS (a string that looks like a secret) in check_export.py; n: the
+# most mentions of that kind that ONE file of the pattern may hold: today's count). A file that holds a kind more often than n, or a kind that no line names for it, is a finding; so is a secret-looking line of
+# the history in a file whose kind no line names (the history has no count). The gate names a (line, kind) that nothing needs any more (delete it) and an n that is higher than the most that any file holds
+# (lower it). Nothing is added here to make a new mention pass: it is cut from the file. The `why` of a line is for the person who reads it: a mention that is no private name (an address in a test, a made-up
+# path) says what it is.
+
+CHANGELOG.md | ants_server=1
+THIRD_PARTY_NOTICES.md | ipv4=1 | the version of a library in an old revision of the notices (the history of the first export only)
+build_web.sh | private-doc=1
+docker/resolve_build_id.sh | dockerfile=2
+docs/BUILD_AND_RUN.md | dockerfile=1
+start_game.bat | site-page=2
+start_game.sh | site-page=2
+tests/data/lobby_messages.txt | private-path=1
+tests/scripts/private_files.py | dockerfile=2, site-page=5
+tests/scripts/test_cmake_paths.py | private-test=1
+tests/scripts/test_cmake_version.py | ants_server=1
+tests/scripts/test_library_guard.py | private-tool=2
+tests/scripts/test_lvl_core.py | dockerfile=2, nginx/stack=1
+tests/scripts/test_map_atlas.py | dockerfile=7, nginx/stack=5
+tests/scripts/test_portable_paths.py | site-page=2
+tests/scripts/test_private_files.py | dockerfile=7, site-page=6, nginx/stack=2
+tests/scripts/test_release_tool.py | ipv4=1 | a version number of four parts, as a test input
+tests/scripts/test_source_portability.py | server-source-path=2, ants_server=2
+tests/scripts/test_start_game.sh | site-page=3
+tests/scripts/test_web_app_manifest.py | dockerfile=4, site-page=11, private-tool=3, nginx/stack=9, private-path=1
+tests/scripts/test_web_aspect_default.py | site-page=7
+tests/scripts/test_web_buttons.py | private-doc=1, site-page=19, private-tool=1
+tests/scripts/test_web_countdown.py | dockerfile=2, nginx/stack=1
+tests/scripts/test_web_game.py | dockerfile=1, private-doc=1, site-page=10, private-tool=1, private-path=2
+tests/scripts/test_web_game_bar.py | dockerfile=2, private-doc=1, site-page=3, nginx/stack=1
+tests/scripts/test_web_game_menu.py | dockerfile=3, site-page=1, nginx/stack=1
+tests/scripts/test_web_hud_fullscreen.py | dockerfile=2, nginx/stack=1
+tests/scripts/test_web_local_time.py | dockerfile=2, nginx/stack=1
+tests/scripts/test_web_map_files.py | dockerfile=3, nginx/stack=3
+tests/scripts/test_web_mapmaker.py | dockerfile=6, site-page=6, nginx/stack=2
+tests/scripts/test_web_mapmaker_fill.py | dockerfile=1
+tests/scripts/test_web_mapmaker_play.py | dockerfile=1, site-page=1, nginx/stack=2, private-path=1
+tests/scripts/test_web_p2p.py | dockerfile=7, site-page=3, private-tool=2, nginx/stack=7
+tests/scripts/test_web_player_name.py | site-page=11
+tests/scripts/test_web_replay.py | dockerfile=3, site-page=18, nginx/stack=5, private-path=1
+tests/scripts/test_web_replay_open.py | site-page=8
+tests/scripts/test_web_shapes.py | dockerfile=4, site-page=3, nginx/stack=2
+tests/scripts/test_web_touch_keys.py | dockerfile=2, nginx/stack=1
+tests/scripts/test_web_update_notice.py | dockerfile=3, private-doc=1, site-page=4, nginx/stack=2, private-path=1
+tests/scripts/test_web_wake_lock.py | dockerfile=7, private-tool=3, nginx/stack=7
+tests/scripts/web_aspect_check.py | dockerfile=2, site-page=1, nginx/stack=1
+tests/scripts/web_aspect_key_check.js | site-page=17
+tests/scripts/web_game_bar_check.js | private-doc=1, site-page=9
+tests/scripts/web_live_rig.py | site-page=9
+tests/scripts/web_mapmaker_address_check.js | private-doc=1
+tests/scripts/web_mapmaker_browser.py | dockerfile=1, nginx/stack=5
+tests/scripts/web_mapmaker_browser_foot.py | private-doc=1
+tests/scripts/web_mapmaker_focus_browser.py | site-page=1
+tests/scripts/web_mapmaker_mine_check.js | site-page=1
+tests/scripts/web_player_name_check.js | private-doc=1
+tests/scripts/web_replay_check.js | dockerfile=1, nginx/stack=1
+tests/scripts/web_touch_check.py | ipv4=1 | the version of a browser, in its user agent string
+tests/scripts/web_update_notice_check.js | private-doc=1
+tests/test_app/test_start_menu.cpp | ipv4=2 | made-up addresses of a test of the host lookup (not servers), in the file that held them before (the history of the first export only)
+tests/test_app/test_start_menu_hosting.cpp | ipv4=3 | made-up addresses of a test of the host lookup (not servers)
+tests/test_net/test_wss.cpp | ipv4=18 | the test of the check of an address: the numbers just outside the private and loopback ranges, and a public resolver, are its cases
+tools/bot_arena.cpp | local-path=1 | a made-up Windows path in a test of the map name, in the file that held it before (the history of the first export only)
+tools/bot_arena_selftest.cpp | local-path=1 | a made-up Windows path in a test of the map name
+tools/map_atlas.py | dockerfile=1
+tools/map_previews.py | private-tool=1

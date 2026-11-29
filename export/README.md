@@ -7,11 +7,16 @@ Which files go to the public repository, and the checks that keep every file on 
 | `allowlist.txt` | the paths that the export copies to the public repository (the game, its protocol, bots, replays, assets, the game page and the Map Maker page, and the tests of those) |
 | `private.txt` | the paths that stay here and are never exported (the game server and its libraries, the history service, the hub, the site pages, the Docker stack and deploy files, the tests that need those, and this folder) |
 | `classify.py` | the check: every tracked file is on exactly one of the two lists. It also prints the two path lists (`--list public`, `--list private`) and the allow-list as `git filter-repo` path regexes (`--filter-repo-paths`) |
-| `check_export.py` | the scan of words: which public text files still name something private (**report only** for now), and with `--links` the check of the links of the tree that the export makes, with the changelog as `public_changelog.py` writes it (not report only: see below) |
+| `check_export.py` | the scan of words: which public text files still name something private (**report only**: the count of what is left to cut), with `--links` the check of the links of the tree that the export makes, with the changelog as `public_changelog.py` writes it (not report only: see below), and with `--tree DIR` and `--history GIT_DIR` **the gate of the export** (below): paths, words, secret-looking strings and links of a folder, secret-looking lines and paths of a whole history; exit 1 on any finding |
+| `check_export_kept.txt` | the mentions of private names that the public files still hold, and the few strings that look like a secret and are not (an address in a test), one line `PATTERN \| kind=n, kind=n \| why` each: n is the most mentions of that kind that one file of the pattern may hold, and the gate refuses every mention that is not on it or is above its n. A line is deleted when its mention is cut, and an n is lowered (the gate names both) |
+| `first_export.sh` | the first export (below): the public repository's history, from a fresh clone of this one, with the overlay, the public changelog and the files of `no_history.txt` in the last commit; it runs the gate and never pushes |
+| `no_history.txt` | the public files that enter the first export without their old revisions (the documents that were split into a public and a private half, and the changelog) |
+| `sync.py` | the export of a release (below): one commit on top of the public repository's `main`, whose tree is `make_tree.py`'s; it runs the gate and never pushes |
+| `public_remote.txt` | the address of the public repository, which `first_export.sh` and `sync.py` print in the push command that they never run |
 | `public_changelog.py` | the public `CHANGELOG.md`, made from this one: it leaves out the paragraphs "For operators" and the lines "Details" (the commit range of this repository) and every entry that has nothing else; `check_export.py` reads its text. The first export and the sync of every release (step 13 of the split) write the public file with it; nobody keeps that file by hand |
 | `split_mutants.py` | the split of a list of mutants into a public half and a private half (below); with no argument it checks every list and changes nothing |
 | `make_tree.py` | the tree that the export makes, in a folder: the public files at their public names, the overlay in place, the public changelog; `--git` makes it a git repository with every file added |
-| `dry_run.sh` | the dry run of the export, as the CI runs it and as it can be run by hand: the lists, the links and the words, then `make_tree.py`, then that tree built and held to its own quick tier (`./run_tests.sh --fast`) |
+| `dry_run.sh` | the dry run of the export, as the CI runs it and as it can be run by hand: the lists, the links and the words, then `make_tree.py`, then this version as a release (`sync.py --dry-run` on a made-up public repository), then the tests of the first export and of the export of a release, then that tree built and held to its own quick tier (`./run_tests.sh --fast`) |
 | `cutover/ci.yml` | the private workflow of the work repository (Linux only), staged here until the cutover: it is not under `.github/workflows`, so it never runs; see "The two CI files" below |
 | `overlay/` | public versions of files that must read differently in the public repository: `overlay/<path>` is exported as `<path>`. Today `README.md`, `AGENTS.md`, `SECURITY.md`, `.gitignore`, `.gitattributes`, `.github/CODEOWNERS`, `.github/dependabot.yml`, `.github/workflows/ci.yml` and `docs/ARCHITECTURE.md`, and files that only the public repository has (`ci/web_check.sh`, below); `overlay/.gitkeep` only keeps the folder and is never exported |
 
@@ -27,7 +32,32 @@ python3 export/check_export.py --links # also the links of the exported tree (ex
 ```
 
 `./run_tests.sh --fast` runs both (with `--links`) as suite 5.3, and CI runs them in the Linux job. The check reads `git ls-files`, so a new file is checked once it is added to the index.
-`tests/scripts/test_export_lists.py` runs the check on made-up trees (the pattern rules, the overlay, both failures, the links) and on this repository; `tests/scripts/test_export_docs.py` holds the root files and documents of the overlay to what they must say.
+`tests/scripts/test_export_lists.py` runs the check on made-up trees (the pattern rules, the overlay, both failures, the links) and on this repository; `tests/scripts/test_export_docs.py` holds the root files and documents of the overlay to what they must say. The gate, the first export and the export of a release have a test file each (`test_export_gate.py`, `test_export_first.py`, `test_export_sync.py`; they run on made-up repositories that have the tools in them, built by `tests/scripts/export_fixture.py`), and `tests/data/export_gate_mutants.json` holds a mutant for each thing that they refuse.
+
+## The first export, and the export of a release
+
+Run both from a clean checkout of the release commit, with the login that opens the pull requests; neither pushes, both print the command that would.
+
+```
+bash export/first_export.sh [--branch main] [--work DIR]       # once: the history and the first commit
+python3 export/sync.py --release vX.Y.Z [--public-repo CLONE]   # every release: one commit on a branch sync/vX.Y.Z (--dry-run: the message and the diff's stat, nothing left behind)
+```
+
+**The first export** makes a fresh clone (`--no-local --bare`, that one branch, no tags), keeps the paths of the public list with `git filter-repo` (`classify.py --filter-repo-paths`, commits that are empty then are dropped), then takes the files of `no_history.txt` out of the whole history in a second pass: the filter keeps or drops a path and never edits a line, and the old revisions of those files describe the host's set-up and the service's doors in prose. The message of a commit that names something private (a word of `KINDS`) or holds a secret-looking string is replaced, whole, by `Changes from the working repository` in the same pass (`check_export.message_problems` decides; a clean message stays as it is, and the last line of the run says how many were replaced). `DIR/public` is cloned from the result with `--no-local`, so that its `.git` holds the objects that its commits reach and none of the old, private history that the work clone keeps (a plain clone of a folder links every one of them); the script counts both and refuses when they differ. When this repository has an origin, the branch that is exported must be the one that origin has (asked at the start, not read from an old fetch). A last commit puts on top the tree that `make_tree.py` makes (the overlay at its public names, the public changelog, and those files at their present text), with a neutral message and the trailer `Export-Of: <this repository's commit>`. The result is `DIR/public` (branch `main`, no remote); `check_export.py --tree --history` reads it before anything is said about pushing. `git filter-repo` must be installed (`pip install git-filter-repo`); the paths of a rename keep their history only under the name that matches the lists today. A file that is on `no_history.txt` must be a public file; `test_export_lists.py` holds that every document that has a half in `docs/private/` is on it.
+
+**The export of a release** checks the tree of the checked out release (its `VERSION` must be `X.Y.Z`, a tag `vX.Y.Z` of this repository must be on this commit) with the gate, and only then makes the commit, in a clone of the public repository (`--public-repo`: a clone, in which a branch `sync/vX.Y.Z` is started at its fetched `origin/main`, or its `main` when it has no origin; a folder that has changes, or a clone on a detached HEAD, is refused; no argument: a new clone of `public_remote.txt`). The whole tree is replaced, so a deletion needs no diff, and a change made in the public repository by hand is overwritten. The message is `vX.Y.Z - title`, the release's entry of the public changelog and the trailer `Export-Of:`, and is held to the scan of words too (it has no kept list). After the push of the branch: the pull request into `main`, the merge with a merge commit when the public checks are green, the tag, the release page.
+
+## The gate
+
+`check_export.py --tree DIR` (the exported tree) and `--history GIT_DIR` (every commit of every branch of a repository) exit 1, with a line for each finding, when:
+
+- a path is not on the public list (`classify.py --list public`), is of a class that no public tree has whatever the lists say (`FORBIDDEN_PATHS`: the folder `export/`, container files, the game server's folders and libraries, the hub, the site's folders, the private hooks, the private tools and data), or a file of the list is missing; in a history, any path that was ever touched under such a name, or that the private list has (the public list alone does not make a path public)
+- a text file names something of `KINDS` (the scan of words) more often than `check_export_kept.txt` allows for that kind in that file (no line, or a count below the file's: a finding; a line that nothing needs, and a count that is higher than any file's, are named, not failed)
+- a file, or a line that a commit added (also the diff of a merge against its first parent), looks like a secret (`SECRETS`: a token, a key block, a webhook address, a variable of the password manager, a value after a name that ends in `SECRET`, `TOKEN` or `PASSWORD`, a home folder of a person (`/Users/NAME/`, `/home/NAME/`, `C:\Users\NAME\`), a password in an address, an `api_key` or a `password` with a value that is no placeholder, an IPv4 address that is not loopback, private, a documentation range, the broadcast or `1.2.3.4`); the name of a setting is not one, and only the first letters and the length of a find are printed. The kept list may name these kinds too, for a file whose mention is no secret (an address in a test): in a file by its count, in the history by the file and the kind alone (the history has no count; a line that only the history of the first export needs goes when that export is done). The numbers of the RFC sections in `third_party/mbedtls/` are not addresses
+- a commit message of the history names something of `KINDS` or holds a secret-looking string (a message has no kept list; the first export replaces such messages, so that none is left)
+- a link of a markdown file lands nowhere, `README.md` does not reach a document, or the changelog's newest release is not the file `VERSION`
+
+The kept list holds what the public files still name today; a change never adds a line to make a new mention pass, it cuts the mention. `FORBIDDEN_PATHS` and `SECRETS` are the places to extend when a new private folder or kind of secret appears.
 
 ## Which list a file goes on
 
@@ -98,7 +128,7 @@ What a browser check needs of a page or of the browser's own tools is public whe
 
 ## The scan of words
 
-`check_export.py` counts, in every public text file, the mentions of private headers and targets, private paths and documents, private web files and tools, the program `ants_server`, the web server and the stack, and private test targets (the list `KINDS` in the script; add a name when a new private name appears). It prints the number of files and hits, by kind and by area. It does not fail until the mentions have been cut from the public files; then `--strict` makes it the gate of the export.
+`check_export.py` counts, in every public text file, the mentions of private headers and targets, private paths and documents, private web files and tools, the program `ants_server`, the web server and the stack, and private test targets (the list `KINDS` in the script; add a name when a new private name appears). It prints the number of files and hits, by kind and by area. This report does not fail (`--strict` would); it is the count of what is left to cut. The gate of the export is `--tree` (above), which fails on any mention that `check_export_kept.txt` does not hold.
 
 ## The files that read differently
 
@@ -115,10 +145,6 @@ A file that must read differently in the public repository is two files: the wor
 | `docs/ARCHITECTURE.md` | the folders, layers and programs of the server and the site (the one block of its tree mixes them); the same sections |
 
 A file that is the same in both is written so that it names nothing private: `THIRD_PARTY_NOTICES.md` has no server code (`THIRD_PARTY_NOTICES_SERVER.md`, private, has it, and the site's Legal page names it for visitors), and a public document links no private one: where a private page holds the detail, the sentence says what it is in general terms ("the game server's documentation"), never a link or a file name. `CHANGELOG.md` is one file here and the public one is made from it by `public_changelog.py`, so it keeps its paragraphs for operators and its commit ranges; a line for players that links a private document is reworded in the file itself, because the links check reads the text that the script makes.
-
-## What is not here yet
-
-The scripts that make the export itself (the first export with history, the export of a release, the full check of the exported tree) are added by later changes; `make_tree.py` and `dry_run.sh` make the tree and check it already.
 
 ## Left over from the site seam (step 6)
 

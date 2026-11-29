@@ -81,6 +81,7 @@ tests/data/bot_names_blocklist.txt
 tests/data/ci_workflow_mutants.json
 tests/data/death_map_mutants.json
 tests/data/docker_layers_mutants.json
+tests/data/export_gate_mutants.json
 tests/data/history_*
 !tests/data/history_fresh_mutants.json
 tests/data/home_*
@@ -130,6 +131,7 @@ tests/data/web_*
 tests/scripts/admin_pass.py
 tests/scripts/counts_server_check.py
 tests/scripts/e2e_deadlines.sh
+tests/scripts/export_fixture.py
 tests/scripts/fake_discord.py
 tests/scripts/fake_game_door.py
 tests/scripts/fake_hub.js
