@@ -5,14 +5,12 @@ Needs a running stack (the web page and the game server with demo rooms: docker-
 spoken with the helpers of tests/scripts/web_hidden_check.py). It starts the browser with a throwaway profile on a free port (headless; nothing of yours is touched) and plays two
 matches of a public room for two players (the room that the create block of the first Hello makes: Small, two seats), in two WINDOWS (both are shown, so both draw frames), the first
 window's player giving its orders with the mouse (a rubber band over the hill, then a right click on open ground: the game's own HUD and the page's real input path), the second window's
-player now and then too, so that the first one has other players' orders to correct for. The second window always has the page's address as it is (the prediction is on by default):
+player now and then too, so that the first one has other players' orders to correct for. Both windows have the page's address as it is (the prediction is always on):
 
-  * the first match with nothing said on the first window's address: the prediction is ON (the game says so through its `ants_probe`, src/ants_app/application.cpp), it predicted the
+  * the match: the prediction is ON (the game says so through its `ants_probe`, src/ants_app/application.cpp), it predicted the
     orders that were given and never went into a cool-down, the felt delay (what the click FEELS: the frame that took it to the frame that shows it) is under 60 ms while the
     network's delay (the confirmed engine's, which the picture no longer waits for) is what it always was and larger (the second window predicts too);
-  * the second match with ?prediction=off on the first window's address (the second window still predicts: a window that predicts and a window that does not): the prediction is OFF,
-    nothing was predicted, and the delay of an order is the network's;
-  * in both: the room is still running with both players at the end, and the state hashes that the two games report (the page posts one every 100 ticks on the broadcast channel
+  * the room is still running with both players at the end, and the state hashes that the two games report (the page posts one every 100 ticks on the broadcast channel
     "ants-sync") are equal tick for tick (the confirmed matches are identical, whatever a window predicts), and the game's own frame function stays cheap (a mean under 8 ms, a
     frame is 16.7 ms).
 
@@ -181,11 +179,11 @@ class Seat:
         self.devtools.close_tab(self.target)
 
 
-def play(devtools, web, ctl, secret, mode, orders, check, label):
+def play(devtools, web, ctl, secret, orders, check, label):
     """One match of two windows; returns what the first window's game reported (None: the match did not start)."""
-    code = "pred%s%d" % (mode, random.randint(10000, 99999))       # (a code is only a name: the room is what the create block of its first Hello says)
+    code = "pred%d" % random.randint(10000, 99999)       # (a code is only a name: the room is what the create block of its first Hello says)
     block = "&roommap=small&roomseats=2"                          # (protocol 15: two seats on Small; every link of a room that the front page made carries it right after the code)
-    a = Seat(devtools, web + "?join=/ws&room=%s%s&seat=0&name=Alice" % (code, block) + {"default": "", "off": "&prediction=off"}[mode])
+    a = Seat(devtools, web + "?join=/ws&room=%s%s&seat=0&name=Alice" % (code, block))
     b = Seat(devtools, web + "?join=/ws&room=%s%s&seat=1&name=Bob" % (code, block))
     try:
         deadline = time.time() + 150                                # the game data is about 15 MB: a cold start takes a while
@@ -316,34 +314,22 @@ def main():
         if devtools is None:
             print("  SKIP: the browser did not start")
             return 3
-        print("[web prediction] two matches of a public room for two (Small, made by the first Hello's create block), two windows each, in %s over %s: nothing said (the default) and ?prediction=off"
-              % (os.path.basename(browser), link))
-        on = play(devtools, web, args.ctl, args.secret, "default", args.orders, check, "the default")
+        print("[web prediction] a match of a public room for two (Small, made by the first Hello's create block), two windows, in %s over %s" % (os.path.basename(browser), link))
+        on = play(devtools, web, args.ctl, args.secret, args.orders, check, "the match")
         if on is None:
             return 3
-        off = play(devtools, web, args.ctl, args.secret, "off", args.orders, check, "?prediction=off")
-        if off is None:
-            return 3
-        print(summary("default", on))
-        print(summary("?prediction=off", off))
+        print(summary("the match", on))
 
         felt_on, net_on = median(on["corner"]), median(on["network"])
-        check(on["state"] == 1, "the default: the game says its prediction is on (%d)" % on["state"])
-        check(on["cooling"] == 0, "the default: the prediction never went into a cool-down in either window (%d samples)" % on["cooling"])
-        check(on["predicted"] >= args.orders * 2 // 3, "the default: the orders were predicted (%d of %d given)" % (on["predicted"], args.orders))
-        check(on["other_predicted"] >= 1, "the default: the second window predicted its orders too (%d)" % on["other_predicted"])
-        check(felt_on is not None and felt_on <= 60, "the default: the delay of an order is what the click feels, under 60 ms (median %s ms of %s)" % (felt_on, on["corner"]))
-        check(net_on is not None and net_on >= 40, "the default: the network's delay is still measured and is larger (median %s ms of %s)" % (net_on, on["network"]))
-        check(felt_on is not None and net_on is not None and felt_on + 20 <= net_on, "the default: the click is felt sooner than the confirmed engine applies it (%s ms against %s ms)" % (felt_on, net_on))
-        check(on["others"] == 1 and on["worlds"] > 0, "the default: the other players' ants are drawn from the confirmed engine (picture %d, %d worlds of both engines made)" % (on["others"], on["worlds"]))
-        check(0 < on["frame_us"] <= 8000, "the default: the game's frame function costs %d us on average (%d frames, the longest %d us)" % (on["frame_us"], on["frames"], on["frame_max_us"]))
-        corner_off, net_off = median(off["corner"]), median(off["network"])
-        check(off["state"] == 0, "?prediction=off: the game says its prediction is off (%d)" % off["state"])
-        check(off["predicted"] == 0, "?prediction=off: nothing was predicted (%d)" % off["predicted"])
-        check(corner_off is not None and net_off is not None and abs(corner_off - net_off) <= 20 and net_off >= 40,
-              "?prediction=off: the delay of an order is the network's (%s ms against %s ms)" % (corner_off, net_off))
-        check(off["others"] == 2 and off["worlds"] == 0, "?prediction=off: the picture of the other players' ants is asked for and has nothing to work on (picture %d, %d worlds made)" % (off["others"], off["worlds"]))
-        check(0 < off["frame_us"] <= 8000, "?prediction=off: the game's frame function costs %d us on average (%d frames, the longest %d us)" % (off["frame_us"], off["frames"], off["frame_max_us"]))
+        check(on["state"] == 1, "the game says its prediction is on (%d)" % on["state"])
+        check(on["cooling"] == 0, "the prediction never went into a cool-down in either window (%d samples)" % on["cooling"])
+        check(on["predicted"] >= args.orders * 2 // 3, "the orders were predicted (%d of %d given)" % (on["predicted"], args.orders))
+        check(on["other_predicted"] >= 1, "the second window predicted its orders too (%d)" % on["other_predicted"])
+        check(felt_on is not None and felt_on <= 60, "the delay of an order is what the click feels, under 60 ms (median %s ms of %s)" % (felt_on, on["corner"]))
+        check(net_on is not None and net_on >= 40, "the network's delay is still measured and is larger (median %s ms of %s)" % (net_on, on["network"]))
+        check(felt_on is not None and net_on is not None and felt_on + 20 <= net_on, "the click is felt sooner than the confirmed engine applies it (%s ms against %s ms)" % (felt_on, net_on))
+        check(on["others"] == 1 and on["worlds"] > 0, "the other players' ants are drawn from the confirmed engine (picture %d, %d worlds of both engines made)" % (on["others"], on["worlds"]))
+        check(0 < on["frame_us"] <= 8000, "the game's frame function costs %d us on average (%d frames, the longest %d us)" % (on["frame_us"], on["frames"], on["frame_max_us"]))
         print("[web prediction] %d checks, %d failed" % (checks[0], len(failures)))
         return 1 if failures else 0
     finally:

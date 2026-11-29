@@ -12,7 +12,6 @@
 #include <SDL.h>
 
 #include "shaped_link_fixtures.hpp"
-#include "../test_app/slide_cause.hpp"
 #include "ants_app/health_changes.hpp"
 #include "ants_replay/player.hpp"
 #include "ants_replay/replay.hpp"
@@ -431,7 +430,6 @@ struct AttackCell {
     int rtt{0};
     int jitter{0};
     bool predict{false};
-    bool others{true};              // the other player's ants are drawn from the confirmed engine (the person looks at what the pointer picks: ants_app/others_view.hpp), the product's picture
     bool aim{true};                 // ... and the click names the tile where the predicted engine has the ant
     int clicks{0};
     int shown_attack{0};
@@ -441,7 +439,7 @@ struct AttackCell {
 };
 
 // A cell: `phases` clicks in one match of one link, the click `i * 400 / phases` ms after the third tile of the walk
-AttackCell attack_cell(int rtt, int jitter, bool predict, int phases, uint32_t seed, int turn_ms = 0, bool others = true, bool aim = true, int spread_ms = 0) {
+AttackCell attack_cell(int rtt, int jitter, bool predict, int phases, uint32_t seed, int turn_ms = 0, bool aim = true, int spread_ms = 0) {
     Params p;
     p.map = "GRASS.LVL";
     p.local = rtt < 0;
@@ -450,7 +448,6 @@ AttackCell attack_cell(int rtt, int jitter, bool predict, int phases, uint32_t s
     p.link.jitter_ms = static_cast<uint32_t>(jitter);
     p.peer_link.rtt_ms = 30;
     p.predict = predict;
-    p.others_confirmed = others;
     p.others_aim = aim;
     p.seed = seed;
     Session s(p);
@@ -458,7 +455,6 @@ AttackCell attack_cell(int rtt, int jitter, bool predict, int phases, uint32_t s
     cell.rtt = rtt;
     cell.jitter = jitter;
     cell.predict = predict;
-    cell.others = others;
     cell.aim = aim;
     if (!s.begin()) {
         std::printf("    [attack: the match did not begin]\n");
@@ -488,15 +484,14 @@ AttackCell attack_cell(int rtt, int jitter, bool predict, int phases, uint32_t s
 }
 
 // The cells of several seeds added up (other phases of the frames, the ticks and the links' jitter)
-AttackCell attack_row(int rtt, int jitter, bool predict, int phases, const std::vector<uint32_t>& seeds, int turn_ms = 0, bool others = true, bool aim = true, int spread_ms = 0) {
+AttackCell attack_row(int rtt, int jitter, bool predict, int phases, const std::vector<uint32_t>& seeds, int turn_ms = 0, bool aim = true, int spread_ms = 0) {
     AttackCell sum;
     sum.rtt = rtt;
     sum.jitter = jitter;
     sum.predict = predict;
-    sum.others = others;
     sum.aim = aim;
     for (const uint32_t seed : seeds) {
-        const AttackCell c = attack_cell(rtt, jitter, predict, phases, seed + seed_offset(), turn_ms, others, aim, spread_ms);
+        const AttackCell c = attack_cell(rtt, jitter, predict, phases, seed + seed_offset(), turn_ms, aim, spread_ms);
         sum.clicks += c.clicks;
         sum.shown_attack += c.shown_attack;
         sum.landed_attack += c.landed_attack;
@@ -511,7 +506,7 @@ double share_of(const AttackCell& c) { return c.clicks > 0 ? 100.0 * c.landed_at
 void print_attack(const AttackCell& c, const char* enemy) {
     char link[96];
     if (c.rtt < 0) std::snprintf(link, sizeof link, "a game on this computer    ");
-    else std::snprintf(link, sizeof link, "rtt %3d jit %2d prediction %-3s%s", c.rtt, c.jitter, c.predict ? "on" : "off", !c.others ? "" : c.aim ? " others confirmed, aimed" : " others confirmed, unaimed");
+    else std::snprintf(link, sizeof link, "rtt %3d jit %2d prediction %-3s%s", c.rtt, c.jitter, c.predict ? "on" : "off", c.aim ? ", aimed" : ", unaimed");
     std::printf("    attack (%s)  %s: %2d clicks on the walking ant, the screen took %2d as an attack, %2d landed as an attack (%3.0f %%), %2d as a plain move, %d gave no order\n", enemy, link, c.clicks,
                 c.shown_attack, c.landed_attack, share_of(c), c.landed_move, c.no_order);
 }
@@ -570,15 +565,14 @@ BlowResult blow(Session& s, bool own_strikes) {
     return out;
 }
 
-// The same blow in a fresh match: `how` 0 = the plain picture (every ant is the predicted engine's), 1 = others = confirmed, 2 = no prediction (the confirmed engine is the picture)
-BlowResult blow_in(int rtt, int how, bool own_strikes, uint32_t seed) {
+// The same blow in a fresh match: with the prediction (the picture of both engines) or without it (the confirmed engine is the picture)
+BlowResult blow_in(int rtt, bool predict, bool own_strikes, uint32_t seed) {
     Params p;
     p.map = "GRASS.LVL";
     p.link.rtt_ms = static_cast<uint32_t>(rtt);
     p.link.jitter_ms = 0;
     p.peer_link.rtt_ms = 30;
-    p.predict = how != 2;
-    p.others_confirmed = how == 1;
+    p.predict = predict;
     p.seed = seed;
     Session s(p);
     if (!s.begin()) return BlowResult{};
@@ -597,14 +591,14 @@ struct DrawnMotion {
     int backwards{0};               // ... 8 px or more AGAINST the way it was walking the frame before (a correction that puts it back)
     int tile_flips{0};              // times that what stands on a tile (food, a power-up, a bomb, a fire wall, a bridge) goes back to what it was a moment before (a second at most): a tile that flickers
     int frames{0};
-    uint64_t corrections{0};        // ants that the predicted engine's rebuilds moved by 8 px or more (what the plain picture slides; the prediction's own measure)
+    uint64_t corrections{0};        // ants that the predicted engine's rebuilds moved (the prediction's own measure; the picture never draws it for the computer player)
     uint64_t correction_px_total{0};
     uint32_t correction_px_max{0};
 };
 
-// One match of the person (idle) against a Hard computer player, every frame drawn, for `ms` of the match's clock. `how`: 0 the plain picture (the predicted engine, the slide of a correction), 1 others =
-// confirmed, 2 no prediction (the confirmed engine alone: what a game that never predicted draws)
-DrawnMotion drawn_motion(int rtt, int how, uint32_t seed, uint32_t ms) {
+// One match of the person (idle) against a Hard computer player, every frame drawn, for `ms` of the match's clock. `predict`: the picture of both engines; false: no prediction (the confirmed
+// engine alone: what a game that never predicted draws)
+DrawnMotion drawn_motion(int rtt, bool predict, uint32_t seed, uint32_t ms) {
     Params p;
     p.map = "GRASS.LVL";
     p.seats = 2;
@@ -612,8 +606,7 @@ DrawnMotion drawn_motion(int rtt, int how, uint32_t seed, uint32_t ms) {
     p.render = true;
     p.link.rtt_ms = static_cast<uint32_t>(rtt);
     p.link.jitter_ms = 30;
-    p.predict = how != 2;
-    p.others_confirmed = how == 1;
+    p.predict = predict;
     ai::BotSpec bot;
     bot.seat = 1;
     bot.level = ai::Level::Hard;
@@ -646,9 +639,8 @@ DrawnMotion drawn_motion(int rtt, int how, uint32_t seed, uint32_t ms) {
             tile_now[i] = id;
             tile_changed_at[i] = out.frames;
         }
-        for (const sim::AntSnapshot& engine_ant : world.ants) {
-            if (engine_ant.player_id != 1 || engine_ant.hp == 0) continue;
-            const sim::AntSnapshot a = glided_ant(s.app().renderer().view_glide(), world, 0, engine_ant);          // (where the frame draws it)
+        for (const sim::AntSnapshot& a : world.ants) {
+            if (a.player_id != 1 || a.hp == 0) continue;
             const auto it = last.find(a.id);
             if (it != last.end()) {
                 const int32_t dx = a.px - it->second.first;
@@ -677,252 +669,13 @@ DrawnMotion drawn_motion(int rtt, int how, uint32_t seed, uint32_t ms) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// What a person sees of the other players' ants over a link, a minute of play at a time: the plain picture against the default one (a table: ANTS_LINK_TABLE=1)
-// ---------------------------------------------------------------------------------------------------------------------------------
-
-struct Seen {
-    double minutes{0.0};
-    int slid_others{0};             // slides of 8 px or more that began on an ant of another player (the plain picture's corrections of the other players' ants, drawn, and the hops of the engine's own snaps in both)
-    int corrected_others{0};        // ... of them those that no move of the engine's own ant explains: in the picture of others = confirmed there are none (the plain picture's corrections ARE moves of the engine that it draws, the predicted one)
-    int slid_own{0};                // ... on an ant of the player's own
-    int hops8_others{0};            // frames in which an ant of another player is drawn 8 px or more from where the last frame drew it
-    int backwards_others{0};        // ... against the way it was walking
-    double lag_ms_sum{0.0};         // the time that the other players' ants are drawn behind the player's own (the predicted engine's tick less the confirmed one's, a tick being 50 ms)
-    int frames{0};
-};
-
-// scene 0: Treasure on a small map against a Hard computer player, the person idle; 1: the same against another person who gives orders now and then; 2: a duel (game mode 187) against a Hard computer
-// player, the person clicking about. `others`: the default picture (false: the plain one).
-Seen seen_over_link(int scene, int rtt, int jitter, bool others, uint32_t seed, uint32_t ms) {
-    Params p;
-    p.map = "GRASS.LVL";
-    p.seats = 2;
-    p.render = true;
-    p.link.rtt_ms = static_cast<uint32_t>(rtt);
-    p.link.jitter_ms = static_cast<uint32_t>(jitter);
-    p.peer_link.rtt_ms = 60;
-    p.others_confirmed = others;
-    p.seed = seed;
-    p.use_peer = scene == 1;
-    if (scene != 1) {
-        ai::BotSpec bot;
-        bot.seat = 1;
-        bot.level = ai::Level::Hard;
-        p.bots.push_back(bot);
-    }
-    if (scene == 2) p.mode = 1;
-    Seen out;
-    Session s(p);
-    if (!s.begin()) return out;
-    struct Last {
-        int32_t x{0};
-        int32_t y{0};
-        int32_t vx{0};
-        int32_t vy{0};
-        double slid{0.0};
-    };
-    std::map<uint32_t, Last> last;
-    SlideCause cause;
-    s.on_frame_end = [&]() {
-        const sim::WorldState& world = s.app().shown_world();
-        ++out.frames;
-        out.lag_ms_sum += static_cast<double>(s.app().view_sim().current_tick() - s.app().sim().current_tick()) * 50.0;
-        for (const sim::AntSnapshot& engine_ant : world.ants) {
-            if (engine_ant.hp == 0) continue;
-            int32_t gx = 0;
-            int32_t gy = 0;
-            s.app().renderer().view_glide().offset_of(engine_ant.id, gx, gy);
-            const double mag = std::hypot(static_cast<double>(gx), static_cast<double>(gy));
-            Last& l = last[engine_ant.id];
-            bool began = false;
-            const bool unexplained = engine_ant.player_id != 0 && cause.unexplained(engine_ant, gx, gy, mag >= 8.0, began);
-            if (mag >= 8.0 && (l.slid == 0.0 || mag > l.slid + 1.5)) {
-                if (engine_ant.player_id == 0) ++out.slid_own;
-                else {
-                    ++out.slid_others;
-                    if (unexplained && began) ++out.corrected_others;
-                }
-            }
-            l.slid = mag >= 8.0 ? mag : 0.0;
-            if (engine_ant.player_id == 0) continue;
-            const sim::AntSnapshot a = glided_ant(s.app().renderer().view_glide(), world, 0, engine_ant);
-            if (l.x != 0 || l.y != 0) {
-                const int32_t dx = a.px - l.x;
-                const int32_t dy = a.py - l.y;
-                if (std::max(std::abs(dx), std::abs(dy)) >= 8) {
-                    ++out.hops8_others;
-                    if (std::max(std::abs(l.vx), std::abs(l.vy)) >= 1 && static_cast<int64_t>(dx) * l.vx + static_cast<int64_t>(dy) * l.vy < 0) ++out.backwards_others;
-                }
-                if (std::max(std::abs(dx), std::abs(dy)) <= 4) {
-                    l.vx = dx;
-                    l.vy = dy;
-                }
-            }
-            l.x = a.px;
-            l.y = a.py;
-        }
-    };
-    if (scene == 0) {
-        s.run_ms(ms);
-    } else {
-        Players players(s);
-        players.peer = scene == 1;
-        players.play(ms);
-    }
-    s.on_frame_end = nullptr;
-    out.minutes = static_cast<double>(ms) / 60000.0;
-    return out;
-}
-
-// ---------------------------------------------------------------------------------------------------------------------------------
-// The hop of a re-order: the engine puts an ant that walks and is given a new order on the middle of its tile (the original's GoTo does, FUN_0101fc50), up to 16 px from where the picture had it
-// ---------------------------------------------------------------------------------------------------------------------------------
-
-struct HopRun {
-    int engine_snap{0};             // the largest move of the engine's ant between two frames after the order (px, the larger of the two axes): the snap
-    int walk_max{0};                // the largest move of the DRAWN ant between two frames before the order (a walk)
-    int after_max{0};               // ... and after it, over the next 700 ms (the order's hop and the walk that follows)
-    int back_max{0};                // the most that the drawn ant moved WEST (against the way that it walks) in one frame after the order
-    int pick_tried{0};              // a click that picks the ant where the frame draws it, made while it slides (a slide of 8 px or more)
-    int pick_ok{0};                 // ... that picked it
-    int pick_foil_ok{0};            // a click on the engine's side of it, outside the drawn ant's box: picked nothing
-    bool ended_clean{false};        // a second after the order nothing slides
-    bool ok{false};
-};
-
-// The ant (seat `seat`) walks east along row 3 of the lane, and is given another goal when `phase` ms of its walk have passed: with the mouse for the player's own ant (a click on it, a right click on
-// the goal), through the other person's machine for another seat's. The drawn place is followed frame by frame (Renderer::drawn_point). `kind`: 0 a goal further on, 1 a goal behind it, 2 a goal one row up
-HopRun hop_once(Session& s, uint8_t seat, uint32_t ant, uint32_t phase, int kind, uint32_t& flip) {
-    HopRun out;
-    if (!s.bring(seat, ant, seat == 0 ? 6 : 12, kLaneRow, 30000)) return out;                 // (to the start of the lane: another seat's ant has its own, away from the hills)
-    s.order(seat, sim::CommandType::GroupMove, {ant}, 24, kLaneRow);
-    s.run_ms(900 + phase);
-    struct Point {
-        int32_t x{0};
-        int32_t y{0};
-    };
-    std::vector<Point> path;
-    std::vector<Point> engine;
-    const auto glide_of = [&](int32_t& gx, int32_t& gy) { return s.app().renderer().view_glide().offset_of(ant, gx, gy); };
-    bool tried = false;
-    s.on_frame_end = [&]() {
-        const sim::WorldState& world = s.app().shown_world();
-        const sim::AntSnapshot* a = Session::ant_in(world, ant);
-        if (a == nullptr) return;
-        Point pt;
-        if (s.app().renderer().drawn_point(world, *a, pt.x, pt.y)) path.push_back(pt);
-        engine.push_back(Point{a->px, a->py});
-        int32_t gx = 0;
-        int32_t gy = 0;
-        if (seat != 0 || tried || engine.size() < 2 || !glide_of(gx, gy) || std::max(std::abs(gx), std::abs(gy)) < 8 || gy != 0) return;
-        tried = true;                                                                         // the click of the pointer: where the frame draws the ant, and where the engine has it
-        const sim::AntSnapshot shown = *a;
-        const int32_t toward = gx > 0 ? 1 : -1;
-        int32_t sx = 0;
-        int32_t sy = 0;
-        s.camera_on(shown.tile_x, shown.tile_y);
-        s.app().hud().clear_selection();
-        ++out.pick_tried;
-        if (s.screen_of_world(shown.px + gx + toward * 18, shown.py - 8, sx, sy)) s.click(SDL_BUTTON_LEFT, sx, sy);
-        if (s.app().hud().get_selected_ant_id() == ant) ++out.pick_ok;
-        s.app().hud().clear_selection();
-        if (s.screen_of_world(shown.px - toward * 18, shown.py - 8, sx, sy)) s.click(SDL_BUTTON_LEFT, sx, sy);
-        if (s.app().hud().get_selected_ant_id() != ant) ++out.pick_foil_ok;
-        s.app().hud().clear_selection();
-    };
-    s.run_ms(100);
-    const size_t before = path.size();
-    const sim::AntSnapshot* walking = s.shown_ant(ant);
-    if (walking == nullptr || walking->action != 1) {
-        s.on_frame_end = nullptr;
-        return out;
-    }
-    const sim::AntSnapshot there = *walking;
-    flip ^= 1u;
-    const int32_t goal_x = std::clamp(kind == 1 ? there.tile_x - 3 - static_cast<int32_t>(flip) : there.tile_x + 8 + static_cast<int32_t>(flip), 2, 28);
-    const int32_t goal_y = kind == 2 ? kLaneRow - 1 : kLaneRow;
-    if (seat == 0) {
-        int32_t sx = 0;
-        int32_t sy = 0;
-        s.camera_on(there.tile_x, there.tile_y);
-        if (!s.screen_of_world(there.px, there.py, sx, sy)) return out;
-        s.click(SDL_BUTTON_LEFT, sx, sy);                                                     // (the ant is picked ...)
-        if (s.app().hud().get_selected_ant_id() != ant) return out;
-        if (!s.screen_of_tile(goal_x, goal_y, sx, sy)) return out;
-        s.click(SDL_BUTTON_RIGHT, sx, sy);                                                    // (... and sent to a goal that is on the screen)
-    } else {
-        s.order(seat, sim::CommandType::GroupMove, {ant}, goal_x, goal_y);
-    }
-    const size_t engine_before = engine.size();
-    s.run_ms(700);
-    s.run_ms(300);
-    s.on_frame_end = nullptr;
-    for (size_t i = std::max<size_t>(engine_before, 1); i < engine.size(); ++i) {
-        out.engine_snap = std::max(out.engine_snap, std::max(std::abs(engine[i].x - engine[i - 1].x), std::abs(engine[i].y - engine[i - 1].y)));
-    }
-    for (size_t i = 1; i < path.size(); ++i) {
-        const int jump = std::max(std::abs(path[i].x - path[i - 1].x), std::abs(path[i].y - path[i - 1].y));
-        if (i < before) out.walk_max = std::max(out.walk_max, jump);
-        else if (i < before + 45) {
-            out.after_max = std::max(out.after_max, jump);                                      // (the 700 ms after the order: about 42 frames)
-            out.back_max = std::max(out.back_max, path[i - 1].x - path[i].x);
-        }
-    }
-    int32_t gx = 0;
-    int32_t gy = 0;
-    out.ended_clean = !glide_of(gx, gy);
-    out.ok = true;
-    return out;
-}
-
-struct HopSweep {
-    int runs{0};
-    int hops{0};                    // runs in which the engine moved the ant by 8 px or more in one frame (its snap)
-    int snap_worst{0};
-    int walk_worst{0};
-    int after_worst{0};
-    int back_worst{0};
-    int pick_tried{0};
-    int pick_ok{0};
-    int pick_foil_ok{0};
-    int unclean{0};
-};
-
-// The phase of the order is swept over a walk of 1.3 tiles (the ant crosses a tile line once) in steps of 34 ms
-HopSweep hop_sweep(const Params& p, uint8_t seat, int kind) {
-    HopSweep out;
-    Session s(p);
-    if (!s.begin()) return out;
-    const std::vector<uint32_t> mine = Session::ants_of(s.app().view_sim(), seat);
-    if (mine.empty()) return out;
-    uint32_t flip = 0;
-    for (uint32_t phase = 0; phase < 520; phase += 34) {
-        const HopRun r = hop_once(s, seat, mine[0], phase, kind, flip);
-        if (!r.ok) continue;
-        ++out.runs;
-        if (r.engine_snap >= 8) ++out.hops;
-        out.snap_worst = std::max(out.snap_worst, r.engine_snap);
-        out.walk_worst = std::max(out.walk_worst, r.walk_max);
-        out.after_worst = std::max(out.after_worst, r.after_max);
-        out.back_worst = std::max(out.back_worst, r.back_max);
-        out.pick_tried += r.pick_tried;
-        out.pick_ok += r.pick_ok;
-        out.pick_foil_ok += r.pick_foil_ok;
-        if (!r.ended_clean) ++out.unclean;
-    }
-    return out;
-}
-
-// ---------------------------------------------------------------------------------------------------------------------------------
-// Quick re-orders of one ant, and what the picture draws of every ant while they last (the glide is off by default: view_glide.hpp)
+// Quick re-orders of one ant, and what the picture draws of every ant while they last
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 // What the picture drew of a group of ants over a run, frame by frame. `ant frames` count (frame, ant) pairs that the picture draws.
 struct DrawnGroup {
     uint64_t ant_frames{0};
     uint64_t walking_frames{0};          // ... in which the shown engine has the ant walking
-    uint64_t slid_frames{0};             // ... in which the ant has a slide or is held (ViewGlide)
-    uint64_t off_engine{0};              // ... in which glided_ant puts it anywhere but where the shown world has it
     uint64_t against_facing{0};          // ... in which an ant that walks (in this frame and the one before) is drawn moving AGAINST the way the shown engine's ant faces although the engine's own ant does not (a slide backward)
     uint64_t extra_hops{0};              // ... in which the drawn ant moves by 8 px or more more than the shown engine's ant does (a hop or a slide that the engine did not make)
     uint64_t engine_hops{0};             // ... in which the shown engine moves the ant by 8 px or more (the engine's own snap of a re-order: the check is not empty)
@@ -937,7 +690,7 @@ struct RapidRun {
 };
 
 // The person re-orders one ant of his own with the mouse every `gap_lo` to `gap_hi` ms (a right click on a free tile within 9 tiles of it, the ant selected, the camera on it) for `ms` after a warm-up
-// of 3 s, and every frame is drawn. The path of every ant is followed by Renderer::drawn_point (the engine's place, the slide and the frames of the clip that have ended since the tick)
+// of 3 s, and every frame is drawn. The path of every ant is followed by Renderer::drawn_point (the engine's place and the frames of the clip that have ended since the tick)
 RapidRun rapid_run(const Params& params, uint32_t gap_lo, uint32_t gap_hi, uint32_t ms) {
     RapidRun out;
     Params p = params;
@@ -968,12 +721,6 @@ RapidRun rapid_run(const Params& params, uint32_t gap_lo, uint32_t gap_hi, uint3
             if (counting) {
                 ++g.ant_frames;
                 if (engine_ant.action == 1) ++g.walking_frames;
-                int32_t gx = 0;
-                int32_t gy = 0;
-                const ViewGlide& glide = s.app().renderer().view_glide();
-                if (glide.offset_of(engine_ant.id, gx, gy) || glide.held(engine_ant.id)) ++g.slid_frames;
-                const sim::AntSnapshot placed = glided_ant(glide, world, 0, engine_ant);
-                if (placed.px != engine_ant.px || placed.py != engine_ant.py) ++g.off_engine;
                 if (it != last.end()) {
                     const int32_t dx = x - it->second.x;
                     const int32_t dy = y - it->second.y;
@@ -1046,12 +793,12 @@ RapidRun rapid_run(const Params& params, uint32_t gap_lo, uint32_t gap_hi, uint3
 }
 
 void print_rapid(const char* what, const RapidRun& r) {
-    std::printf("\n    %s: %llu orders; the re-ordered ant: %llu frames (%llu walking), %llu slid or held, %llu off the engine, %llu against its facing, %llu extra hops of 8 px or more (largest %d px), the engine's own snap moved it by 8 px or more in %llu; "
-                "every other ant: %llu frames, %llu slid or held, %llu off the engine, %llu against its facing, %llu extra hops (largest %d px)",
+    std::printf("\n    %s: %llu orders; the re-ordered ant: %llu frames (%llu walking), %llu against its facing, %llu extra hops of 8 px or more (largest %d px), the engine's own snap moved it by 8 px or more in %llu; "
+                "every other ant: %llu frames, %llu against its facing, %llu extra hops (largest %d px)",
                 what, static_cast<unsigned long long>(r.orders), static_cast<unsigned long long>(r.redirected.ant_frames), static_cast<unsigned long long>(r.redirected.walking_frames),
-                static_cast<unsigned long long>(r.redirected.slid_frames), static_cast<unsigned long long>(r.redirected.off_engine), static_cast<unsigned long long>(r.redirected.against_facing),
+                static_cast<unsigned long long>(r.redirected.against_facing),
                 static_cast<unsigned long long>(r.redirected.extra_hops), r.redirected.extra_max, static_cast<unsigned long long>(r.redirected.engine_hops),
-                static_cast<unsigned long long>(r.others.ant_frames), static_cast<unsigned long long>(r.others.slid_frames), static_cast<unsigned long long>(r.others.off_engine),
+                static_cast<unsigned long long>(r.others.ant_frames),
                 static_cast<unsigned long long>(r.others.against_facing), static_cast<unsigned long long>(r.others.extra_hops), r.others.extra_max);
 }
 }  // namespace
@@ -1137,43 +884,7 @@ int main(int argc, char* argv[]) {
         }
     } TEST_END();
 
-    TEST_CASE("LK3 In The Plain Picture (--others predicted) The Attack Click On A Walking Ant: The Order Names The Tile Of The Ant As The Screen Shows It, So That With The Prediction (The Screen Is The Engine The Order Lands In) It Is Still An Attack When It Lands, At Every Round Trip, For An Ant That Walks On And For One That Its Owner Steers; Without It The Ant Has Left The Tile Before The Order Lands, And The Click Is A Plain Move; A Game On This Computer Is The Reference") {
-        // (the plain picture, --others predicted, expires with v0.22.3 at the latest: this test goes with it, AGENTS.md rule 9)
-        const std::vector<uint32_t> seeds = table_wanted() ? std::vector<uint32_t>{7u, 8u, 9u, 10u} : std::vector<uint32_t>{7u, 8u};
-        const int rtts[5] = {2, 30, 100, 180, 300};
-        struct Kind {
-            const char* name;
-            int turn_ms;
-        };
-        for (const Kind kind : {Kind{"it walks on", 0}, Kind{"it is steered", 900}}) {
-            const AttackCell local = attack_row(-1, 0, false, 16, seeds, kind.turn_ms);
-            print_attack(local, kind.name);
-            ASSERT_EQ(local.clicks, 16 * static_cast<int>(seeds.size()));
-            ASSERT_EQ(local.no_order, 0);
-            ASSERT_TRUE(share_of(local) >= 95.0);                                             // (the reference: on one computer the click is an attack, the order lands in the screen's own state)
-            double off_share[5] = {0, 0, 0, 0, 0};
-            for (int k = 0; k < 5; ++k) {
-                for (const bool predict : {false, true}) {
-                    const AttackCell c = attack_row(rtts[k], 30, predict, 16, seeds, kind.turn_ms, false);
-                    print_attack(c, kind.name);
-                    ASSERT_EQ(c.clicks, 16 * static_cast<int>(seeds.size()));
-                    const double share = share_of(c);
-                    if (!predict) {
-                        off_share[k] = share;
-                        continue;
-                    }
-                    ASSERT_EQ(c.no_order, 0);
-                    ASSERT_EQ(c.shown_attack, c.clicks);                                      // (the screen takes every click as the attack that it is)
-                    ASSERT_TRUE(share >= (kind.turn_ms == 0 ? 80.0 : 60.0));                  // ... and the order is still one when it lands (the ant may leave its tile in the tick that the seal is late by, and a steered ant may have been given another course that the screen did not know yet)
-                    ASSERT_TRUE(share >= off_share[k]);
-                    if (rtts[k] >= 100) ASSERT_TRUE(share >= off_share[k] + 20.0);
-                }
-            }
-            ASSERT_TRUE(off_share[4] <= 30.0 && off_share[2] <= 75.0);                       // (without it: a plain move for many clicks at 100 ms and for most at 300 ms)
-        }
-    } TEST_END();
-
-    TEST_CASE("LK12 The Attack Click On A Walking Ant When The Other Player's Ants Are Drawn From The Confirmed Engine (Others = Confirmed): The Ant Is Drawn A Lead Behind The Engine That The Order Meets, So A Click That Names The Tile Where It Is Drawn Misses It Again; A Click That Names The Tile Where The Predicted Engine Has It Is Still An Attack, At Every Round Trip") {
+    TEST_CASE("LK12 The Attack Click On A Walking Ant When The Other Player's Ants Are Drawn From The Confirmed Engine: The Ant Is Drawn A Lead Behind The Engine That The Order Meets, So A Click That Names The Tile Where It Is Drawn Misses It Again; A Click That Names The Tile Where The Predicted Engine Has It Is Still An Attack, At Every Round Trip") {
         const std::vector<uint32_t> seeds = table_wanted() ? std::vector<uint32_t>{7u, 8u, 9u, 10u} : std::vector<uint32_t>{7u, 8u};
         const int rtts[4] = {30, 100, 180, 300};
         struct Kind {
@@ -1182,19 +893,16 @@ int main(int argc, char* argv[]) {
         };
         for (const Kind kind : {Kind{"it walks on", 0}, Kind{"it is steered", 900}}) {
             for (int k = 0; k < 4; ++k) {
-                const AttackCell today = attack_row(rtts[k], 30, true, 32, seeds, kind.turn_ms, false, true, 12);
-                const AttackCell unaimed = attack_row(rtts[k], 30, true, 32, seeds, kind.turn_ms, true, false, 12);
-                const AttackCell aimed = attack_row(rtts[k], 30, true, 32, seeds, kind.turn_ms, true, true, 12);
-                print_attack(today, kind.name);
+                const AttackCell unaimed = attack_row(rtts[k], 30, true, 32, seeds, kind.turn_ms, false, 12);
+                const AttackCell aimed = attack_row(rtts[k], 30, true, 32, seeds, kind.turn_ms, true, 12);
                 print_attack(unaimed, kind.name);
                 print_attack(aimed, kind.name);
-                for (const AttackCell* c : {&today, &unaimed, &aimed}) {
+                for (const AttackCell* c : {&unaimed, &aimed}) {
                     ASSERT_EQ(c->clicks, 32 * static_cast<int>(seeds.size()));
                     ASSERT_EQ(c->no_order, 0);
                 }
                 ASSERT_EQ(aimed.shown_attack, aimed.clicks);                              // (the predicted engine takes every aimed click as the attack that it is)
-                ASSERT_TRUE(share_of(today) >= 80.0 && share_of(aimed) >= 80.0);          // today's picture, and this one with the aim: the click is still an attack when the order lands
-                ASSERT_TRUE(share_of(aimed) >= share_of(today) - 8.0);                    // ... as often (the order is the same command at the same moment)
+                ASSERT_TRUE(share_of(aimed) >= 80.0);                                     // with the aim the click is still an attack when the order lands
                 if (rtts[k] >= 100) {
                     ASSERT_TRUE(share_of(unaimed) + 15.0 <= share_of(aimed));             // without the aim the ant has left the tile where it is drawn: the click is a plain move again
                     ASSERT_TRUE(unaimed.shown_attack < unaimed.clicks);                   // (the predicted engine already says so, right after the click)
@@ -1205,86 +913,52 @@ int main(int argc, char* argv[]) {
         }
     } TEST_END();
 
-    TEST_CASE("LK13 What Looks Odd In A Fight When The Other Player's Ants Are Drawn From The Confirmed Engine: A Blow Of The Player's Own Ant Seems To Land LATE (His Swing Is Drawn At Once, The Other Ant's Reaction A Lead Later) And A Blow Of The Other Player's Ant Seems To Land EARLY (His Own Ant Is Hurt, From The Predicted Engine, A Lead Before The Swing Is Drawn): By The Lead, And By Nothing Else; With No Prediction At All Or In The Plain Picture The Swing And The Reaction Are Together As The Engine Has Them") {
+    TEST_CASE("LK13 What Looks Odd In A Fight When The Other Player's Ants Are Drawn From The Confirmed Engine: A Blow Of The Player's Own Ant Seems To Land LATE (His Swing Is Drawn At Once, The Other Ant's Reaction A Lead Later) And A Blow Of The Other Player's Ant Seems To Land EARLY (His Own Ant Is Hurt, From The Predicted Engine, A Lead Before The Swing Is Drawn): By The Lead, And By Nothing Else; With No Prediction At All The Swing And The Reaction Are Together As The Engine Has Them") {
         std::printf("\n    blow (ms from the order to the swing, to the hit points falling, to the flinch; the lead in ticks)");
         for (const int rtt : {30, 100, 180, 300}) {
             for (const bool own : {true, false}) {
-                const BlowResult plain = blow_in(rtt, 0, own, 3);
-                const BlowResult others = blow_in(rtt, 1, own, 3);
-                const BlowResult confirmed = blow_in(rtt, 2, own, 3);
-                ASSERT_TRUE(plain.ok && others.ok && confirmed.ok);
-                std::printf("\n    rtt %3d, %-22s plain: swing %4d hurt %4d flinch %4d (reaction %+4d)   others confirmed: swing %4d hurt %4d flinch %4d (reaction %+4d)   no prediction: swing %4d hurt %4d (reaction %+4d)   lead %u",
-                            rtt, own ? "the player's ant strikes" : "the other's ant strikes", plain.swing_ms, plain.hurt_ms, plain.flinch_ms, plain.hurt_ms - plain.swing_ms, others.swing_ms, others.hurt_ms,
-                            others.flinch_ms, others.hurt_ms - others.swing_ms, confirmed.swing_ms, confirmed.hurt_ms, confirmed.hurt_ms - confirmed.swing_ms, others.lead);
+                const BlowResult others = blow_in(rtt, true, own, 3);
+                const BlowResult confirmed = blow_in(rtt, false, own, 3);
+                ASSERT_TRUE(others.ok && confirmed.ok);
+                std::printf("\n    rtt %3d, %-22s with the prediction: swing %4d hurt %4d flinch %4d (reaction %+4d)   no prediction: swing %4d hurt %4d (reaction %+4d)   lead %u",
+                            rtt, own ? "the player's ant strikes" : "the other's ant strikes", others.swing_ms, others.hurt_ms, others.flinch_ms, others.hurt_ms - others.swing_ms, confirmed.swing_ms, confirmed.hurt_ms,
+                            confirmed.hurt_ms - confirmed.swing_ms, others.lead);
                 const int lead_ms = static_cast<int>(others.lead) * 50;
-                const int plain_gap = plain.hurt_ms - plain.swing_ms;
+                const int confirmed_gap = confirmed.hurt_ms - confirmed.swing_ms;                           // (the confirmed engine alone draws the blow in one time: a game on one computer's)
                 const int others_gap = others.hurt_ms - others.swing_ms;
-                ASSERT_TRUE(std::abs(plain_gap - (confirmed.hurt_ms - confirmed.swing_ms)) <= 40);          // (the plain picture and the confirmed engine alone draw the blow in one time: a game on one computer's)
-                ASSERT_TRUE(std::abs(others_gap - plain_gap - (own ? lead_ms : -lead_ms)) <= 60);           // ... this one is off by the lead: later for the player's blow, earlier for the other's (a frame and a tick of slack)
+                ASSERT_TRUE(std::abs(others_gap - confirmed_gap - (own ? lead_ms : -lead_ms)) <= 60);       // ... this picture is off by the lead: later for the player's blow, earlier for the other's (a frame and a tick of slack)
             }
         }
         std::printf("\n");
     } TEST_END();
 
-    TEST_CASE("LK14 How A Computer Player's Ants Move On The Screen Over A Link Of 150 And 250 ms (Treasure On A Small Map, A Hard Bot, The Person Idle, Every Frame Drawn): With Others = Confirmed They Are Drawn As A Game That Never Predicted Draws Them, Frame By Frame; The Plain Picture Adds The Hops And The Slides Of Its Corrections (Moves Of 8 px And More In A Frame, Some Of Them Against The Way The Ant Was Walking)") {
+    TEST_CASE("LK14 How A Computer Player's Ants Move On The Screen Over A Link Of 150 And 250 ms (Treasure On A Small Map, A Hard Bot, The Person Idle, Every Frame Drawn): They Are Drawn As A Game That Never Predicted Draws Them, Frame By Frame: No Correction Of The Prediction Is Drawn For Them, And Not More Frames In Which An Ant Is Drawn Moving Against The Way It Was Walking") {
         const uint32_t minutes = table_wanted() ? 4u : 2u;
         for (const int rtt : {150, 250}) {
-            const DrawnMotion plain = drawn_motion(rtt, 0, 5, minutes * 60000u);
-            const DrawnMotion others = drawn_motion(rtt, 1, 5, minutes * 60000u);
-            const DrawnMotion confirmed = drawn_motion(rtt, 2, 5, minutes * 60000u);
-            ASSERT_TRUE(plain.frames > 1000 && others.frames > 1000 && confirmed.frames > 1000);
+            const DrawnMotion others = drawn_motion(rtt, true, 5, minutes * 60000u);
+            const DrawnMotion confirmed = drawn_motion(rtt, false, 5, minutes * 60000u);
+            ASSERT_TRUE(others.frames > 1000 && confirmed.frames > 1000);
             const auto per_minute = [](int n, const DrawnMotion& m) { return n / m.minutes; };
-            std::printf("\n    rtt %3d, frames in which a Hard bot's ant is drawn 8 px or more from where the last frame drew it, a minute of play (16 px or more; against its walk):  plain %.1f (%.1f; %.1f)   others confirmed %.1f (%.1f; %.1f)   no prediction %.1f (%.1f; %.1f)", rtt,
-                        per_minute(plain.hops8, plain), per_minute(plain.hops16, plain), per_minute(plain.backwards, plain), per_minute(others.hops8, others), per_minute(others.hops16, others), per_minute(others.backwards, others),
-                        per_minute(confirmed.hops8, confirmed), per_minute(confirmed.hops16, confirmed), per_minute(confirmed.backwards, confirmed));
-            std::printf("\n    rtt %3d, what the predicted engine's rebuilds moved of the computer player's and the person's ants (the plain picture slides it, this one never draws it for the computer player): %.1f ants a minute, %.1f px on average, %u px at most", rtt,
-                        static_cast<double>(plain.corrections) / plain.minutes, plain.corrections > 0 ? static_cast<double>(plain.correction_px_total) / static_cast<double>(plain.corrections) : 0.0, plain.correction_px_max);
-            std::printf("\n    rtt %3d, tiles that went back to what stood on them a second before: plain %d, others confirmed %d, no prediction %d (in %.0f minutes)", rtt, plain.tile_flips, others.tile_flips, confirmed.tile_flips, plain.minutes);
-            ASSERT_TRUE(others.backwards <= plain.backwards);                                  // (no correction is drawn: the ants are the confirmed engine's, only ever as it walks them)
-        }
-        std::printf("\n");
-    } TEST_END();
-
-    TEST_CASE("LK16 What The Other Players' Ants Do On The Screen Over Links Of 22 To 210 ms Mean Round Trip (A Hard Computer Player In Treasure, Another Person In Treasure, A Hard Computer Player In A Duel; The Same Match In The Plain Picture And In The Default One): The Default One Draws No Correction Of Another Player's Ant, Not One Slide And Not One Frame Of An Ant That Goes Back, And Draws Them A Lead Behind (A Table: ANTS_LINK_TABLE=1 Plays All Of It; The Default Run Plays One Cell)") {
-        struct Link {
-            int rtt;
-            int jitter;
-        };
-        const std::vector<Link> links = table_wanted() ? std::vector<Link>{{14, 8}, {48, 16}, {102, 24}, {170, 40}} : std::vector<Link>{{102, 24}};         // (a mean round trip of 22, 64, 126 and 210 ms)
-        const std::vector<int> scenes = table_wanted() ? std::vector<int>{0, 1, 2} : std::vector<int>{0};
-        const uint32_t minutes = table_wanted() ? 4u : 1u;
-        const char* names[3] = {"Treasure, Hard computer player", "Treasure, another person", "duel, Hard computer player"};
-        for (const int scene : scenes) {
-            for (const Link link : links) {
-                const Seen plain = seen_over_link(scene, link.rtt, link.jitter, false, 9, minutes * 60000u);
-                const Seen now = seen_over_link(scene, link.rtt, link.jitter, true, 9, minutes * 60000u);
-                ASSERT_TRUE(plain.frames > 1000 && now.frames > 1000);
-                const auto rate = [](int n, const Seen& m) { return n / m.minutes; };
-                std::printf("\n    %-30s mean rtt %3d ms: slides of the other players' ants (8 px or more a minute: the plain picture's corrections, the hops of the engine's own snaps in both) %5.1f -> %.1f, of the default's those that no move of the engine's own ant explains %.1f; frames of one drawn 8 px or more from the last frame's place %5.1f -> %.1f, against its walk %5.1f -> %.1f;"
-                            " their own ants' slides %4.1f -> %4.1f; the other players' ants are drawn %3.0f ms (mean) behind the player's own, the plain picture 0",
-                            names[scene], link.rtt + link.jitter, rate(plain.slid_others, plain), rate(now.slid_others, now), rate(now.corrected_others, now), rate(plain.hops8_others, plain), rate(now.hops8_others, now), rate(plain.backwards_others, plain),
-                            rate(now.backwards_others, now), rate(plain.slid_own, plain), rate(now.slid_own, now), now.lag_ms_sum / std::max(1, now.frames));
-                ASSERT_EQ(now.corrected_others, 0);                                             // not one correction of another player's ant is drawn (the hop of its own snap slides, and that is no correction)
-                ASSERT_TRUE(now.backwards_others <= plain.backwards_others);                    // ... and none goes back that the plain picture did not
-                ASSERT_TRUE(now.lag_ms_sum / now.frames >= 40.0 && plain.lag_ms_sum / plain.frames >= 40.0);            // (the lead: the two engines stand apart, so the check is not empty; the picture of the others is that far behind)
-            }
+            std::printf("\n    rtt %3d, frames in which a Hard bot's ant is drawn 8 px or more from where the last frame drew it, a minute of play (16 px or more; against its walk):  with the prediction %.1f (%.1f; %.1f)   no prediction %.1f (%.1f; %.1f)", rtt,
+                        per_minute(others.hops8, others), per_minute(others.hops16, others), per_minute(others.backwards, others), per_minute(confirmed.hops8, confirmed), per_minute(confirmed.hops16, confirmed), per_minute(confirmed.backwards, confirmed));
+            std::printf("\n    rtt %3d, what the predicted engine's rebuilds moved of the computer player's and the person's ants (the picture never draws it for the computer player): %.1f ants a minute, %.1f px on average, %u px at most", rtt,
+                        static_cast<double>(others.corrections) / others.minutes, others.corrections > 0 ? static_cast<double>(others.correction_px_total) / static_cast<double>(others.corrections) : 0.0, others.correction_px_max);
+            std::printf("\n    rtt %3d, tiles that went back to what stood on them a second before: with the prediction %d, no prediction %d (in %.0f minutes)", rtt, others.tile_flips, confirmed.tile_flips, others.minutes);
+            ASSERT_TRUE(others.hops8 <= confirmed.hops8 + confirmed.hops8 / 10 + 3);           // (no hop that a game which never predicted does not draw too: the ants are the confirmed engine's, only ever as it walks them)
+            ASSERT_TRUE(others.backwards <= confirmed.backwards + 1);                           // ... and none against the way they walk
         }
         std::printf("\n");
     } TEST_END();
 
     // Every frame of a whole match checked against the two engines (the default picture: ants_app/others_view.hpp): what the frame draws of another player is that player's ant in the CONFIRMED engine,
-    // field for field and never slid, and what it draws of the player himself is the predicted engine's
+    // field for field, and what it draws of the player himself is the predicted engine's
     struct Followed {
         int frames{0};
         int others_drawn{0};                // frames of an ant of another player (a person or a computer player, a friend or an enemy)
         int others_off{0};                  // ... that were not the confirmed engine's ant exactly
-        int others_slid{0};                 // ... that the glide moved from the confirmed engine's place by a slide that no move of the engine's own ant explains (a correction drawn: there must be none; the hop of a snap is not one)
-        int others_hop_slid{0};             // ... that the glide moved by the slide of such a hop (view_glide.hpp, follow)
-        SlideCause cause;
-        int others_ahead{0};                // ... whose ant stood elsewhere in the predicted engine (what the plain picture would have drawn: the check is not empty)
+        int others_ahead{0};                // ... whose ant stood elsewhere in the predicted engine (what a picture of the predicted engine alone would have drawn: the check is not empty)
         int own_drawn{0};
         int own_off{0};                     // frames of an own ant that was not the predicted engine's ant exactly
-        int own_slid{0};
         int missing{0};                     // an ant of the confirmed engine (another player's) or of the predicted one (an own) that the world of the frame lacks, or one that it has and no engine does
         int foes_visible{0};                // frames of an ant of another team that the frame draws (Fog of War lets it)
         int peeks_into_fog{0};              // ... of them on ground that the confirmed engine has not explored
@@ -1305,23 +979,15 @@ int main(int argc, char* argv[]) {
             lag_max = std::max(lag_max, static_cast<uint32_t>(lag));
             const uint8_t me = 0;
             for (const sim::AntSnapshot& a : drawn.ants) {
-                int32_t gx = 0;
-                int32_t gy = 0;
-                const bool slid = s.app().renderer().view_glide().offset_of(a.id, gx, gy);
                 if (a.player_id == me) {
                     ++own_drawn;
                     const sim::AntSnapshot* from = Session::ant_in(predicted, a.id);
                     if (from == nullptr || !same(a, *from)) ++own_off;
-                    own_slid += slid ? 1 : 0;
                     continue;
                 }
                 ++others_drawn;
                 const sim::AntSnapshot* from = Session::ant_in(confirmed, a.id);
                 if (from == nullptr || !same(a, *from)) ++others_off;
-                bool began = false;
-                const bool unexplained = cause.unexplained(a, gx, gy, slid, began);
-                others_slid += unexplained ? 1 : 0;
-                others_hop_slid += slid && !unexplained ? 1 : 0;
                 const sim::AntSnapshot* ahead = Session::ant_in(predicted, a.id);
                 if (ahead != nullptr && !same(a, *ahead)) ++others_ahead;
                 if (a.player_id >= foe_from && ants::app::health::ant_drawn(drawn, me, a)) {
@@ -1341,7 +1007,7 @@ int main(int argc, char* argv[]) {
         }
     };
 
-    TEST_CASE("LK15 A Whole Match Followed Frame By Frame In The Picture That The Game Draws (Others = Confirmed, The Default): Two People Play 40 s At RTT 180 With Jitter And At RTT 300 (One Match With Fog), And A Person Plays 40 s Against A Hard Computer Player, And Are Corrected Many Times, And Not One Frame Draws Another Player's Ant Anywhere But Where The Confirmed Engine Has It (Never Corrected, Never Slid, Never On Ground That The Fog Covers), While Every Frame Draws The Player's Own Ants As The Predicted Engine Has Them; The Match Is The Referee's") {
+    TEST_CASE("LK15 A Whole Match Followed Frame By Frame In The Picture That The Game Draws : Two People Play 40 s At RTT 180 With Jitter And At RTT 300 (One Match With Fog), And A Person Plays 40 s Against A Hard Computer Player, And Are Corrected Many Times, And Not One Frame Draws Another Player's Ant Anywhere But Where The Confirmed Engine Has It (Never Corrected, Never On Ground That The Fog Covers), While Every Frame Draws The Player's Own Ants As The Predicted Engine Has Them; The Match Is The Referee's") {
         for (const int rtt : {180, 300}) {
             Params p;
             p.link.rtt_ms = static_cast<uint32_t>(rtt);
@@ -1360,14 +1026,13 @@ int main(int argc, char* argv[]) {
             ASSERT_TRUE(players.rounds > 20);
             ASSERT_TRUE(s.app().net()->predicting());
             const net::Prediction::Stats st = s.app().net()->prediction()->stats();
-            std::printf("\n    rtt %d: %d frames; the other player's ant: %d drawn, %d off the confirmed engine's, %d slid, %d where the predicted engine has it elsewhere; the player's own: %d drawn, %d off the predicted engine's, %d sliding; %d missing; the predicted engine ahead by %.1f ticks on average (%u at most); %llu rebuilds, %llu for the other's orders",
-                        rtt, f.frames, f.others_drawn, f.others_off, f.others_slid, f.others_ahead, f.own_drawn, f.own_off, f.own_slid, f.missing, f.lag_sum / std::max(1, f.frames), f.lag_max,
+            std::printf("\n    rtt %d: %d frames; the other player's ant: %d drawn, %d off the confirmed engine's, %d where the predicted engine has it elsewhere; the player's own: %d drawn, %d off the predicted engine's; %d missing; the predicted engine ahead by %.1f ticks on average (%u at most); %llu rebuilds, %llu for the other's orders",
+                        rtt, f.frames, f.others_drawn, f.others_off, f.others_ahead, f.own_drawn, f.own_off, f.missing, f.lag_sum / std::max(1, f.frames), f.lag_max,
                         static_cast<unsigned long long>(st.rebuilds), static_cast<unsigned long long>(st.rebuilds_foreign));
             ASSERT_TRUE(f.frames > 1500 && f.others_drawn > 5000 && f.own_drawn > 5000);
-            ASSERT_TRUE(st.rebuilds_foreign > 10u);                                         // (the other person's orders were corrections of the predicted engine: the plain picture slides them)
+            ASSERT_TRUE(st.rebuilds_foreign > 10u);                                         // (the other person's orders were corrections of the predicted engine, and the picture draws none of them)
             ASSERT_TRUE(f.others_ahead > 500);                                              // (and the check is not empty: the predicted engine had the other's ants elsewhere in many frames)
-            ASSERT_EQ(f.others_off, 0);                                                     // the other player's ant: the confirmed engine's, whole, in every frame ...
-            ASSERT_EQ(f.others_slid, 0);                                                    // ... and never corrected (the only slide that it has is the hop of its own snap: SlideCause)
+            ASSERT_EQ(f.others_off, 0);                                                     // the other player's ant: the confirmed engine's, whole, in every frame (never corrected)
             ASSERT_EQ(f.own_off, 0);                                                        // the player's own ant: the predicted engine's, whole, in every frame
             ASSERT_EQ(f.missing, 0);                                                        // (no ant is missing from the picture, and none is in it that an engine of its owner does not have)
             std::printf(", %d frames of a foe drawn, %d of them on ground that the confirmed engine had not explored", f.foes_visible, f.peeks_into_fog);
@@ -1401,13 +1066,12 @@ int main(int argc, char* argv[]) {
             players.play(40000);
             ASSERT_TRUE(s.app().net()->predicting());
             const net::Prediction::Stats st = s.app().net()->prediction()->stats();
-            std::printf("\n    against a Hard computer player, rtt 150: %d frames; its ants: %d drawn, %d off the confirmed engine's, %d slid, %d where the predicted engine has them elsewhere; the player's own: %d drawn, %d off the predicted engine's; %d missing; %llu hints taken",
-                        f.frames, f.others_drawn, f.others_off, f.others_slid, f.others_ahead, f.own_drawn, f.own_off, f.missing, static_cast<unsigned long long>(st.hints_accepted));
+            std::printf("\n    against a Hard computer player, rtt 150: %d frames; its ants: %d drawn, %d off the confirmed engine's, %d where the predicted engine has them elsewhere; the player's own: %d drawn, %d off the predicted engine's; %d missing; %llu hints taken",
+                        f.frames, f.others_drawn, f.others_off, f.others_ahead, f.own_drawn, f.own_off, f.missing, static_cast<unsigned long long>(st.hints_accepted));
             ASSERT_TRUE(f.frames > 1500 && f.others_drawn > 5000 && f.own_drawn > 5000);
             ASSERT_TRUE(st.hints_accepted > 10u);                                           // (the server's hints reached the prediction: its engine moved the computer player's ants by them)
             ASSERT_TRUE(f.others_ahead > 500);
             ASSERT_EQ(f.others_off, 0);
-            ASSERT_EQ(f.others_slid, 0);
             ASSERT_EQ(f.own_off, 0);
             ASSERT_EQ(f.missing, 0);
             s.on_frame_end = nullptr;
@@ -1527,207 +1191,9 @@ int main(int argc, char* argv[]) {
         ASSERT_FALSE(s.app().net()->desynced());
     } TEST_END();
 
-    // The frames of a session in which a walking ant moves by more than 20 px and no more than 64: where the picture draws it (the engine's place and what is left of its slide), and where a picture
-    // without the slide would (the engine's place alone). An order given to a walking ant snaps it by up to 16 px in the engine itself, as the original's does: more than 20 px in one frame is a hop of
-    // the prediction; a throw or a teleport is none.
-    struct Jumps {
-        int drawn{0};
-        int engine{0};
-        int frames{0};
-        int ant_frames{0};
-        int sliding{0};             // frames of an ant that is drawn away from where the engine has it ...
-        int sliding_far{0};         // ... by 20 px and more (outside the box of 20 px to each side of the engine's place: the HUD picks by the drawn place, view_glide.hpp)
-        std::map<uint32_t, std::pair<int32_t, int32_t>> last_drawn;
-        std::map<uint32_t, std::pair<int32_t, int32_t>> last_engine;
-        void look(Session& s) {
-            ++frames;
-            for (const auto& a : s.app().shown_world().ants) {                              // (the world that the frame draws: the predicted engine's, or with others = confirmed the other players' ants from the confirmed one)
-                int32_t gx = 0;
-                int32_t gy = 0;
-                s.app().renderer().view_glide().offset_of(a.id, gx, gy);
-                ++ant_frames;
-                if (gx != 0 || gy != 0) {
-                    ++sliding;
-                    if (std::max(std::abs(gx), std::abs(gy)) >= 20) ++sliding_far;
-                }
-                const std::pair<int32_t, int32_t> at{a.px, a.py};
-                const std::pair<int32_t, int32_t> shown{a.px + gx, a.py + gy};
-                const auto was_drawn = last_drawn.find(a.id);
-                if (was_drawn != last_drawn.end() && a.state == sim::UnitState::Walking) {
-                    const auto hop = [](const std::pair<int32_t, int32_t>& x, const std::pair<int32_t, int32_t>& y) { return std::max(std::abs(x.first - y.first), std::abs(x.second - y.second)); };
-                    const int32_t by_picture = hop(shown, was_drawn->second);
-                    const int32_t by_engine = hop(at, last_engine[a.id]);
-                    drawn += by_picture > 20 && by_picture <= 64 ? 1 : 0;
-                    engine += by_engine > 20 && by_engine <= 64 ? 1 : 0;
-                }
-                last_drawn[a.id] = shown;
-                last_engine[a.id] = at;
-            }
-        }
-    };
-
-    TEST_CASE("LK7 In The Plain Picture (--others predicted) What The Screen Shows When The Other Person's Orders Arrive: Their Ants Are Put Where The Engine Has Them By A Slide, Not A Jump (At RTT 180 The Frames In Which An Ant Of The Picture Moves By More Than 20 px Are None), And Without The Slide There Are Such Frames") {
-        // (the plain picture, --others predicted, expires with v0.22.3 at the latest: this test goes with it, AGENTS.md rule 9)
-        Params p;
-        p.others_confirmed = false;
-        p.glide = true;                                                                     // (the slide is off by default: this case is about what it does when it is asked for, --glide on)
-        p.link.rtt_ms = 180;
-        p.link.jitter_ms = 30;
-        p.peer_link.rtt_ms = 60;
-        p.render = true;
-        p.seed = 41;
-        Session s(p);
-        ASSERT_TRUE(s.begin());
-        Jumps jumps;
-        s.on_frame_end = [&]() { jumps.look(s); };
-        Players players(s);
-        players.person = false;
-        players.play(30000);
-        ASSERT_TRUE(jumps.frames > 1500);
-        ASSERT_TRUE(s.app().net()->prediction()->stats().rebuilds_foreign > 10u);           // (the other person's orders were corrected)
-        std::printf("\n    frames in which a walking ant of the picture moved by more than 20 px: %d without the slide, %d with it; of %d frames of an ant, %d drew it sliding, %d of them 20 px and more from where the engine has it (the pointer picks it where it is drawn)\n",
-                    jumps.engine, jumps.drawn, jumps.ant_frames, jumps.sliding, jumps.sliding_far);
-        ASSERT_TRUE(jumps.sliding > 0);
-        ASSERT_TRUE(jumps.engine > 3);
-        ASSERT_EQ(jumps.drawn, 0);
-    } TEST_END();
-
-    TEST_CASE("LK10 When The Prediction Stops And Begins Again (A Page That Is Hidden And Shown, As A Pause Or A Link That Was Away Do) The Screen Changes Engine And Every Walking Ant Stands A Lead Of Ticks Elsewhere: The Picture Slides Them (No Frame In Which An Ant Moves By More Than 20 px), And Without The Slide Every Change Is A Jump; The Match Is The Referee's (In Both Pictures: In The Default One Only The Player's Own Ants Change Place At A Change, The Other Players' Never)") {
-        for (const bool others : {false, true}) {
+    TEST_CASE("LK8 Four People In Teams With Fog Of War (Seats 0 And 1 Against 2 And 3, Round Trips Of 120 And 50 ms): Everything The Picture Of The Application Explores Is Explored By The Confirmed Engine When It Gets To That Tick, The Orders Of Its Ally Are Corrections Like Any Other's, And The Match Ends In The Referee's State With A Recording That Plays To It") {
+        {
             Params p;
-            p.others_confirmed = others;
-            p.glide = true;                                                                  // (the slide is off by default: --glide on)
-            p.link.rtt_ms = 300;                                                             // (a lead of about seven ticks: 28 px of walking)
-            p.link.jitter_ms = 20;
-            p.peer_link.rtt_ms = 60;
-            p.render = true;
-            p.seed = 43;
-            Session s(p);
-            ASSERT_TRUE(s.begin());
-            Jumps jumps;
-            s.on_frame_end = [&]() { jumps.look(s); };
-            Players players(s);
-            players.play(6000);                                                              // (both people have ants walking, and the lead has learned the link)
-            ASSERT_TRUE(s.app().net()->predicting());
-            ASSERT_TRUE(s.app().net()->prediction()->lead_ticks() >= 6u);
-            const int before = jumps.engine;
-            const uint64_t starts = s.app().net()->prediction()->stats().starts;
-            int changes = 0;
-            for (int round = 0; round < 6; ++round) {
-                s.app().set_page_hidden(true);                                               // the prediction stops with the next update: the screen shows the confirmed engine
-                ASSERT_TRUE(s.run_until([&]() { return !s.app().net()->predicting(); }, 500));
-                players.play(700);
-                const double clock_before_show = s.app().net_clock_ms();
-                s.app().set_page_hidden(false);                                              // ... and begins again with the next tick
-                ASSERT_EQ(s.app().net_clock_ms(), clock_before_show);                        // (showing the page is no time that the match did not have: the virtual clock is the application's only one)
-                ASSERT_TRUE(s.run_until([&]() { return s.app().net()->predicting(); }, 2000));
-                players.play(1800);
-                changes += 2;
-            }
-            ASSERT_EQ(s.app().net()->prediction()->stats().starts, starts + 6);
-            std::printf("\n    %s picture, %d changes of the shown engine: frames in which a walking ant moved by more than 20 px: %d without the slide (%d before the changes), %d with it\n", others ? "default" : "plain", changes,
-                        jumps.engine, before, jumps.drawn);
-            ASSERT_TRUE(jumps.engine >= before + 6);                                         // (without the slide the changes are jumps)
-            ASSERT_EQ(jumps.drawn, 0);
-            s.on_frame_end = nullptr;
-            s.quit(1);
-            ASSERT_TRUE(s.run_until([&]() { return s.room_finished(); }, 20000));
-            s.run_ms(2000);
-            ASSERT_EQ(s.app().sim().state_hash().total, s.referee_hash());
-            ASSERT_FALSE(s.app().net()->desynced());
-        }
-    } TEST_END();
-
-    // How the slides of a match are paced: every slide of an ant is followed from the frame that shows it begin to the frame that shows it over. No ant is carried faster than it walks (80 px/s: a slide of
-    // 16 to 56 px takes at least 12.5 ms a pixel), and none lasts under 150 ms or over 700 ms, whoever's ant it is and whatever moves it (view_glide.hpp)
-    struct Paces {
-        struct Last {
-            int32_t x{0};
-            int32_t y{0};
-            double peak{0.0};
-            uint32_t began{0};
-            uint32_t seen{0};           // the time of the last frame
-        };
-        std::map<uint32_t, Last> last;
-        int slides{0};
-        int measured{0};                    // the slides of 16 to 64 px that were followed from the start to the end (a second shift that comes while an ant slides begins the sum again: not one of these)
-        int too_fast{0};                    // ... of 16 to 56 px (what a walk carries in the longest slide) that took less than a walk would
-        int out_of_bounds{0};               // ... that lasted under 150 ms or over 700 ms (with a frame of 17 ms at each end)
-        double longest{0.0};
-        void look(Session& s) {
-            const uint32_t now = s.now();
-            for (const auto& a : s.app().shown_world().ants) {                              // (the world that the frame draws: the predicted engine's, or with others = confirmed the other players' ants from the confirmed one)
-                int32_t gx = 0;
-                int32_t gy = 0;
-                s.app().renderer().view_glide().offset_of(a.id, gx, gy);
-                Last& l = last[a.id];
-                const double mag = std::hypot(static_cast<double>(gx), static_cast<double>(gy));
-                const double was = std::hypot(static_cast<double>(l.x), static_cast<double>(l.y));
-                const double sheds = ViewGlide::kWalkPxPerSecond * static_cast<double>(now - l.seen) / 1000.0 + 2.0;     // (the most that a slide at the pace of a walk sheds between two frames, and a pixel of rounding on each side)
-                l.seen = now;
-                const bool merged = was > 0.0 && was - mag > sheds;                              // (a second shift came and took off more than the slide does: the sum is a new, shorter slide, or none)
-                if (mag > 0.0 && (was == 0.0 || mag > was + 1.5 || merged)) {                    // a slide begins (or a new shift begins it again)
-                    l.peak = mag;
-                    l.began = now;
-                    ++slides;
-                } else if (mag > 0.0) {
-                    l.peak = std::max(l.peak, mag);
-                } else if (was > 0.0 && !merged && l.peak >= 16.0 && l.peak <= 64.0) {          // it is over (one that was taken off at once is not: the sum was none, or past two tiles)
-                    ++measured;
-                    const double took = static_cast<double>(now - l.began);
-                    longest = std::max(longest, took);
-                    if (l.peak <= 56.0 && took + 34.0 < 12.5 * l.peak) ++too_fast;                  // (a frame of 17 ms at each end)
-                    if (took + 34.0 < ViewGlide::kMinDurationMs || took > ViewGlide::kMaxDurationMs + 34.0) ++out_of_bounds;
-                }
-                l.x = gx;
-                l.y = gy;
-            }
-        }
-    };
-
-    TEST_CASE("LK11 No Slide Is Faster Than A Walk, Whatever Moves The Ant: The Other Person's Orders And The Prediction Stopping And Beginning Again (A Slide Of 16 To 56 px Takes At Least 12.5 ms A Pixel, And None Lasts Under 150 Or Over 700 ms), And The Match Is The Referee's (In Both Pictures; In The Default One Only The Player's Own Ants Slide)") {
-        for (const bool others : {false, true}) {
-            Params p;
-            p.others_confirmed = others;
-            p.glide = true;                                                                      // (the slide is off by default: --glide on)
-            p.link.rtt_ms = 300;                                                                 // (a lead of about seven ticks: 28 px of walking at every stop and start)
-            p.link.jitter_ms = 20;
-            p.peer_link.rtt_ms = 60;
-            p.render = true;
-            p.seed = 43;
-            Session s(p);
-            ASSERT_TRUE(s.begin());
-            Paces paces;
-            s.on_frame_end = [&]() { paces.look(s); };
-            Players players(s);
-            players.play(6000);
-            ASSERT_TRUE(s.app().net()->predicting());
-            for (int round = 0; round < 6; ++round) {
-                s.app().set_page_hidden(true);
-                ASSERT_TRUE(s.run_until([&]() { return !s.app().net()->predicting(); }, 500));
-                players.play(700);
-                s.app().set_page_hidden(false);
-                ASSERT_TRUE(s.run_until([&]() { return s.app().net()->predicting(); }, 2000));
-                players.play(1800);
-            }
-            players.play(8000);
-            std::printf("\n    slides: %d, of them %d of 16 to 64 px followed from the start to the end (the longest %.0f ms), %d of those faster than a walk, %d out of 150 to 700 ms\n", paces.slides, paces.measured, paces.longest, paces.too_fast, paces.out_of_bounds);
-            ASSERT_TRUE(paces.measured >= 8);                                                    // (the rule was asked)
-            ASSERT_EQ(paces.too_fast, 0);
-            ASSERT_EQ(paces.out_of_bounds, 0);
-            s.on_frame_end = nullptr;
-            s.quit(1);
-            ASSERT_TRUE(s.run_until([&]() { return s.room_finished(); }, 20000));
-            s.run_ms(2000);
-            ASSERT_EQ(s.app().sim().state_hash().total, s.referee_hash());
-            ASSERT_FALSE(s.app().net()->desynced());
-        }
-    } TEST_END();
-
-    TEST_CASE("LK8 Four People In Teams With Fog Of War (Seats 0 And 1 Against 2 And 3, Round Trips Of 120 And 50 ms): Everything The Picture Of The Application Explores Is Explored By The Confirmed Engine When It Gets To That Tick, The Orders Of Its Ally Are Corrections Like Any Other's, And The Match Ends In The Referee's State With A Recording That Plays To It (In Both Pictures: In The Plain One Because The Predicted Engine Adopts The Confirmed Engine's Explored Ground, In The Default One Because The Picture Takes It From There)") {
-        for (const bool others : {false, true}) {
-            Params p;
-            p.others_confirmed = others;
             p.map = "SHORT.LVL";
             p.link.rtt_ms = 120;
             p.link.jitter_ms = 30;
@@ -1750,7 +1216,7 @@ int main(int argc, char* argv[]) {
             int enemy_frames = 0;
             s.on_frame_end = [&]() {
                 const sim::SimulationEngine& view = s.app().view_sim();
-                const sim::WorldState& drawn = s.app().shown_world();                              // (the world that the frame draws: with others = confirmed the other players' ants are the confirmed engine's)
+                const sim::WorldState& drawn = s.app().shown_world();                              // (the world that the frame draws: the other players' ants are the confirmed engine's)
                 const uint64_t tick = view.current_tick();
                 if (shown.find(tick) == shown.end()) {
                     shown[tick] = drawn.fog_revealed;
@@ -1784,7 +1250,7 @@ int main(int argc, char* argv[]) {
             players.play(25000);
             ASSERT_TRUE(players.rounds > 10);
             ASSERT_TRUE(checked > 300);
-            std::printf("\n    %s picture: ground explored by the picture and not by the engine at that tick: %d tiles over %d frames; enemy ants drawn on ground that the engine had not explored: %d\n", others ? "default" : "plain", explored_by_picture_only, checked, enemies_drawn_early);
+            std::printf("\n    ground explored by the picture and not by the engine at that tick: %d tiles over %d frames; enemy ants drawn on ground that the engine had not explored: %d\n", explored_by_picture_only, checked, enemies_drawn_early);
             std::printf("    frames of an enemy ant drawn: %d, on ground that the confirmed engine had not explored at that moment: %d\n", enemy_frames, enemies_drawn_unexplored);
             ASSERT_EQ(enemies_drawn_early, 0);
             ASSERT_EQ(explored_by_picture_only, 0);                                                // (the picture never explored ground that the engine had not explored when it got to that tick)
@@ -1873,53 +1339,6 @@ int main(int argc, char* argv[]) {
         ASSERT_TRUE(soak_sealed[1] * 10u <= soak_sealed[0] + soak_sealed[1] + soak_sealed[2]);            // (over every kind of link: under a tenth of the orders land before the tick that they were aimed at)
     } TEST_END();
 
-    TEST_CASE("LK17 The Hop Of A Re-Order Is Drawn As A Slide, Not A Jump: A Walking Ant That Is Given A New Order (A Goal Further On, Behind, One Row Up) Is Put On The Middle Of Its Tile By The Engine, Up To Half A Tile At Once, As The Original Does, And The Picture Never Moves It By More Than A Step Of Its Walk Between Two Frames, At Every Phase Of The Walk, In A Game Of One Machine And Over A Link At 2 And 20 ms, For The Player's Own Ant (Clicked) And For Another Player's; The Pointer Picks The Sliding Ant Where It Is Drawn") {
-        struct Scene {
-            const char* name;
-            bool local;
-            uint32_t rtt;
-            uint8_t seat;
-        };
-        const char* kinds[3] = {"a goal further on", "a goal behind", "a goal one row up"};
-        const std::vector<Scene> scenes = table_wanted() ? std::vector<Scene>{{"a game of one machine", true, 0, 0}, {"a link of 2 ms", false, 2, 0}, {"a link of 20 ms", false, 20, 0}, {"another player's ant over 20 ms", false, 20, 1}}
-                                                          : std::vector<Scene>{{"a game of one machine", true, 0, 0}, {"a link of 20 ms", false, 20, 0}, {"another player's ant over 20 ms", false, 20, 1}};
-        struct Played {
-            Scene scene;
-            int kind;
-            HopSweep r;
-        };
-        std::vector<Played> played;
-        for (const Scene& scene : scenes) {
-            for (int kind = 0; kind < 3; ++kind) {
-                Params p;
-                p.map = "GRASS.LVL";
-                p.glide = true;                                                                // (the slide of a hop is off by default: this case holds what it does when it is asked for, --glide on)
-                p.render = true;
-                p.local = scene.local;
-                p.use_peer = !scene.local;
-                p.link.rtt_ms = scene.rtt;
-                p.peer_link.rtt_ms = 20;
-                played.push_back(Played{scene, kind, hop_sweep(p, scene.seat, kind)});
-                const HopSweep& r = played.back().r;
-                std::printf("\n    %s, %s: %d runs; the engine snapped the ant by 8 px or more in %d (by %d px at most); a frame moves the drawn ant by %d px at most in its walk, by %d px after the order; the pointer picked the sliding ant %d of %d times (and missed it on the engine's side %d of %d times)",
-                            scene.name, kinds[kind], r.runs, r.hops, r.snap_worst, r.walk_worst, r.after_worst, r.pick_ok, r.pick_tried, r.pick_foil_ok, r.pick_tried);
-            }
-        }
-        for (const Played& m : played) {
-            const HopSweep& r = m.r;
-            ASSERT_TRUE(r.runs >= 14);
-            ASSERT_TRUE(r.hops >= 3 && r.snap_worst >= 12);                                    // (the engine does snap the ant: the half tile is there, the check is not empty)
-            ASSERT_TRUE(r.walk_worst <= 4);                                                    // (a walk: a step of 4 px a frame at most)
-            ASSERT_TRUE(r.after_worst <= r.walk_worst + 1);                                    // the order's hop is not drawn: no frame moves the ant by more than its walk (and a pixel for the slide's rounding)
-            ASSERT_EQ(r.unclean, 0);                                                           // (and a second later nothing of it is left)
-            if (m.kind == 0) ASSERT_EQ(r.back_worst, 0);                                       // an ant that walks on and is given a goal further on is never drawn stepping BACK, whatever the engine's snap does: the picture holds it until the engine's ant has passed
-            ASSERT_EQ(r.pick_ok, r.pick_tried);                                                // the pointer picks the ant where the frame draws it ...
-            ASSERT_EQ(r.pick_foil_ok, r.pick_tried);                                           // ... and not where the engine has it
-            if (m.scene.seat == 0) ASSERT_TRUE(r.pick_tried >= 3);                             // (the click of the player's own ant: slides of 8 px and more were met)
-        }
-        std::printf("\n");
-    } TEST_END();
-
     TEST_CASE("LK18 The Player's Own Corrections Per Order (The Cause Of A Rubber Band In One's Own Ants): A Person Orders His Ants For 75 s After A Warm-Up Of 15 s Over Round Trips Of 2 To 210 ms With Jitter, Nobody Else Orders; The Orders That The Host Seals At Another Tick Than The One The Screen Applied Them At, The Rebuilds That They Cause And What The Rebuilds Move On The Screen Are Counted; The Host Seals An Order At The Tick It Is Stamped With, So Hardly One Is Corrected") {
         struct Row {
             uint32_t rtt;
@@ -1965,22 +1384,17 @@ int main(int argc, char* argv[]) {
         }
     } TEST_END();
 
-    TEST_CASE("LK19 Quick Re-Orders Of One Ant Draw No Slide (The Glide Is Off By Default): A Person Re-Orders One Ant Every 250 To 450 ms For 20 s, In A Game Of One Machine And Over A Link Of 60 ms (Jitter 20) In A Room With Three Hard Computer Players, Every Frame Drawn: Every Ant Of Every Player Is Drawn Exactly Where The Shown Engine Has It, None Is Ever Slid Or Held, None Is Drawn Moving Against The Way It Faces Or By A Hop That The Engine Did Not Make, And The Same Game With --glide on Is Where The Slide Comes From") {
-        // (the glide expires with v0.23.4 at the latest: the switch, this case's last part and the glide cases that ask for it go together, AGENTS.md rule 9)
+    TEST_CASE("LK19 Quick Re-Orders Of One Ant: A Person Re-Orders One Ant Every 250 To 450 ms For 20 s, In A Game Of One Machine And Over A Link Of 60 ms (Jitter 20) In A Room With Three Hard Computer Players, Every Frame Drawn: Every Ant Of Every Player Is Drawn As The Engine Has It, None Is Ever Drawn Moving Against The Way It Faces Or By A Hop That The Engine Did Not Make") {
         const auto check = [&](const char* what, const RapidRun& r, bool with_others) {
             print_rapid(what, r);
             ASSERT_TRUE(r.ok);
             ASSERT_TRUE(r.orders >= 40);                                                       // (one every 250 to 450 ms for 20 s)
             ASSERT_TRUE(r.redirected.ant_frames >= 1000 && r.redirected.walking_frames >= 300);
             ASSERT_TRUE(r.redirected.engine_hops >= 3);                                        // (the engine does snap the re-ordered ant by 8 px and more: the check is not empty)
-            ASSERT_EQ(r.redirected.slid_frames, 0u);
-            ASSERT_EQ(r.redirected.off_engine, 0u);                                            // drawn position == engine position (the shown engine's: the predicted one for the player's own ant)
             ASSERT_EQ(r.redirected.against_facing, 0u);                                        // not one frame drawn against the way the ant faces
             ASSERT_EQ(r.redirected.extra_hops, 0u);                                            // no hop of 8 px or more that is not the engine's own move (a correction is the engine's)
             if (!with_others) return;
             ASSERT_TRUE(r.others.ant_frames >= 5000);                                          // (the computer players' ants, and the player's other ants)
-            ASSERT_EQ(r.others.slid_frames, 0u);                                               // the computer players' ants slide never
-            ASSERT_EQ(r.others.off_engine, 0u);
             ASSERT_EQ(r.others.against_facing, 0u);
             ASSERT_EQ(r.others.extra_hops, 0u);
         };
@@ -2007,24 +1421,6 @@ int main(int argc, char* argv[]) {
                 p.bots.push_back(bot);
             }
             check("a link of 60 ms with three Hard computer players", rapid_run(p, 250, 450, 20000), true);
-            p.glide = true;                                                                    // ... and the same room told --glide on: the computer players' ants slide too (the measure sees it)
-            const RapidRun on = rapid_run(p, 250, 450, 20000);
-            print_rapid("a link of 60 ms with three Hard computer players and --glide on", on);
-            ASSERT_TRUE(on.ok && on.orders >= 40);
-            ASSERT_TRUE(on.others.slid_frames > 0);
-        }
-        {                                                                                      // the same game told --glide on: the slide and the hold are drawn, and the measure sees them (it is not blind)
-            Params p;
-            p.map = "GRASS.LVL";
-            p.local = true;
-            p.use_peer = false;
-            p.seed = 19;
-            p.glide = true;
-            const RapidRun r = rapid_run(p, 250, 450, 20000);
-            print_rapid("a game of one machine with --glide on", r);
-            ASSERT_TRUE(r.ok && r.orders >= 40);
-            ASSERT_TRUE(r.redirected.slid_frames > 0);
-            ASSERT_TRUE(r.redirected.off_engine > 0);
         }
         std::printf("\n");
     } TEST_END();

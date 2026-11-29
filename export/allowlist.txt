@@ -143,7 +143,6 @@ tests/data/game_bar_mutants.json
 tests/data/game_menu_match.json
 tests/data/game_menu_mutants.json
 tests/data/game_menu_watch.json
-tests/data/glide_default_mutants.json
 tests/data/go_to_dirty_mutants.json
 tests/data/grid_extended_mutants.json
 tests/data/health_*
@@ -190,7 +189,6 @@ tests/data/order_budget_mutants.json
 tests/data/order_tick_mutants.json
 tests/data/original_maps_mutants.json
 tests/data/others_confirmed_mutants.json
-tests/data/own_hop_mutants.json
 tests/data/p2p_core_mutants.json
 tests/data/p2p_mutants.json
 tests/data/player_name_mutants.json
@@ -386,7 +384,6 @@ tests/test_app/app_integration_fixtures.hpp
 tests/test_app/font_score_cases.hpp
 tests/test_app/hud_*
 tests/test_app/pointer_model_fixtures.hpp
-tests/test_app/slide_cause.hpp
 tests/test_app/start_menu_fixtures.hpp
 tests/test_app/test_app_*
 tests/test_app/test_aspect_switch.cpp
@@ -403,6 +400,7 @@ tests/test_app/test_loader_fidelity_render.cpp
 tests/test_app/test_map_*
 tests/test_app/test_match_report.cpp
 tests/test_app/test_options.cpp
+tests/test_app/test_others_view.cpp
 tests/test_app/test_png_encode.cpp
 tests/test_app/test_pointer_*
 tests/test_app/test_prediction_app.cpp

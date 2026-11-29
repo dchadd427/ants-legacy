@@ -35,35 +35,6 @@ void Application::note_orders() {
     orders_seen_ = taken;
 }
 
-// The ants that the prediction has moved in the picture since the last frame are drawn gliding to where the shown engine has them (view_glide.hpp): what a rebuild moved, and every ant when the
-// prediction begins or stops (the screen changes engine: a pause, a hidden page, a link that was away, a cool-down). A game that has no prediction has no such shifts (the hop of a snap, which the
-// engine makes in every game, is slid by the frame that draws it: ViewGlide::follow). Only with `--glide on`: by default the model ignores what is fed to it and every ant is drawn where the engine has it (view_glide.hpp).
-void Application::feed_view_glide() {
-    net::Prediction* prediction = net_ != nullptr ? net_->prediction() : nullptr;
-    if (feed_own_view_glide()) return;                    // (the picture of others = confirmed slides the player's own ants only: others_view.hpp)
-    if (prediction == nullptr) return;                    // (a game that has no prediction has no shifts to slide: the slide of a hop is the frame's own, view_glide.hpp)
-    for (const net::Prediction::Shift& shift : prediction->take_shifts()) renderer_->view_glide().add(shift.ant, shift.dx, shift.dy);
-}
-
-// With others_confirmed the ants of every other player are drawn from the confirmed engine, where they always were never corrected: only the player's own ants are the predicted engine's, and only they
-// slide when it moves them (a rebuild, the prediction beginning or stopping). The shifts of the others would put them where the predicted engine has them, which is not where they are drawn.
-// A game that has no prediction has no such shifts, as before. False: the mode is not asked for, the ordinary rule feeds the glide.
-bool Application::feed_own_view_glide() {
-    net::Prediction* prediction = net_ != nullptr ? net_->prediction() : nullptr;
-    if (!config_.others_confirmed || prediction == nullptr) return false;           // (a prediction that is cooling down or suspended still has the shifts of its stop to give)
-    const std::vector<net::Prediction::Shift> shifts = prediction->take_shifts();
-    for (const net::Prediction::Shift& shift : shifts) {
-        const auto owned_in = [&shift, me = local_player_id_](const sim::WorldState& world) {
-            for (const sim::AntSnapshot& ant : world.ants) {
-                if (ant.id == shift.ant) return ant.player_id == me;
-            }
-            return false;
-        };
-        if (owned_in(view_sim().get_world_state()) || owned_in(sim_.get_world_state())) renderer_->view_glide().add(shift.ant, shift.dx, shift.dy);
-    }
-    return true;
-}
-
 // Where an attack order on an ant that the picture drew from the confirmed engine aims: the predicted engine's tile for that ant (others_view.hpp, aim_at_predicted_ant)
 bool Application::aimed_tile(const sim::AntSnapshot& picked, sim::TileCoord& tile) {
     if (!others_view_active() || !others_aim_) return false;
@@ -72,7 +43,6 @@ bool Application::aimed_tile(const sim::AntSnapshot& picked, sim::TileCoord& til
 
 sim::SimulationEngine& Application::input_sim() {
     sim::SimulationEngine& view = view_sim();             // (asking for the engine is where a stale prediction is rebuilt)
-    feed_view_glide();
     shown_world();                                        // (the HUD looks at the picture's world: made for this moment, or let go of)
     return view;
 }
@@ -181,7 +151,7 @@ void Application::post_tick() {
     // is gone. (A local game's dialog ends before its first tick, in update_simulation.)
     if (hud_.is_match_start_modal_active()) hud_.dismiss_match_start_modal();
     const sim::SimulationEngine& shown = view_sim();        // (what the screen shows: with the prediction on, the predicted engine, a tick further for every tick)
-    const auto& world = shown_world();                      // (its world; with others_confirmed the other players' ants are the confirmed engine's)
+    const auto& world = shown_world();                      // (its world; with the prediction on the other players' ants are the confirmed engine's)
     hud_.update(world, 1);
     // The first tick after a catch-up: the engine queued the sounds and news of every turn it ran without a picture. They are not played or said now (the news flashes of the chat log stay).
     const bool replayed = catch_up_backlog_;
