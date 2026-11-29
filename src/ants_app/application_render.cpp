@@ -80,8 +80,7 @@ void Application::render_frame() {
         render_catch_up_screen();
     } else {
         sim::SimulationEngine& view = view_sim();            // (the engine that is shown: the predicted one in a match that predicts the player's own orders)
-        feed_view_glide();                                   // (after the engine is asked for: that is where a stale prediction is rebuilt)
-        const auto& world = shown_world();                   // (the shown engine's world; with others_confirmed the other players' ants are the confirmed engine's: others_view.hpp)
+        const auto& world = shown_world();                   // (the shown engine's world; with the prediction on the other players' ants are the confirmed engine's: others_view.hpp)
         sync_game_menu_settings();                           // (Ctrl+L flipped the health marks: remembered)
         renderer_->set_health_marks(hud_.ant_health(), hud_.ant_health().when == health::When::Off ? 1.0 : canvas_density().per_css, kPhoneDigits);
         renderer_->set_health_changes(menu_settings_.health_changes ? &health_changes_ : nullptr, static_cast<int64_t>(health_clock_ms_));

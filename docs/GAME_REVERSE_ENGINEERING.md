@@ -1801,10 +1801,8 @@ random walks; the models and the remake agree on every path tile and on every po
   `FUN_0100ccc0` gives the tile `position / 0x20`, `FUN_0100cd00` makes `tile * 0x20 + 0x10` of it, and the position setter
   of the vtable (+0x18) is called with that, right after `FUN_0101ace3(0)`): the original puts the ant on the middle of its
   tile at once, up to 12 px back or 16 px forward on open ground (its walk goes in 4 px steps from the middle of a tile), and
-  shows it as a jump (no sprite moves but by a clip frame). The remake's engine does the same and keeps it, and by default
-  so does its picture: every ant is drawn where the engine has it. `--glide on` draws the hop as a short slide
-  (`ViewGlide::follow`, NETWORK_PORT.md, "The hop of a re-order is slid too"), the one place where the picture was smoother
-  than the 1998 program; off by default since it made ants slide around after quick re-orders, and it retires in v0.23.4 at the latest.
+  shows it as a jump (no sprite moves but by a clip frame). The remake's engine does the same and keeps it, and so does its
+  picture: every ant is drawn where the engine has it.
 
 - Classification: hill -> home (2) / raid (0xB); ant on the tile -> move (1), or attack (3) for a player click on
   an enemy; food -> harvest (5); power-up (player only) -> 4; bomb -> 0xA; else 1.

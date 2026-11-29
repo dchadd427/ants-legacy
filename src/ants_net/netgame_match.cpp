@@ -152,7 +152,7 @@ void NetGame::drop_prediction() {
     if (on_prediction_dropped_) on_prediction_dropped_();
 }
 
-// Once per update: there is a prediction only where it is wanted (it is made here, when the match plays and the game was not told --no-prediction, and destroyed when it is switched off: a match
+// Once per update: there is a prediction only where it is wanted (it is made here, when the match plays and the game was not told otherwise (the tests), and destroyed when it is switched off: a match
 // that is told not to predict never has one), and it is on only while the match simply follows the live stream. Every state in which the confirmed engine does not (a pause, a catch-up, a rejoin, a host
 // change, a desync) and the application's switch turn it off; it begins again with the first tick after they are gone.
 // A pause is the runner's `held` (the sessions hold it for as long as the match is paused: a seat that is away, the countdown that follows), and a host change, a rejoin and the like are a

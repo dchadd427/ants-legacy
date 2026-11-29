@@ -250,7 +250,7 @@ void Renderer::draw_anthill_selection_brackets(int32_t cx, int32_t cy, uint32_t 
 }
 
 bool Renderer::drawn_point(const ants::sim::WorldState& world, const ants::sim::AntSnapshot& engine_ant, int32_t& x, int32_t& y) const {
-    const ants::sim::AntSnapshot a = glided_ant(view_glide_, world, hud_team_id_, engine_ant);
+    const ants::sim::AntSnapshot& a = engine_ant;
     if (!health::ant_drawn(world, hud_team_id_, a)) return false;
     const AntClipPrediction pred = predict_ant_clip(a, ant_loco_sequence(a));
     x = a.px + pred.dx;
@@ -259,13 +259,7 @@ bool Renderer::drawn_point(const ants::sim::WorldState& world, const ants::sim::
 }
 
 void Renderer::collect_ant_units(const ants::sim::WorldState& world) {
-    view_glide_.follow(world, hud_team_id_, [this](const ants::sim::AntSnapshot& ant, int32_t& dx, int32_t& dy) {      // (the hop of a re-order slides: view_glide.hpp)
-        const AntClipPrediction pred = predict_ant_clip(ant, ant_loco_sequence(ant));
-        dx = pred.dx;
-        dy = pred.dy;
-    });
-    for (const auto& engine_ant : world.ants) {
-        const ants::sim::AntSnapshot a = glided_ant(view_glide_, world, hud_team_id_, engine_ant);      // (drawn where the picture had it a moment ago while a rebuild's correction slides: view_glide.hpp)
+    for (const auto& a : world.ants) {
         // The original shows the local player's and the allies' ants always (0x101aa0d); every other ant only on explored ground
         if (!health::ant_drawn(world, hud_team_id_, a)) {              // Concealed enemy ant under fog of war
             if (changes_ != nullptr && changes_->count() > 0) changes_->note_hidden(a.id);       // (and no damage or heal number over it)
@@ -443,8 +437,7 @@ void Renderer::collect_selection_markers(const ants::sim::WorldState& world, int
         OverlayItem item{};
         item.created_ms = st.start_ms;
         const AntClipPrediction pred = predict_ant_clip(*ant, ant_loco_sequence(*ant));     // the marker follows the sprite, which steps when a frame ends
-        const ants::sim::AntSnapshot slid = glided_ant(view_glide_, world, hud_team_id_, *ant);        // (and the sprite's slide, view_glide.hpp)
-        const int32_t px = slid.px + pred.dx, py = slid.py + pred.dy;
+        const int32_t px = ant->px + pred.dx, py = ant->py + pred.dy;
         const int64_t start = st.start_ms;
         item.draw = [this, &seq, px, py, start]() {
             int32_t sx = 0, sy = 0;

@@ -855,7 +855,7 @@ void run_prediction_tests() {
         Machine& carol = *t.machines[2];
         host.net.set_map("SMALL.LVL");
         ASSERT_TRUE(host.net.prediction_enabled() && bob.net.prediction_enabled() && carol.net.prediction_enabled());      // on by default
-        carol.net.set_prediction_enabled(false);                                              // Carol is told not to (--no-prediction): its screen is its confirmed engine, and the match stays identical
+        carol.net.set_prediction_enabled(false);                                              // Carol is told not to: its screen is its confirmed engine, and the match stays identical
         uint64_t hash = 0;
         ASSERT_TRUE(hash_file(maps_dir() + "SMALL.LVL", hash));
         ASSERT_TRUE(host.net.start_match(99, hash));

@@ -207,12 +207,10 @@ struct Params {
     bool use_peer{true};
     uint8_t peers{1};                 // the other people (bare machines) when use_peer: seats 1 .. peers
     sim::StartTeams teams;            // the room's teams (set: a pair of seats against the other two)
-    bool render{false};               // every frame of the application is drawn too (the ants' glide is fed by the frame that draws)
+    bool render{false};               // every frame of the application is drawn too
     bool local{false};                // a game on this computer (no room, no links, no other person): the reference that the original's feel is measured against
     uint8_t mode{0};                  // the room's game mode (sim::GameMode as a byte: 1 is "187", the duel)
-    bool others_confirmed{true};      // the picture draws every other player's ants from the confirmed engine (ants_app/others_view.hpp), the product's picture; false: the plain predicted picture (--others predicted)
     bool others_aim{true};            // ... and an attack click names the tile where the predicted engine has the ant (off: the tile where it is drawn)
-    bool glide{false};                // the application is told --glide on (the slide and the hold of view_glide.hpp). false: it is told nothing, so that it has the product's default (off)
 };
 
 class Session {
@@ -230,8 +228,6 @@ public:
         static uint32_t sessions_made = 0;                                               // (every session has a settings file of its own: no key of an earlier session is found by a later one)
         cfg.settings_path = (scratch_root() / ("settings_" + std::to_string(++sessions_made) + ".ini")).string();
         cfg.prediction = p_.predict;
-        cfg.others_confirmed = p_.others_confirmed;
-        if (p_.glide) cfg.glide = true;                                              // (never set to false: a test of the default must find the application's own)
         if (p_.local) {
             cfg.default_map_path = (maps_folder() / p_.map).string();
             cfg.play_at_once = true;

@@ -202,26 +202,7 @@ std::vector<Prediction::PredictedNews> Prediction::take_news() {
     return out;
 }
 
-std::vector<Prediction::Shift> Prediction::take_shifts() {
-    std::vector<Shift> out;
-    out.swap(shifts_);
-    if (!running_ && confirmed_tick() > stopped_at_ + 1u) out.clear();      // (nobody drew a frame when it stopped: the picture of that moment is long gone)
-    return out;
-}
-
-void Prediction::shift_all(const std::vector<sim::AntSnapshot>& shown, const std::vector<sim::AntSnapshot>& now) {
-    std::unordered_map<uint32_t, const sim::AntSnapshot*> was;
-    was.reserve(shown.size());
-    for (const sim::AntSnapshot& b : shown) was.emplace(b.id, &b);
-    for (const sim::AntSnapshot& a : now) {
-        const auto it = was.find(a.id);
-        if (it == was.end()) continue;
-        if (it->second->px != a.px || it->second->py != a.py) add_shift(a.id, it->second->px - a.px, it->second->py - a.py);
-    }
-}
-
 void Prediction::begin(uint64_t c) {
-    if (c > stopped_at_ + 1u) shifts_.clear();                       // (what a stop left that nobody took: about a picture that is gone)
     running_ = true;
     stale_ = false;
     stale_hint_ = false;
@@ -234,15 +215,9 @@ void Prediction::begin(uint64_t c) {
     lead_high_ticks_ = 0;
     lead_fall_wait_ = 0;
     rebuild(c + lead_, true);
-    if (running_) shift_all(confirmed_->get_world_state().ants, pred_.get_world_state().ants);      // the screen showed the confirmed engine: every ant slides to where the predicted one has it, `lead` ticks on
 }
 
 void Prediction::stop() {
-    shifts_.clear();
-    if (running_) {                                                  // the screen showed the predicted engine: every ant slides back to where the confirmed one has it
-        shift_all(pred_.get_world_state().ants, confirmed_->get_world_state().ants);
-        stopped_at_ = confirmed_tick();
-    }
     running_ = false;
     stale_ = false;
     stale_hint_ = false;
@@ -347,7 +322,7 @@ void Prediction::rebuild(uint64_t target, bool is_start) {
     const Timer timer(cfg_);
     if (cfg_.work_hook) cfg_.work_hook();
     std::vector<sim::AntSnapshot> before;
-    const bool measure = !is_start && running_;                      // (the ants that this rebuild moves are told to the picture: take_shifts)
+    const bool measure = measure_corrections_ && !is_start && running_;      // (the ants that this rebuild moves, counted: set_measure_corrections)
     if (measure) before = pred_.get_world_state().ants;              // the picture that was on screen
     const uint64_t shown_before = display_;
 
@@ -412,31 +387,14 @@ void Prediction::rebuild(uint64_t target, bool is_start) {
             const uint32_t dy = static_cast<uint32_t>(std::abs(a.py - b.py));
             if (dx == 0 && dy == 0) continue;
             ++moved;
-            if (measure_corrections_) {
-                stats_.max_move_px = std::max(stats_.max_move_px, std::max(dx, dy));
-                stats_.move_px_total += std::max(dx, dy);
-            }
-            add_shift(a.id, b.px - a.px, b.py - a.py);
+            stats_.max_move_px = std::max(stats_.max_move_px, std::max(dx, dy));
+            stats_.move_px_total += std::max(dx, dy);
         }
-        if (measure_corrections_) {
-            ++stats_.corrections;
-            if (moved > 0) ++stats_.corrections_visible;
-            stats_.ants_moved += moved;
-        }
+        ++stats_.corrections;
+        if (moved > 0) ++stats_.corrections_visible;
+        stats_.ants_moved += moved;
     }
     note_cost(charged);                                              // (last: over the budget often enough, it starts a cool-down, and nothing here may use the prediction afterwards)
-}
-
-// What a rebuild moved an ant by, added to what an earlier rebuild moved it by that nobody has taken yet
-void Prediction::add_shift(uint32_t ant, int32_t dx, int32_t dy) {
-    for (Shift& s : shifts_) {
-        if (s.ant != ant) continue;
-        s.dx += dx;
-        s.dy += dy;
-        if (s.dx == 0 && s.dy == 0) shifts_.erase(shifts_.begin() + (&s - shifts_.data()));      // (two corrections that cancel: nothing to slide)
-        return;
-    }
-    shifts_.push_back(Shift{ant, dx, dy});
 }
 
 // An own order that no turn has carried for pending_timeout_ticks is lost (the server refused it, a host change dropped it): it must not stay in the picture

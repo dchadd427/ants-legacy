@@ -410,7 +410,7 @@ public:
     const HintCounts& hint_counts() const noexcept { return hint_counts_; }
 
     // ---- the prediction of one's own orders (prediction.hpp, docs/NETWORK_PORT.md "Prediction of one's own orders") --------------------------------------
-    /// On by default: a match that plays makes the prediction (it begins with the next tick); off (--no-prediction, the tests), every order waits for its turn and no second engine is made. A local game has
+    /// On by default: a match that plays makes the prediction (it begins with the next tick); off (the tests), every order waits for its turn and no second engine is made. A local game has
     /// no delay to hide. Takes effect with the next update; switched off, the prediction is destroyed (not suspended).
     void set_prediction_enabled(bool on) noexcept { prediction_enabled_ = on; }
     bool prediction_enabled() const noexcept { return prediction_enabled_; }

@@ -165,13 +165,6 @@ public:
         uint64_t move_px_total{0};                // the sum of the distances that the moved ants were moved, in pixels (the larger of the two axes of each): over ants_moved, the usual size of a correction
     };
 
-    /// An ant that a rebuild moved: the picture showed it at the engine's position plus (dx, dy) at the tick that was shown, before the rebuild (pixels)
-    struct Shift {
-        uint32_t ant{0};
-        int32_t dx{0};
-        int32_t dy{0};
-    };
-
     /// A cue or a line of news that the predicted engine made at `tick` (the tick that produced it); `generation` counts the rebuilds. `replay` is true for what a rebuild's REPLAY made: a tick
     /// that the predicted engine had run before (or the ticks that a rebuild catches up in one go), as against the tick that it runs on from its display tick, which no run has made before.
     /// The application decides what is heard (CueRouter) and plays each occurrence once.
@@ -270,10 +263,6 @@ public:
     /// The cues and news that the predicted ticks made since the last call (each tick that the engine ran, once per run: see PredictedAudio::generation). Nothing is kept while off.
     std::vector<PredictedAudio> take_audio();
     std::vector<PredictedNews> take_news();
-    /// The ants that the picture has to move since the last call, each with how far it was shown from where the engine that is shown NOW has it: the ants that a rebuild moved (what several
-    /// rebuilds moved an ant by is added up), and every ant when the prediction begins (the screen goes from the confirmed engine to the predicted one, `lead` ticks ahead) or stops (back to the
-    /// confirmed one). The application draws them sliding (ants_app/view_glide.hpp). What a stop left is forgotten when nobody takes it within a tick
-    std::vector<Shift> take_shifts();
 
     /// Which commands are predicted (the kinds that move or stop one's own ants)
     static bool predicts(sim::CommandType type) noexcept;
@@ -339,9 +328,6 @@ private:
     void note_cost(uint64_t ns);
     void start_cooldown(uint64_t tick);
     void drop_lost_orders(uint64_t confirmed_tick);
-    void add_shift(uint32_t ant, int32_t dx, int32_t dy);
-    /// Every ant that `shown` has elsewhere than `now`: it slides from there (the screen changes from one engine to the other)
-    void shift_all(const std::vector<sim::AntSnapshot>& shown, const std::vector<sim::AntSnapshot>& now);
     uint64_t confirmed_tick() const noexcept { return confirmed_->current_tick(); }
 
     const sim::SimulationEngine* confirmed_;
@@ -381,12 +367,10 @@ private:
     std::deque<std::pair<uint32_t, uint64_t>> lags_;      // (lag in ticks, the confirmed tick at which it was seen) of the last orders that came back in a turn
     uint32_t lead_high_ticks_{0};
     uint32_t lead_fall_wait_{0};                  // ticks until the lead may fall by another tick
-    uint64_t stopped_at_{0};                      // the confirmed tick at which the prediction stopped: its shifts are about the picture of that moment
     uint32_t generation_{0};
     bool measure_corrections_{false};
     std::vector<PredictedAudio> audio_;
     std::vector<PredictedNews> news_;
-    std::vector<Shift> shifts_;
     Stats stats_;
 };
 
