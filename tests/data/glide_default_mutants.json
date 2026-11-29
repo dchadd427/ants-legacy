@@ -1,0 +1,41 @@
+{
+  "note": "Mutants of the glide's default, for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): the product rule that the view-glide and prediction tests hold. Every ant, the player's own and everybody's, is drawn exactly where the engine has it: the slide of a correction or of the engine's own snap and the hold of a snap that went back along the walk (ants_app/view_glide.hpp) are off unless the game is told --glide on (the page's ?glide=on), so that a quick re-order never shows an ant sliding around; a glide that is off ignores what is fed to it. The switch expires with v0.23.4 at the latest (AGENTS.md rule 9): this list goes with it.",
+  "mutants": [
+    {
+      "id": "glide_asked_for_by_default",
+      "file": "include/ants_app/application.hpp",
+      "old": "    bool glide{false};",
+      "new": "    bool glide{true};",
+      "build": ["test_prediction_app"],
+      "test": "ANTS_TEST_FILTER=PA19 ./build/tests/test_app/test_prediction_app",
+      "expect": "PA19"
+    },
+    {
+      "id": "picture_not_told_the_switch",
+      "file": "src/ants_app/application.cpp",
+      "old": "renderer_->view_glide().set_enabled(config_.glide);",
+      "new": "(void)0;",
+      "build": ["test_prediction_app"],
+      "test": "ANTS_TEST_FILTER=PA19 ./build/tests/test_app/test_prediction_app",
+      "expect": "PA19"
+    },
+    {
+      "id": "glide_that_is_off_still_adds",
+      "file": "src/ants_app/view_glide.cpp",
+      "old": "void ViewGlide::add(uint32_t ant, int32_t dx, int32_t dy) {\n    if (!enabled_) return;\n",
+      "new": "void ViewGlide::add(uint32_t ant, int32_t dx, int32_t dy) {\n",
+      "build": ["test_view_glide"],
+      "test": "ANTS_TEST_FILTER=VG17 ./build/tests/test_app/test_view_glide",
+      "expect": "VG17"
+    },
+    {
+      "id": "glide_that_is_off_still_follows",
+      "file": "src/ants_app/view_glide.cpp",
+      "old": "const ClipShift& clip) {\n    if (!enabled_) return;\n",
+      "new": "const ClipShift& clip) {\n",
+      "build": ["test_view_glide"],
+      "test": "ANTS_TEST_FILTER=VG17 ./build/tests/test_app/test_view_glide",
+      "expect": "VG17"
+    }
+  ]
+}

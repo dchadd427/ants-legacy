@@ -143,6 +143,7 @@ tests/data/game_bar_mutants.json
 tests/data/game_menu_match.json
 tests/data/game_menu_mutants.json
 tests/data/game_menu_watch.json
+tests/data/glide_default_mutants.json
 tests/data/go_to_dirty_mutants.json
 tests/data/grid_extended_mutants.json
 tests/data/health_*

@@ -21,6 +21,7 @@ uint32_t ViewGlide::duration_ms(int32_t dx, int32_t dy) noexcept {
 }
 
 void ViewGlide::add(uint32_t ant, int32_t dx, int32_t dy) {
+    if (!enabled_) return;
     for (size_t i = 0; i < entries_.size(); ++i) {
         if (entries_[i].ant != ant) continue;
         const int32_t sum_x = scaled(entries_[i].dx, entries_[i].left_ms, entries_[i].total_ms) + dx;
@@ -115,6 +116,7 @@ bool heading_of(uint8_t facing, int32_t& hx, int32_t& hy) noexcept {
 }  // namespace
 
 void ViewGlide::follow(const sim::WorldState& world, uint8_t viewer_team, const ClipShift& clip) {
+    if (!enabled_) return;
     // The time between the two looks: the frames' own, or more of the match when a replay runs at speed or a catch-up runs ticks in one go (the match clock moves by 50 ms a tick, and a tick's step is the one
     // that kStepPx counts, so only what is more than one tick is a walk of its own)
     const uint32_t match_ms = have_match_ms_ && match_ms_ > world.match_time_remaining_ms ? match_ms_ - world.match_time_remaining_ms : 0u;
