@@ -387,10 +387,10 @@ void run_reconnect_session_tests() {
         ASSERT_FALSE(m.host->paused());
         // a second window with the key of seat 1, whose own link is alive (a duplicated tab, a Wi-Fi switch that the host has not noticed)
         ASSERT_TRUE(m.clients[1]->submit(cmd(CommandType::GroupMove, 1, 255, 14, 5, {m.ids.ants[1][0]}), m.sealed() + 16, 1));      // (the first window has an order that the host holds for a later turn)
-        m.run(100);
+        m.run(100, false);                                                               // (no scripted order now and until the new window is in: every order of the first window that was on its way has arrived, and the count below is the whole of what the host accepted from it)
         ASSERT_EQ(m.host->orders_held(1), size_t{1});
         Connection* second = raw(m.keys[1], m.sealed());
-        m.run(400);
+        m.run(400, false);
         ASSERT_TRUE(m.host->paused());                                                   // the seat is away from now: the match waits for the new window
         ASSERT_EQ(m.host->attendance().state(1), Attendance::State::CatchingUp);
         ASSERT_EQ(m.host->rejoiners(), size_t{1});

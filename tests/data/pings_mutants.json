@@ -82,7 +82,7 @@
    "id": "client_shows_pings_for_ever",
    "file": "src/ants_net/session_client.cpp",
    "old": "|| now_ms - pings_heard_ms_ > kPingsStaleMs) return -1;",
-   "new": ") return -1;",
+   "new": "|| now_ms - pings_heard_ms_ > 4000000000u) return -1;",
    "build": [
     "test_latency"
    ],
