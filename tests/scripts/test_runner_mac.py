@@ -5,17 +5,19 @@ It is run here against a stand-in `docker` that records what it was asked and an
 (a secret of the person who types it) goes to one throwaway container through the environment and nowhere else (not an argument, not a file, not the log, not the containers that stay); a
 runner that is registered starts again, and an update replaces its container, without a token; a count, a missing Docker and a running job are refused or told; the containers have what the
 workflow's jobs need (the labels, the Docker socket, a work volume and a state volume of their own, the restart policy); the image is the one that tools/private/runner/Dockerfile pins by digest;
-one runner is started unless more are asked for (Docker Desktop's 8 GB fit one job at a time); `doctor` finds a folder that Docker Desktop shares with the containers, and less memory than 8 GB; and `prune` cuts the
-build caches.
+one runner is started unless more are asked for (Docker Desktop's 8 GB fit one job at a time); `doctor` finds a folder of the Mac whose files a container sees (and not a mount that merely works), removes the
+files it made to look for, and warns of less memory than the 8 GB setting gives; and `prune` cuts the build caches.
 
 Nothing here is public: the exported tree has neither the script nor this test.
 """
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -23,8 +25,10 @@ SCRIPT = os.path.join(REPO, "tools", "private", "runner_mac.sh")
 TOKEN = "AAAA-not-a-real-token-BBBB"
 
 # A stand-in for docker. `calls` has one line for each call (its arguments); the other files are what the script may ask about: `registered-K` (the state volume of runner K holds a
-# registration), `containers` (one name a line), `busy-NAME` (a job is running in it), `down` (Docker Desktop is not running), `shared` (the folders that Docker Desktop shares, one a line: a mount of
-# another one is refused as Docker Desktop refuses it), `broken` (a mount fails for another reason), `memory` (the bytes of memory that Docker Desktop has).
+# registration), `containers` (one name a line), `busy-NAME` (a job is running in it), `down` (Docker Desktop is not running), `memory` (the bytes of memory that Docker Desktop has), and for the mounts of
+# `doctor`: `shared` (the folders that Docker Desktop shares, one a line: the container sees the files of the stand-in Mac in $FAKE_HOST), `vm_folders` (folders of the VM's own: the mount works and
+# shows no file of the Mac, as /var/folders does on Docker Desktop with nothing shared), any other mount is refused as Docker Desktop refuses it; `broken` (a mount fails for another reason) and
+# `hang` (a probe does not come back: for the test that interrupts the script). The script's own probe is run, on the file that the container would see.
 FAKE_DOCKER = r"""#!/usr/bin/env bash
 echo "$*" >> "$FAKE_DIR/calls"
 case "$1" in
@@ -45,10 +49,16 @@ case "$1" in
     run)
         all="$*"
         case " $all " in
-            *" --entrypoint true "*)
+            *" --entrypoint sh "*)
                 [ ! -e "$FAKE_DIR/broken" ] || { echo "docker: Error response from daemon: something else is wrong." >&2; exit 125; }
+                if [ -e "$FAKE_DIR/hang" ]; then touch "$FAKE_DIR/probing"; sleep 30; fi
                 path="${all#*-v }"; path="${path%%:/x*}"
-                grep -qx -- "$path" "$FAKE_DIR/shared" 2>/dev/null || { echo "docker: Error response from daemon: mounts denied: The path $path is not shared from the host and is not known to Docker." >&2; exit 125; }
+                if grep -qx -- "$path" "$FAKE_DIR/shared" 2>/dev/null; then folder="$FAKE_HOST$path"
+                elif grep -qx -- "$path" "$FAKE_DIR/vm_folders" 2>/dev/null; then folder="$FAKE_DIR/vm$path"
+                else echo "docker: Error response from daemon: mounts denied: The path $path is not shared from the host and is not known to Docker." >&2; exit 125; fi
+                target="${@: -1}"
+                sh -c "${@: -3:1}" sh "$folder${target#/x}"
+                exit $?
                 ;;
             *" --entrypoint test "*)
                 k="${all#*ants-ci-state-}"; k="${k%%:*}"
@@ -93,17 +103,30 @@ class TheRunnerScript(unittest.TestCase):
         self.fake = os.path.join(self.tmp.name, "fake")
         self.bin = os.path.join(self.tmp.name, "bin")
         self.work = os.path.join(self.tmp.name, "work")
-        for folder in (self.fake, self.bin, self.work):
+        # the stand-in Mac: the folders that `doctor` looks in, with what a Mac has in them (a home with its Library, the startup disk's link in /Volumes beside a disk image, the two temporary folders)
+        self.host = os.path.join(self.tmp.name, "host")
+        self.home = os.path.join(self.host, "Users", "someone")
+        for folder in (self.fake, self.bin, self.work, os.path.join(self.home, "Library"), os.path.join(self.host, "Volumes", "A disk image"), os.path.join(self.host, "private", "tmp"),
+                       os.path.join(self.host, "var", "folders", "ab", "xyz", "T")):
             os.makedirs(folder)
-        with open(os.path.join(self.bin, "docker"), "w", encoding="utf-8") as f:
-            f.write(FAKE_DOCKER)
-        os.chmod(os.path.join(self.bin, "docker"), 0o755)
+        os.symlink("/", os.path.join(self.host, "Volumes", "Macintosh HD"))
+        os.symlink(os.path.join("private", "tmp"), os.path.join(self.host, "tmp"))         # (as on a Mac)
+        for name, text in (("docker", FAKE_DOCKER), ("getconf", '#!/usr/bin/env bash\n[ "$*" = DARWIN_USER_TEMP_DIR ] && echo /var/folders/ab/xyz/T/\n')):
+            with open(os.path.join(self.bin, name), "w", encoding="utf-8") as f:
+                f.write(text)
+            os.chmod(os.path.join(self.bin, name), 0o755)
 
-    def run_script(self, *args, stdin="", env=None, bash=None):
-        environment = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], FAKE_DIR=self.fake, FAKE_TOKEN=TOKEN, HOME=self.work)
+    def environment(self, env=None):
+        environment = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], FAKE_DIR=self.fake, FAKE_TOKEN=TOKEN, FAKE_HOST=self.host, ANTS_RUNNER_HOST_ROOT=self.host, HOME=self.home)
         environment.pop("RUNNER_TOKEN", None)
         environment.update(env or {})
-        return subprocess.run([bash or "bash", SCRIPT, *args], input=stdin, capture_output=True, text=True, cwd=self.work, env=environment, timeout=60)
+        return environment
+
+    def run_script(self, *args, stdin="", env=None, bash=None):
+        return subprocess.run([bash or "bash", SCRIPT, *args], input=stdin, capture_output=True, text=True, cwd=self.work, env=self.environment(env), timeout=60)
+
+    def markers_left(self):
+        return [os.path.join(folder, name) for folder, _, names in os.walk(self.host) for name in names if name.startswith("ants-doctor.")]
 
     def lines_of(self, name):
         path = os.path.join(self.fake, name)
@@ -302,44 +325,87 @@ class TheRunnerScript(unittest.TestCase):
         self.assertEqual(other.returncode, 0, other.stdout + other.stderr)
         self.assertIn("pull example/runner:test", self.calls())
 
-    def test_doctor_warns_of_every_folder_that_docker_desktop_shares_and_passes_when_it_shares_none(self):
-        clean = self.run_script("doctor")
-        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
-        for path in ("/Users", "/Volumes", "/private", "/tmp", "/var/folders"):
-            self.assertIn("ok: %s is not shared" % path, clean.stdout)
-        mounts = [c for c in self.calls() if c.startswith("run ") and "--entrypoint true" in c]
-        self.assertEqual(len(mounts), 5)
-        for line in mounts:
-            self.assertIn(":/x:ro", line)                                                 # (a folder is tried read only, by a container that does nothing)
-        self.touch("shared", "/Users\n")
-        shared = self.run_script("doctor")
-        self.assertEqual(shared.returncode, 1, shared.stdout + shared.stderr)
-        self.assertIn("WARNING: /Users is shared with Docker Desktop", shared.stdout)
-        self.assertIn("ok: /Volumes is not shared", shared.stdout)
-        self.assertIn("File sharing", shared.stderr)
-        self.touch("shared", "/Users\n/tmp\n/var/folders\n")
-        many = self.run_script("doctor")
-        self.assertEqual(many.returncode, 1)
-        self.assertEqual(many.stdout.count("WARNING: "), 3)
+    SHARED_FOLDERS = ("/Users", "/Volumes", "/private", "/tmp", "/var/folders")
 
-    def test_doctor_does_not_call_a_folder_unshared_when_the_mount_failed_for_another_reason_and_checks_the_memory(self):
+    def probes(self):
+        return [c for c in self.calls() if c.startswith("run ") and "--entrypoint sh " in c]
+
+    def test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works(self):
+        """Docker Desktop with nothing shared: the mounts of /Users, /Volumes, /private and /tmp are refused, and the one of /var/folders works and shows the VM's own folder of that name."""
+        self.touch("vm_folders", "/var/folders\n")
+        done = self.run_script("doctor")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        for path in self.SHARED_FOLDERS:
+            self.assertIn("ok: %s is not shared" % path, done.stdout)
+        self.assertNotIn("WARNING", done.stdout)
+        probes = self.probes()
+        self.assertEqual(len(probes), 5)
+        for line, mount, target in zip(probes, self.SHARED_FOLDERS, (r"/x/someone/Library", r"/x/Macintosh HD", r"/x/tmp/ants-doctor\.\w+", r"/x/ants-doctor\.\w+", r"/x/ab/xyz/T/ants-doctor\.\w+")):
+            self.assertIn(" -v %s:/x:ro " % mount, line)                                  # (read only: the probe changes nothing)
+            self.assertRegex(line, " sh %s$" % target)
+        self.assertEqual(self.markers_left(), [])
+
+    def test_doctor_warns_of_each_folder_in_which_a_container_sees_a_file_of_the_mac(self):
+        for folder in self.SHARED_FOLDERS:
+            self.touch("shared", folder + "\n")
+            done = self.run_script("doctor")
+            self.assertEqual(done.returncode, 1, folder + "\n" + done.stdout + done.stderr)
+            self.assertEqual([l.split(" is shared")[0] for l in done.stdout.splitlines() if l.startswith("WARNING: ")], ["WARNING: " + folder])
+            self.assertIn("File sharing", done.stderr)
+        self.touch("shared", "".join(f + "\n" for f in self.SHARED_FOLDERS))
+        every = self.run_script("doctor")
+        self.assertEqual(every.returncode, 1)
+        self.assertEqual(every.stdout.count("is shared with Docker Desktop"), 5)
+        self.assertEqual(self.markers_left(), [])
+
+    def test_doctor_does_not_call_a_folder_unshared_when_it_could_not_look(self):
         self.touch("broken")
         unsure = self.run_script("doctor")
         self.assertEqual(unsure.returncode, 1)
         self.assertEqual(unsure.stdout.count("could not tell whether"), 5)
         self.assertNotIn("is not shared", unsure.stdout)
+        self.assertEqual(self.markers_left(), [])
         os.remove(os.path.join(self.fake, "broken"))
-        self.touch("memory", "7300000000\n")                                              # (a Docker Desktop at 7 GB)
-        small = self.run_script("doctor")
-        self.assertEqual(small.returncode, 1, small.stdout + small.stderr)
-        self.assertIn("needs 8 GB", small.stdout)
-        self.assertNotIn("12 GB", small.stdout)
-        self.touch("memory", "8319438848\n")                                              # (what Docker Desktop at 8 GB reports: it fits one runner)
-        enough = self.run_script("doctor")
-        self.assertEqual(enough.returncode, 0, enough.stdout + enough.stderr)
-        self.assertIn("8 GB fits one runner", enough.stdout)
-        self.touch("memory", "12884901888\n")
-        self.assertEqual(self.run_script("doctor").returncode, 0)
+        os.rmdir(os.path.join(self.host, "private", "tmp"))                               # (no marker can be made there, and no link or disk is in /Volumes)
+        os.remove(os.path.join(self.host, "Volumes", "Macintosh HD"))
+        os.rmdir(os.path.join(self.host, "Volumes", "A disk image"))
+        with open(os.path.join(self.bin, "getconf"), "w", encoding="utf-8") as f:
+            f.write("#!/usr/bin/env bash\nexit 1\n")
+        nothing = self.run_script("doctor")
+        self.assertEqual(nothing.returncode, 1, nothing.stdout + nothing.stderr)
+        for path in ("/Volumes", "/private", "/tmp", "/var/folders"):
+            self.assertIn("WARNING: could not tell whether %s is shared: found no file of the Mac" % path, nothing.stdout)
+        self.assertIn("ok: /Users is not shared", nothing.stdout)
+
+    def test_doctor_removes_its_markers_when_it_is_interrupted(self):
+        self.touch("hang")
+        process = subprocess.Popen(["bash", SCRIPT, "doctor"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=self.work, env=self.environment(), start_new_session=True)
+        try:
+            deadline = time.monotonic() + 30
+            while not os.path.exists(os.path.join(self.fake, "probing")):
+                self.assertLess(time.monotonic(), deadline, "no probe started")
+                time.sleep(0.05)
+            self.assertEqual(len(self.markers_left()), 2)                                 # (they are there while the containers look)
+            os.killpg(process.pid, signal.SIGTERM)                                        # (the script and its stand-in docker, which have a process group of their own)
+            self.assertNotEqual(process.wait(timeout=30), 0)
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+        self.assertEqual(self.markers_left(), [])
+
+    def test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives(self):
+        self.touch("vm_folders", "/var/folders\n")
+        for memory in ("4294967296", "7516192768"):                                       # (4 GiB; 7 GiB)
+            self.touch("memory", memory + "\n")
+            small = self.run_script("doctor")
+            self.assertEqual(small.returncode, 1, memory + "\n" + small.stdout + small.stderr)
+            self.assertIn("needs 8 GB", small.stdout)
+        for memory in ("8290136064", "8319438848", "12884901888"):                        # (what Docker Desktop set to 8 GB has reported: about 7.72 GiB; and 12 GiB)
+            self.touch("memory", memory + "\n")
+            enough = self.run_script("doctor")
+            self.assertEqual(enough.returncode, 0, memory + "\n" + enough.stdout + enough.stderr)
+            self.assertIn("8 GB fits one runner", enough.stdout)
 
     def test_prune_cuts_the_cache_of_each_runners_builder_and_of_dockers_own_and_a_runner_without_a_builder_is_no_error(self):
         self.assertEqual(self.run_script("start", "--count", "2", stdin=TOKEN + "\n").returncode, 0)

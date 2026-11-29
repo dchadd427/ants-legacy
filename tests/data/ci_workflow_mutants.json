@@ -1172,18 +1172,82 @@
   {
    "id": "the_runner_script_wants_12_gb_of_docker_desktop",
    "file": "tools/private/runner_mac.sh",
-   "old": "MIN_MEMORY=8000000000",
+   "old": "MIN_MEMORY=8053063680",
    "new": "MIN_MEMORY=12000000000",
    "test": "python3 tests/scripts/test_runner_mac.py",
-   "expect": "test_doctor_does_not_call_a_folder_unshared_when_the_mount_failed_for_another_reason_and_checks_the_memory"
+   "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
   },
   {
-   "id": "the_runner_script_lets_7_gb_of_docker_desktop_pass",
+   "id": "the_runner_script_warns_at_the_8_gb_setting_that_reports_7_72_gib",
    "file": "tools/private/runner_mac.sh",
-   "old": "MIN_MEMORY=8000000000",
+   "old": "MIN_MEMORY=8053063680",
+   "new": "MIN_MEMORY=8589934592",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
+  },
+  {
+   "id": "the_runner_script_lets_7_gib_of_docker_desktop_pass",
+   "file": "tools/private/runner_mac.sh",
+   "old": "MIN_MEMORY=8053063680",
    "new": "MIN_MEMORY=7000000000",
    "test": "python3 tests/scripts/test_runner_mac.py",
-   "expect": "test_doctor_does_not_call_a_folder_unshared_when_the_mount_failed_for_another_reason_and_checks_the_memory"
+   "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
+  },
+  {
+   "id": "doctor_calls_a_mount_that_works_shared_though_no_file_of_the_mac_is_seen",
+   "file": "tools/private/runner_mac.sh",
+   "old": "if grep -qx 'ants-doctor-seen' <<<\"$out\"; then",
+   "new": "if grep -q 'ants-doctor' <<<\"$out\"; then",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
+  },
+  {
+   "id": "doctor_does_not_warn_of_a_file_that_is_seen",
+   "file": "tools/private/runner_mac.sh",
+   "old": "if grep -qx 'ants-doctor-seen' <<<\"$out\"; then",
+   "new": "if grep -qx 'ants-doctor-never' <<<\"$out\"; then",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_warns_of_each_folder_in_which_a_container_sees_a_file_of_the_mac"
+  },
+  {
+   "id": "doctor_looks_for_the_marker_of_tmp_in_the_wrong_place",
+   "file": "tools/private/runner_mac.sh",
+   "old": "/tmp) file=\"$MARKER_TMP\"; base=\"$HOST_ROOT/private/tmp\" ;;",
+   "new": "/tmp) file=\"$MARKER_TMP\" ;;",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
+  },
+  {
+   "id": "doctor_mounts_the_folders_of_the_mac_writable",
+   "file": "tools/private/runner_mac.sh",
+   "old": "-v \"$path:/x:ro\"",
+   "new": "-v \"$path:/x\"",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
+  },
+  {
+   "id": "doctor_passes_when_it_could_not_look_into_a_folder",
+   "file": "tools/private/runner_mac.sh",
+   "old": "$(head -n 1 <<<\"$out\")\"\n            bad=1",
+   "new": "$(head -n 1 <<<\"$out\")\"",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_does_not_call_a_folder_unshared_when_it_could_not_look"
+  },
+  {
+   "id": "doctor_passes_when_it_found_no_file_to_look_for",
+   "file": "tools/private/runner_mac.sh",
+   "old": "found no file of the Mac in it to look for\"\n            bad=1",
+   "new": "found no file of the Mac in it to look for\"",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_does_not_call_a_folder_unshared_when_it_could_not_look"
+  },
+  {
+   "id": "doctor_leaves_its_markers_when_it_is_interrupted",
+   "file": "tools/private/runner_mac.sh",
+   "old": "    trap remove_markers EXIT\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_runner_mac.py",
+   "expect": "test_doctor_removes_its_markers_when_it_is_interrupted"
   },
   {
    "id": "status_is_silent_about_two_runners_in_8_gb",

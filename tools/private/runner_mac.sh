@@ -8,7 +8,7 @@
 #   tools/private/runner_mac.sh update [--force]    start the containers again from the pinned image (they keep their registration: no token)
 #   tools/private/runner_mac.sh stop [--remove]     stop the containers (`start` or Docker Desktop starts them again); --remove deletes them and their volumes
 #   tools/private/runner_mac.sh status              what runs, what each runner does, and what Docker Desktop gives them
-#   tools/private/runner_mac.sh doctor              what Docker Desktop shares with the containers (it must share no folder), and its memory; exit status 1 when something is wrong
+#   tools/private/runner_mac.sh doctor              whether a container sees a file of the Mac in the folders that Docker Desktop shares by default (it must see none), and its memory; exit 1 if wrong
 #   tools/private/runner_mac.sh prune               cut the build cache of the runners' builders and of Docker's own to 20 GB each (ANTS_RUNNER_CACHE_CAP), and say what Docker holds
 #
 # Each runner is a container `ants-ci-runner-K` of the image that tools/private/runner/Dockerfile pins by tag and digest (myoung34/github-runner: Ubuntu 24.04, as the jobs' `ubuntu-latest` was; the
@@ -22,7 +22,8 @@
 # which this script does not keep. The runners share no work folder, builder or name, and the workflow's images and containers carry the number of their run: two runs do not meet.
 #
 # Settings by environment variable: ANTS_RUNNER_IMAGE (default: the image of tools/private/runner/Dockerfile), ANTS_RUNNER_REPO (the address of this repository), ANTS_RUNNER_PLATFORM (empty:
-# the Mac's own, arm64 on Apple silicon; linux/amd64 runs the x86-64 build under emulation, slower, and what GitHub's own machines were), ANTS_RUNNER_CACHE_CAP (default 20gb).
+# the Mac's own, arm64 on Apple silicon; linux/amd64 runs the x86-64 build under emulation, slower, and what GitHub's own machines were), ANTS_RUNNER_CACHE_CAP (default 20gb);
+# ANTS_RUNNER_HOST_ROOT is for the test only (a stand-in for the Mac's folders that `doctor` looks in).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -33,9 +34,12 @@ CACHE_CAP="${ANTS_RUNNER_CACHE_CAP:-20gb}"
 PREFIX="ants-ci-runner"
 LABELS="ants-mac"                       # (the runner adds self-hosted, Linux and the architecture itself)
 SHARED_BY_DEFAULT="/Users /Volumes /private /tmp /var/folders"     # (the folders that Docker Desktop for Mac shares until it is told not to)
-MIN_MEMORY=8000000000                   # (bytes: what one runner needs to compile; Docker Desktop's 8 GB setting reports a little more, 8319438848)
+HOST_ROOT="${ANTS_RUNNER_HOST_ROOT:-}"
+MIN_MEMORY=8053063680                   # (bytes, 7.5 GiB: Docker Desktop's 8 GB setting reports about 7.7 GiB, which fits one runner; a 7 GB one reports about 6.75, which does not)
 COUNT=1
 TOKEN=""
+MARKER_TMP=""                           # (the files that `doctor` makes on the Mac to look for, and removes: in /private/tmp and in the user's temporary folder under /var/folders)
+MARKER_TEMP=""
 
 die() { echo "runner_mac.sh: $*" >&2; exit 1; }
 
@@ -184,22 +188,73 @@ cmd_status() {
     done
 }
 
-# A job has the Docker socket, so it can start a container that mounts any folder that Docker Desktop shares and reads or changes what is in it. Each folder that Docker Desktop for Mac shares until it is told
-# otherwise is tried with a throwaway container that does nothing (`true`, the folder read only): when the mount works the folder is shared.
+# Only a file that make_markers made is removed: its name says so, and any other path, or none, is left alone.
+remove_markers() {
+    local file
+    for file in "$MARKER_TMP" "$MARKER_TEMP"; do
+        case "$file" in */ants-doctor.*) rm -f -- "$file" ;; esac
+    done
+}
+
+make_markers() {
+    local temp
+    trap remove_markers EXIT
+    MARKER_TMP="$(mktemp "$HOST_ROOT/private/tmp/ants-doctor.XXXXXXXX" 2>/dev/null || true)"
+    temp="$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)"
+    if [ -n "$temp" ]; then MARKER_TEMP="$(mktemp "$HOST_ROOT${temp%/}/ants-doctor.XXXXXXXX" 2>/dev/null || true)"; fi
+}
+
+# A file of the Mac that is in the folder $1, as a path below that folder; nothing when none is found. In /private, /tmp and /var/folders it is a marker; in the home folder and in /Volumes, where nothing
+# is written, what is there anyway (the home's Library; the link to the startup disk).
+host_file() {
+    local file="" entry base="$HOST_ROOT$1"
+    case "$1" in
+        /Users) file="$HOME/Library" ;;
+        /Volumes)
+            for entry in "$base"/*; do
+                if [ -L "$entry" ]; then file="$entry"; break; fi
+                if [ -z "$file" ] && [ -e "$entry" ]; then file="$entry"; fi
+            done ;;
+        /private) file="$MARKER_TMP" ;;
+        /tmp) file="$MARKER_TMP"; base="$HOST_ROOT/private/tmp" ;;          # (on a Mac /tmp is /private/tmp)
+        /var/folders) file="$MARKER_TEMP" ;;
+    esac
+    case "$file" in
+        "$base"/*) if [ -e "$file" ] || [ -L "$file" ]; then printf '%s' "${file#"$base"/}"; fi ;;
+    esac
+}
+
+# What a throwaway container says of the one path it is given.
+SEES='if [ -e "$1" ] || [ -L "$1" ]; then echo ants-doctor-seen; else echo ants-doctor-hidden; fi'
+
+# A job has the Docker socket, so it can start a container that mounts any folder that Docker Desktop shares and reads or changes what is in it. A mount that works proves nothing: Docker Desktop's VM has
+# folders of its own under some of the Mac's names (`/var/folders` mounts with nothing shared, and shows the VM's). So each folder that Docker Desktop for Mac shares until it is told otherwise is mounted
+# read only into a throwaway container that looks in it for a file of the Mac: the folder is shared when the file is seen. A mount that is refused, or a file that is not there, is not shared.
 cmd_doctor() {
-    local path out bad=0 memory
+    local path file out bad=0 memory
     need_docker
+    make_markers
     for path in $SHARED_BY_DEFAULT; do
-        if out="$(docker run --rm --entrypoint true -v "$path:/x:ro" "$IMAGE" 2>&1)"; then
+        file="$(host_file "$path")"
+        if [ -z "$file" ]; then
+            echo "WARNING: could not tell whether $path is shared: found no file of the Mac in it to look for"
+            bad=1
+            continue
+        fi
+        out="$(docker run --rm --entrypoint sh -v "$path:/x:ro" "$IMAGE" -c "$SEES" sh "/x/$file" 2>&1)" || true
+        if grep -qx 'ants-doctor-seen' <<<"$out"; then
             echo "WARNING: $path is shared with Docker Desktop: a job can mount it and read or change everything in it"
             bad=1
-        elif printf '%s' "$out" | grep -qiE 'mounts denied|not shared|not known to docker'; then
+        elif grep -qx 'ants-doctor-hidden' <<<"$out"; then
+            echo "ok: $path is not shared (a container sees no file of the Mac in it)"
+        elif grep -qiE 'mounts denied|not shared|not known to docker' <<<"$out"; then
             echo "ok: $path is not shared"
         else
-            echo "WARNING: could not tell whether $path is shared: $(printf '%s' "$out" | head -n 1)"
+            echo "WARNING: could not tell whether $path is shared: $(head -n 1 <<<"$out")"
             bad=1
         fi
     done
+    remove_markers
     if [ "$bad" = 1 ]; then
         echo "Fix: Docker Desktop > Settings > Resources > File sharing: remove these folders (and share, if anything, only a dedicated empty folder such as ~/ants-runner), then Apply & restart." >&2
     fi

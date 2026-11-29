@@ -562,18 +562,6 @@ class Documents(unittest.TestCase):
         self.assertTrue(os.access(os.path.join(REPO, "tools", "private", "runner_mac.sh"), os.X_OK))
         self.assertNotIn("cutover/ci.yml", self.readme + self.deploy + self.agents, "the staged workflow is the live one now")
 
-    def test_the_page_of_the_runner_says_one_runner_at_the_8_gb_that_docker_desktop_has_and_the_script_agrees(self):
-        """The Mac has 16 GB and Docker Desktop stays at 8: one runner, jobs one after another. The page and the workflow's header say it, and `doctor` of the script warns below the same 8 GB (the script's own
-        tests, test_runner_mac.py, hold its default and its threshold)."""
-        self.assertNotIn("12 GB or more", self.deploy)
-        self.assertNotIn("ants-mac-2", self.deploy)
-        self.assertIn("one runner", self.deploy)
-        self.assertIn("8 GB", self.deploy)
-        self.assertIn("one runner", WORKFLOW.text)
-        with open(os.path.join(REPO, "tools", "private", "runner_mac.sh"), encoding="utf-8") as f:
-            threshold = int(re.search(r"(?m)^MIN_MEMORY=(\d+)", f.read()).group(1))
-        self.assertTrue(7.5e9 < threshold <= 8.2e9, threshold)                              # (Docker Desktop's 8 GB setting reports 8.3 GB and passes; a 7 GB one reports about 7.3 and does not)
-
     def test_the_documents_and_the_workflow_say_the_same_of_the_required_checks_and_of_the_plan_that_they_need(self):
         """The branch protection of a private repository needs a paid plan: the workflow's header, the page of the runner and the rules of AGENTS.md all say that the five checks are required once the plan allows it, and name them."""
         for name, text in (("ci.yml", WORKFLOW.text), ("WORKFLOW_DEPLOY.md", self.deploy), ("AGENTS.md", self.agents)):
