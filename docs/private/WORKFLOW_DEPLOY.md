@@ -1,6 +1,6 @@
-# Workflow: light checks, deploy, base images and browser checks without Docker
+# Workflow: light checks, deploy, base images, browser checks without Docker and the public repository
 
-Part of [Workflow](../WORKFLOW.md): the sections about the site's deploy, its images and the checks that read them. The tiers, branches, releases and the version policy are in that page.
+Part of [Workflow](../WORKFLOW.md): the sections about the site's deploy, its images, the checks that read them and the last step of a release, the copy to the public repository. The tiers, branches, releases and the version policy are in that page.
 
 ## Light checks for web and document pull requests
 
@@ -61,3 +61,15 @@ The sixth job of the CI table (`docs/TESTING.md`), "Image files unchanged by a D
 ## The dry run of the export
 
 The job "Export dry run" of `ci.yml` (not one of the five required checks) is `bash export/dry_run.sh`: every tracked file is on one list of the export, the links and the words of the public tree are clean, and the public tree itself (`export/make_tree.py`: the public files, the overlay in place, the public changelog) configures, builds with warnings as errors and passes its own quick tier (`./run_tests.sh --fast`). A change of this repository that breaks the public tree fails there, in its pull request, and not in the public repository's CI after the release. [`export/README.md`](../../export/README.md), "The two CI files", says what the public workflow and the staged private one (`export/cutover/ci.yml`) hold and how the two take their places at the cutover.
+
+## After a release: the public repository
+
+*Only once the public repository `dchadd427/ants` exists* (the cutover of [`export/README.md`](../../export/README.md#the-cutover-the-first-export-and-the-public-repository) is done); until then a release ends at its merge to `main`. Every release is copied to the public repository as one commit, which a pull request there merges. The tools, what they check and refuse are in [`export/README.md`](../../export/README.md#the-first-export-and-the-export-of-a-release); this is the order of the steps, done by whoever merged the release, with a login that can push to the public repository.
+
+1. **The release** is merged to `main` as always (a pull request, its five checks, a merge commit). Then `git checkout main && git pull --ff-only`: the checkout is clean, at the merge commit, and `VERSION` says X.Y.Z.
+2. **The commit.** `python3 export/sync.py --release vX.Y.Z --public-repo CLONE`, where CLONE is a clone of `dchadd427/ants` outside this checkout (`--dry-run` first shows the message and the stat and leaves nothing behind; the release's own pull request already ran it, as the job "Export dry run"). The commit is made on a branch `sync/vX.Y.Z` started at the clone's fetched `origin/main`, and nothing is pushed. A finding of the gate stops it before the clone is touched: fix the cause here. A release whose entry has no line for players has no entry in the public changelog and is refused; it is not exported by itself, and the next release's commit carries it, because every export replaces the whole tree.
+3. **The review.** The stat that the script printed (and `git -C CLONE show --stat sync/vX.Y.Z`) is this release's change and nothing more, and the message is the public changelog's entry with the trailer `Export-Of:` naming the commit of step 1. A stat far bigger than the release's own means that an earlier release was not exported: stop and ask.
+4. **The pull request.** `git -C CLONE push origin sync/vX.Y.Z`, then `gh pr create --repo dchadd427/ants --base main --head sync/vX.Y.Z --fill`.
+5. **The merge.** When the five public checks of that pull request are green, `gh pr merge --repo dchadd427/ants --merge` (a merge commit: the public `main` allows no other, and the commit keeps its trailer). Never on red: a red public check is a break of the tree that the dry run did not show; close the pull request, fix it here by the normal path and export the release that carries the fix.
+6. **The tag and the release page.** With the public `main` at that merge commit: the tag `vX.Y.Z` and a release page whose text is the entry of the public `CHANGELOG.md` (`gh release create vX.Y.Z --repo dchadd427/ants --target main --title "vX.Y.Z - TITLE" --notes-file ENTRY`).
+7. **The check.** `git -C CLONE checkout main && git -C CLONE pull --ff-only`, then `python3 export/sync.py --release vX.Y.Z --public-repo CLONE --dry-run` says `nothing to export`: the public `main` has the tree of the release.
