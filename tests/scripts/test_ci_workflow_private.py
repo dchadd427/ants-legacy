@@ -63,6 +63,9 @@ class TheLiveWorkflow(unittest.TestCase):
         block = LIVE.job_block("export_dry_run")
         self.assertEqual([l for l in block if l.startswith("    needs:") or l.startswith("    if:")], [], "it runs for every event, on its own")
         self.assertEqual([l for l in block if l.startswith("    runs-on:")], ["    runs-on: ubuntu-24.04"], "the compiler of the public repository's Linux jobs")
+        for name, workflow in WORKFLOWS:                          # (the python tests of the tree that the job builds configure with the default generator: test_cmake_version reads the files that Makefiles write)
+            self.assertNotIn("CMAKE_GENERATOR", "\n".join(workflow.job_block("export_dry_run")), name)
+        self.assertNotIn("CMAKE_GENERATOR", "\n".join(STAGED.job_block("quick")))
         self.assertIn('        run: bash export/dry_run.sh "$GITHUB_WORKSPACE/public_tree"', block)
         self.assertEqual([l for l in block if "uses:" in l], ["      - uses: actions/checkout@v7", "        uses: actions/cache@v6"])
         self.assertNotIn("Export dry run", LIVE_REQUIRED)
@@ -84,6 +87,17 @@ class TheLiveWorkflow(unittest.TestCase):
                 self.assertTrue(any(re.match(r"^    timeout-minutes: \d+$", l) for l in workflow.job_block(job)), (name, job))
                 if any("matrix:" in l for l in workflow.job_block(job)):
                     self.assertTrue(any(l.strip() == "fail-fast: false" for l in workflow.job_block(job)), (name, job))
+
+    def test_the_legs_run_the_server_script_suites_and_the_export_lists_that_the_public_workflow_leaves_to_this_one(self):
+        """The public workflow runs the game's suites only; what only this repository has (the server's end-to-end script, the lists of the export) is run by the legs of the live file, as ./run_tests.sh
+        runs it (the staged workflow's legs do it after the cutover)."""
+        for job in ("linux_tests", "macos_tests"):
+            block = "\n".join(LIVE.job_block(job))
+            for needle in ("tests/scripts/test_ants_server.sh --list-parts", "tests/scripts/test_ants_server.sh --part"):
+                self.assertIn(needle, block, "%s: no step runs `%s`" % (job, needle))
+        linux = "\n".join(LIVE.job_block("linux_tests"))
+        for needle in ("python3 export/classify.py || status=1", "python3 export/check_export.py || status=1"):
+            self.assertIn(needle, linux)
 
     def test_the_platform_jobs_are_the_public_workflows_apart_from_what_only_this_repository_has(self):
         """The five-platform jobs run here until the cutover, where they become the public workflow: their legs are the public file's (the same ids, names, parts, systems and slices), so that a leg

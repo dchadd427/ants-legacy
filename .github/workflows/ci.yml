@@ -747,16 +747,16 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 400M
       CCACHE_BASEDIR: ${{ github.workspace }}
-      CMAKE_GENERATOR: Ninja
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Install SDL2, SDL2_ttf, ccache, Ninja, PyYAML, Pillow, NumPy
+      # The default generator, as the python tests of the legs configure with: a test of the build files (tests/scripts/test_cmake_version.py) reads the ones that the Makefile generator writes
+      - name: Install SDL2, SDL2_ttf, ccache, PyYAML, Pillow, NumPy
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev ccache ninja-build python3-yaml python3-pil python3-numpy
+          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy
 
       - name: Restore the compiler cache
         uses: actions/cache@v6
