@@ -37,7 +37,6 @@
 #include <string>
 #include <vector>
 
-#include "ants_net/p2p.hpp"
 #include "ants_net/protocol.hpp"
 #include "ants_net/transport.hpp"
 #include "ants_net/turnlog.hpp"
@@ -101,7 +100,6 @@ struct ServerLimits {
     uint32_t live_delay_s{LiveBoard::kDefaultDelayS};                // the seconds that the public live door shows a match with two or more people late (--live-delay-seconds, 0 - 300; 0: as it is; live_board.hpp)
     size_t room_log_bytes{net::TurnLog::kDefaultMaxBytes};          // the limit of one room's turn log (16 MiB)
     uint64_t log_budget_bytes{256ull * 1024ull * 1024ull};          // the memory that all the rooms' logs may take together; a log that cannot grow is not kept (its room drops a lost seat at once)
-    std::shared_ptr<const net::TurnSettings> turn;                  // protocol 26: the relay that the players' channels go through (--turn-host and ANTS_TURN_SECRET); null: none, and nobody opens a channel
     AddressLimits address;                                          // the limits per address (--address-*, docs/ADDRESS_LIMITS.md); a Limits made by code has none (the ants_server default is AddressLimits::standard())
 };
 
@@ -499,7 +497,6 @@ private:
     bool upkeep_armed_{false};                   // ... once there is a time (a flag and a time: a time that is older than 24.8 days reads as one to come)
     uint32_t next_crowd_ms_{0};                  // the crowded addresses' lobbies are looked at once a second ...
     bool crowd_armed_{false};
-    uint32_t now_hint_{0};                       // the time of the pass that runs (the relay's gate has no clock of its own)
     std::vector<std::string> limit_notes_;       // what the limits said, for the log (take_notices)
     std::vector<RoomStatus> unreported_;     // the ends of rooms that were forgotten in the pass in which they ended
     uint64_t created_{0};

@@ -1,5 +1,5 @@
 {
- "note": "Mutants of the tick of an order (network protocol 30, docs/NETWORK_PORT.md 'The tick of an order') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): the product rules that the lock-step, prediction, netgame and glide tests hold. The sequencer seals an order into the turn that its sender stamped it with when that turn is still open, else into the first open one, never more than 16 turns beyond it, an order of a seat never before an earlier one of that seat, what is held is bounded, charged and gone with its seat or a new host; the host answers every order that carries a number with the first open turn and the order's own message carries both; the game stamps and numbers every order that the prediction applies and hands the answers to it; the lead is the longest lag of the fresh orders, no more than two ticks above their middle, learned from the answers, the older lags more than four ticks above a newer answer forgotten (a stall ends with the first answer at the link's pace), the number of an order taken when it is planned and never repeated; the host does not answer an order over the budget; a seat that is only held keeps the orders the host holds for it, a seat that is dropped does not; a guest sends the orders that no turn carries to the new host after a host change, once, with their stamp and number; the picture holds an ant whose engine snap went back along its walk until the engine's ant has passed that place, and carries it by the slide when it turns another way, stops, or has been held 600 ms.",
+ "note": "Mutants of the tick of an order (network protocol 30, docs/NETWORK_PORT.md 'The tick of an order') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): the product rules that the lock-step, prediction and netgame tests hold. The sequencer seals an order into the turn that its sender stamped it with when that turn is still open, else into the first open one, never more than 16 turns beyond it, an order of a seat never before an earlier one of that seat, what is held is bounded, charged and gone with its seat or a new host; the host answers every order that carries a number with the first open turn and the order's own message carries both; the game stamps and numbers every order that the prediction applies and hands the answers to it; the lead is the longest lag of the fresh orders, no more than two ticks above their middle, learned from the answers, the older lags more than four ticks above a newer answer forgotten (a stall ends with the first answer at the link's pace), the number of an order taken when it is planned and never repeated; the host does not answer an order over the budget; a seat that is only held keeps the orders the host holds for it, a seat that is dropped does not; a guest sends the orders that no turn carries to the new host after a host change, once, with their stamp and number; the picture holds an ant whose engine snap went back along its walk until the engine's ant has passed that place, and carries it by the slide when it turns another way, stops, or has been held 600 ms.",
  "mutants": [
   {
    "id": "stamp_cap_removed",
@@ -359,10 +359,10 @@
    "old": "    planned_ = Planned{command, OrderPlan{display_, take_seq()}};",
    "new": "    planned_ = Planned{command, OrderPlan{display_ + 1, take_seq()}};",
    "build": [
-    "test_prediction_hints"
+    "test_netgame"
    ],
-   "test": "ANTS_TEST_FILTER=RH6 timeout 900 ./build/tests/test_net/test_prediction_hints",
-   "expect": "RH6"
+   "test": "ANTS_TEST_FILTER=N25.6 timeout 900 ./build/tests/test_net/test_netgame",
+   "expect": "N25.6"
   },
   {
    "id": "plan_names_another_number_than_the_order_gets",
@@ -370,120 +370,10 @@
    "old": "    last_order_seq_ = plan && plan->command == command ? plan->plan.seq : take_seq();",
    "new": "    last_order_seq_ = take_seq();",
    "build": [
-    "test_prediction_hints"
+    "test_netgame"
    ],
-   "test": "ANTS_TEST_FILTER=RH6 timeout 900 ./build/tests/test_net/test_prediction_hints",
-   "expect": "RH6"
-  },
-  {
-   "id": "snap_back_is_slid_not_held",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "const bool snapped_back = back && ant.state != sim::UnitState::Idle;",
-   "new": "const bool snapped_back = back && false;",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
-  },
-  {
-   "id": "snap_forward_is_held",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "const bool back = heading_of(ant.facing, old_x, old_y) && hop_x * old_x + hop_y * old_y > 0;",
-   "new": "const bool back = heading_of(ant.facing, old_x, old_y);",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
-  },
-  {
-   "id": "arrival_is_held",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "const bool snapped_back = back && ant.state != sim::UnitState::Idle;",
-   "new": "const bool snapped_back = back;",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "g.held(7)"
-  },
-  {
-   "id": "hold_never_ends_when_the_engine_has_passed",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "end = hold->dx * head_x + hold->dy * head_y <= 0;",
-   "new": "end = false;",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
-  },
-  {
-   "id": "hold_ends_as_the_ant_walks_again",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "end = hold->dx * head_x + hold->dy * head_y <= 0;",
-   "new": "end = true;",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
-  },
-  {
-   "id": "hold_ends_before_the_engine_has_passed",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "end = hold->dx * head_x + hold->dy * head_y <= 0;",
-   "new": "end = hold->dx * head_x + hold->dy * head_y <= 4;",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
-  },
-  {
-   "id": "hold_ignores_a_stop",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "    else if (ant.action != 1 && ant.state == sim::UnitState::Idle) end = true;",
-   "new": "",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
-  },
-  {
-   "id": "hold_is_for_ever",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "            if (e.age_ms >= kHoldMaxMs) end_hold(e);",
-   "new": "",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
-  },
-  {
-   "id": "hold_of_a_hidden_ant_stays",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "        if ((entries_[i].hold && !looked) || empty)",
-   "new": "        if (empty || (looked && false))",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
-  },
-  {
-   "id": "held_ant_is_picked_where_the_engine_has_it",
-   "file": "src/ants_app/view_glide.cpp",
-   "old": "            hold->dx = hold->held_x - engine_x;\n            hold->dy = hold->held_y - engine_y;",
-   "new": "            hold->dx = 0 * engine_x;\n            hold->dy = 0 * engine_y;",
-   "build": [
-    "test_view_glide"
-   ],
-   "test": "ANTS_TEST_FILTER=VG1 timeout 900 ./build/tests/test_app/test_view_glide",
-   "expect": "VG16"
+   "test": "ANTS_TEST_FILTER=N25.6 timeout 900 ./build/tests/test_net/test_netgame",
+   "expect": "N25.6"
   },
   {
    "id": "stall_lags_are_never_forgotten",

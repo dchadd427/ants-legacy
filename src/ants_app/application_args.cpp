@@ -308,38 +308,6 @@ ApplicationConfig Application::parse_arguments(int argc, char* argv[]) {
             } else if (cfg.startup_error.empty()) {
                 cfg.startup_error = "--zoom " + why;
             }
-        } else if (std::strcmp(argv[i], "--prediction") == 0) {                  // --prediction on | off: the prediction of the player's own orders in a match of the network (net::Prediction)
-            if (i + 1 >= argc || !parse_switch(argv[i + 1], cfg.prediction)) {
-                if (cfg.startup_error.empty()) cfg.startup_error = "--prediction needs on or off";
-                if (i + 1 < argc) ++i;
-            } else {
-                ++i;
-            }
-        } else if (std::strcmp(argv[i], "--no-prediction") == 0) {              // the same as --prediction off
-            cfg.prediction = false;
-        } else if (std::strcmp(argv[i], "--no-p2p") == 0) {                     // the browser build opens no data channels to the other players (protocol 26)
-            cfg.p2p = false;
-        } else if (std::strcmp(argv[i], "--direct") == 0) {                     // --direct on | off: this player allows direct connections (protocol 26; off by default)
-            if (i + 1 >= argc || !parse_switch(argv[i + 1], cfg.direct)) {
-                if (cfg.startup_error.empty()) cfg.startup_error = "--direct needs on or off";
-                if (i + 1 < argc) ++i;
-            } else {
-                ++i;
-            }
-        } else if (std::strcmp(argv[i], "--others") == 0) {                      // --others confirmed | predicted: which engine draws the other players' ants in a match that predicts (others_view.hpp); `predicted` expires with v0.22.3 at the latest (AGENTS.md rule 9)
-            if (i + 1 >= argc || (std::strcmp(argv[i + 1], "confirmed") != 0 && std::strcmp(argv[i + 1], "predicted") != 0)) {
-                if (cfg.startup_error.empty()) cfg.startup_error = "--others needs confirmed or predicted";
-                if (i + 1 < argc) ++i;
-            } else {
-                cfg.others_confirmed = std::strcmp(argv[++i], "confirmed") == 0;
-            }
-        } else if (std::strcmp(argv[i], "--glide") == 0) {                       // --glide on | off: the slide and the hold of the picture's ants (view_glide.hpp; off by default); `on` expires with v0.23.4 at the latest (AGENTS.md rule 9)
-            if (i + 1 >= argc || !parse_switch(argv[i + 1], cfg.glide)) {
-                if (cfg.startup_error.empty()) cfg.startup_error = "--glide needs on or off";
-                if (i + 1 < argc) ++i;
-            } else {
-                ++i;
-            }
         } else if (std::strcmp(argv[i], "--bot") == 0) {                       // a computer player: --bot SEAT[:SPEC], repeatable (docs/BOTS.md)
             mode_given = true;
             ai::BotSpec spec;

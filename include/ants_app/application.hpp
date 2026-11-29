@@ -27,7 +27,6 @@
 #include "ants_net/cue_router.hpp"
 #include "ants_net/latency.hpp"
 #include "ants_net/netgame.hpp"
-#include "ants_net/p2p_transport.hpp"
 #include "ants_replay/recorder.hpp"
 #include "ants_sim/sim_engine.hpp"
 #include "ants_app/renderer.hpp"
@@ -95,25 +94,9 @@ struct ApplicationConfig {
     /// line said it (the settings key then does not count).
     float zoom{zoom::kNormal};
     bool zoom_given{false};
-    /// --prediction on | off (--no-prediction is --prediction off): whether a match of the network shows the player's own orders at once (net::Prediction, docs/NETWORK_PORT.md). On by default;
-    /// a game of one machine never predicts.
+    /// Whether a match of the network shows the player's own orders at once (net::Prediction, docs/NETWORK_PORT.md). On, and no switch of the command line or of the page changes it: only the
+    /// tests set it, to play against a machine that does not predict and to measure what the prediction costs and gives. A game of one machine never predicts.
     bool prediction{true};
-    /// --no-p2p (and the page's ?p2p=off): the browser build opens no data channels to the other players of a match and the game takes no hint, from a channel or from the server (protocol 26, docs/P2P_HINTS.md). On by default; only the browser build has channels.
-    bool p2p{true};
-    /// --direct on | off: this player allows direct connections to the other players who allow them too (their address is then visible to each other). Off by default: every channel goes through the
-    /// operator's relay and no player's address reaches another. The page passes the choice that the player made in the room (the browser remembers it).
-    bool direct{false};
-    /// --others confirmed | predicted (default confirmed; `?others=predicted` on the web page's address): how a match of the network that predicts draws the other players' ants. `confirmed`: the ants of
-    /// every other player (a person, an ally, a computer player) are drawn from the confirmed engine, a lead behind and never corrected, and the player's own ants from the predicted one
-    /// (ants_app/others_view.hpp). `predicted`: the whole picture is the predicted engine's, as it was before, to find out whether a trouble is this picture's (as `--prediction off` is for the prediction).
-    /// Drawing and picking only. `predicted` is kept for the maintainer's comparison in real matches and expires with v0.22.3 at the latest (AGENTS.md, rule 9): the switch, the tests that need the plain picture
-    /// and the code that only it uses go in the pull request that retires it.
-    bool others_confirmed{true};
-    /// --glide on | off (default off; `?glide=on` on the web page's address): whether the picture carries an ant that a correction or the engine's own snap moved to where the engine has it by a slide, and holds an
-    /// ant that a snap sent back (ants_app/view_glide.hpp). Off: every ant, the player's own and everybody's, is drawn exactly where the engine (the predicted one for the player's own) has it, so a quick re-order
-    /// never shows an ant sliding around. Drawing only. `on` is kept for the maintainer's comparison and expires with v0.23.4 at the latest (AGENTS.md rule 9): the switch, the model and the tests that need
-    /// it go in the pull request that retires it.
-    bool glide{false};
     /// --hud-art new | classic (the settings key `hud_art` when the command line does not say): the look of the match screen's frame, buttons and panel (hud_art.hpp): the new pictures (the default) or the
     /// original's own. `hud_art_given` is true when the command line said it (the settings key then does not count, and it is not written). `hud_art_dir`: the folder of the new pictures.
     bool hud_art_new{true};
@@ -262,7 +245,7 @@ struct ApplicationConfig {
 /**
  * @brief Master application lifecycle coordinator handling loop, events, sim, and audio.
  */
-/// The text of a switch: on / off, yes / no, true / false, 1 / 0, in any case (the command line's --prediction). False, and `out` untouched, for any other text.
+/// The text of a switch: on / off, yes / no, true / false, 1 / 0, in any case (the command line's --show-ping). False, and `out` untouched, for any other text.
 bool parse_switch(const std::string& text, bool& out);
 
 class Application {
@@ -355,21 +338,11 @@ public:
     /// confirmed engine's. One call may rebuild a predicted engine that a turn has shown to be wrong, so a frame asks once.
     ants::sim::SimulationEngine& view_sim();
     /// The world that the match screen draws and the HUD asks (the picture, the minimap, the panel, the selection, the pointer's cursor, what a click picks): `view_sim()`'s world, except with
-    /// `others_confirmed` while the prediction runs, where the ants of every other player are the confirmed engine's (ants_app/others_view.hpp). Orders and everything that is not the picture read the
+    /// the prediction runs, where the ants of every other player are the confirmed engine's (ants_app/others_view.hpp). Orders and everything that is not the picture read the
     /// engines themselves. Made once for a moment (a frame, the pointer and the keys share it).
     const ants::sim::WorldState& shown_world();
-    /// Whether the picture is being made of both engines now: `others_confirmed` is asked for and the prediction runs
-    bool others_view_active() const noexcept { return config_.others_confirmed && net_ != nullptr && net_->predicting(); }
-    /// Whether the mode is asked for (the command line, the page's address), whether or not the prediction runs
-    bool others_view_asked() const noexcept { return config_.others_confirmed; }
-    /// The mode at run time (the tests compare the two pictures of the same engines; the command line and the page's address set it for a game)
-    void set_others_confirmed(bool on) { config_.others_confirmed = on; others_view_.forget(); }
-    /// The glide at run time (the tests run the slide's own cases with it on; the command line and the page's address set it for a game)
-    void set_glide(bool on) {
-        config_.glide = on;
-        if (renderer_) renderer_->view_glide().set_enabled(on);
-    }
-    bool glide() const noexcept { return config_.glide; }
+    /// Whether the picture is being made of both engines now: the prediction runs
+    bool others_view_active() const noexcept { return net_ != nullptr && net_->predicting(); }
     /// How many worlds of both engines were made (the cost that the tests count)
     uint64_t others_worlds_made() const noexcept { return others_view_.made(); }
     /// Whether a world of both engines is kept for the next ask (a match's start and end let go of it: no match is shown the world of the one before; the tests look)
@@ -735,12 +708,10 @@ private:
     void background_run(double elapsed);                  // the step itself: the network for `elapsed` seconds (at most kMaxWakeSeconds for the clock, see there), no sound
     uint64_t now_counter() const { return clock_ ? clock_() : SDL_GetPerformanceCounter(); }   // the clock of frames and wake-ups (set_clock)
     void note_orders();                                   // the orders that input gave the predicted engine since the last look begin to be felt (net::FeltDelayMeter)
-    void feed_view_glide();                               // the ants that the prediction has moved in the picture slide (view_glide.hpp)
-    bool feed_own_view_glide();                           // with others_confirmed: only the player's own ants are the predicted engine's, so only they slide (others_view.hpp); false: not that mode
     bool aimed_tile(const ants::sim::AntSnapshot& picked, ants::sim::TileCoord& tile);       // where an attack order on a picked ant aims (others_view.hpp, aim_at_predicted_ant)
-    OthersView others_view_;                              // the world of both engines (others_confirmed)
+    OthersView others_view_;                              // the world of both engines (others_view.hpp)
     bool others_aim_{true};                               // an attack click aims at the predicted engine's tile (set_others_aim_for_tests)
-    sim::SimulationEngine& input_sim();                   // view_sim() for the pointer and the keys: what a rebuild at this very moment moves slides before anything is picked, so that a pick is always by the frame's rule
+    sim::SimulationEngine& input_sim();                   // view_sim() for the pointer and the keys: asking for the engine is where a stale prediction is rebuilt, before anything is picked
     struct OrdersNoted {                                  // (the end of an input handler: whatever it ordered is looked at, by whichever way the handler leaves)
         Application& app;
         ~OrdersNoted() { app.note_orders(); }
@@ -852,7 +823,6 @@ private:
     std::vector<std::unique_ptr<sim::CommandSink>> bot_sinks_;   // where the bots' commands go (declared before bots_: the controller is destroyed first)
     std::unique_ptr<ai::BotController> bots_;
     std::unique_ptr<RejoinStore> rejoin_store_;           // the keys of the seats (before net_: its callbacks write here, and leave() writes last)
-    std::unique_ptr<net::P2pTransport> p2p_;           // the browser's data channels (protocol 26; none in a native build); declared before net_, which uses it and ends first
     std::unique_ptr<net::NetGame> net_;
     net::CueRouter cue_router_;                           // which of the two engines each cue is heard from (a match of the network that predicts); reset with every match
     net::FeltDelayMeter felt_delay_;                      // what the player feels of an order while the prediction is on (order_delay_ms); reset with every match

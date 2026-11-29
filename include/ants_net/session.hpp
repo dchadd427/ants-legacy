@@ -77,7 +77,6 @@
 #include "ants_net/flood.hpp"
 #include "ants_net/latency.hpp"
 #include "ants_net/lockstep.hpp"
-#include "ants_net/p2p.hpp"
 #include "ants_net/protocol.hpp"
 #include "ants_net/sequencer.hpp"
 #include "ants_net/transport.hpp"
@@ -160,18 +159,6 @@ public:
         LogBudget* log_budget{nullptr};                         // the server's memory for the logs of all its rooms (turnlog.hpp), shared: a log that it refuses is not kept
         uint32_t presence_every_ms{kPresenceEveryMs};
         size_t stream_window_bytes{kStreamWindowBytes};
-        // Hints and channels (protocol 26, p2p.hpp). `turn`: the relay's addresses and the maker of its credentials; null, or without addresses: no relay, so no player is given a credential and none opens a channel.
-        // `random_bytes` makes the random label of a credential's user name (the operating system's source; without it no credential is made) and `unix_now` is the clock of its expiry (empty: the system clock).
-        // A credential is made only once the match has begun, only in a match that began with two or more people (a computer player's hints need no channel) and at most kMaxP2pCredentials (p2p.hpp) times for a player.
-        // `relay_ttl_s` is the longest a credential may live: the longest the match can last and a margin (the room sets it); 0: the relay's own (TurnSettings::ttl_s). The shorter of the two counts.
-        std::shared_ptr<const TurnSettings> turn;
-        std::function<bool(uint8_t*, size_t)> random_bytes;
-        std::function<uint32_t()> unix_now;
-        uint32_t relay_ttl_s{0};
-        /// Asked once for each credential that is about to be made, with the seat that asks: false answers the player as a server that has no relay answers (an empty list; the match is what it was). The server
-        /// gives its budget per address here; empty: no budget beyond the player's own kMaxP2pCredentials.
-        std::function<bool(uint8_t player)> relay_take;
-        bool bot_hints{true};                                   // a computer player's order is sent to every player the moment the bot gives it, ahead of its turn (the turn is what counts)
     };
 
     HostSession(sim::SimulationEngine& sim, Config config);
@@ -222,6 +209,8 @@ public:
     /// Called for every chat message the host receives from a client (already relayed) and for its own. A host with a seat is a receiver like the guests: it hears a team line only when it
     /// is the sender or the sender's ally (the same rule as the relay's); a host without a seat (a dedicated server) is the referee and hears every line (a hook for a log: the server's rooms install none today, so nothing is logged).
     void set_on_chat(std::function<void(const ChatMsg&)> fn) { on_chat_ = std::move(fn); }
+    /// Protocol 31: the round trip of `seat` to this host, as its own Pings measure it, in ms; -1 for none (a seat that is not a person that is here, no answer lately)
+    int32_t seat_ping_ms(uint8_t seat) const noexcept;
 
     /// WHO HEARS A TEAM LINE. The host relays every chat line, and a line that is meant for the sender's TEAM (ChatMsg::team) goes to the sender and to the sender's ally only, by the host's
     /// own alliance table AT THE MOMENT OF THE RELAY (a break takes effect within one turn, 50 ms: a line sent in the same turn as the break, or up to a turn after it, can still reach the ex-ally; a new alliance within a turn of its accept): `sim::SimulationEngine::alliance_of(sender)`, the
@@ -343,15 +332,9 @@ private:
         uint32_t next_notice_ms{0};         // when the announcement is repeated
         uint32_t acked_seen{0};             // the ack the last progress check saw, and when it moved (lag_drop_idle_ms)
         uint32_t progress_ms{0};
-        bool p2p_ready{false};              // protocol 26: it sent P2pConfig and the room has a relay: it may exchange Signals
-        bool p2p_direct{false};             // ... and allows direct channels
-        uint32_t p2p_configs{0};            // its P2pConfigs and Signals in this match (the numbers are limited)
-        uint32_t p2p_signals{0};
-        uint32_t p2p_credentials{0};        // the relay credentials made for it in this match (at most kMaxP2pCredentials)
+        PingMeter ping;                     // protocol 31: the round trip to this client, from the Pings that the host sends it every second (a Pong answers each)
     };
-    void handle_p2p_config(uint8_t player, const P2pConfigMsg& m);
-    void handle_signal(uint8_t player, const SignalMsg& m);
-    void send_peers_if_changed();
+    void send_pings(uint32_t now_ms);                  // protocol 31: a Ping to every person, and the round trips that the host has, to everybody (once a second)
     void poll_clients();
     void handle_message(uint8_t player, const std::vector<uint8_t>& msg);
     void violation(uint8_t player);
@@ -399,15 +382,12 @@ private:
     std::vector<Rejoiner> rejoiners_;
     uint32_t next_presence_ms_{0};
     bool presence_dirty_{false};
-    uint8_t peers_ready_sent_{0};           // the masks of the last P2pPeers (protocol 26); a change is sent to the seats that are ready
-    uint8_t peers_direct_sent_{0};
-    std::array<uint32_t, sim::MAX_PLAYERS> hint_seq_{};      // the number of the last hint sent for each seat (a computer player's orders)
+    uint32_t next_ping_ms_{0};              // when the next Ping goes out to the people (protocol 31)
     bool was_paused_{false};
     bool was_voting_{false};                // the last Presence went out while a vote was open (a vote that closes is told once)
     std::unique_ptr<LockstepRunner> runner_;
     std::array<Client, sim::MAX_PLAYERS> clients_{};
     uint8_t bot_seats_{0};                  // bit s: seat s is a bot (no connection; acknowledged by this host). A new host after a migration has none: the bots leave with the old host
-    uint8_t people_{0};                     // bit s: seat s was a person's when the match began (a bot's seat is not; a host with a seat is one): a relay credential needs two of them
     std::vector<DesyncMsg> desyncs_;
     uint32_t diverged_drops_{0};
     std::function<void(uint8_t)> on_left_;
@@ -512,14 +492,15 @@ public:
     bool note_gap(uint32_t gap_ms);
     /// How long a host has to answer the ping that asks whether it lives, before the silence of the gap is held against it (see note_gap)
     static constexpr uint32_t kAskGraceMs = 3000;
+    /// The Pings of the host (protocol 31) are shown for this long after they came; older, a seat has no number
+    static constexpr uint32_t kPingsStaleMs = 4000;
 
     void set_on_chat(std::function<void(const ChatMsg&)> fn) { on_chat_ = std::move(fn); }
     /// Protocol 30: the host's answer to an order of this player that carried a `seq`: the first turn that was open when the order arrived (OrderAckMsg)
     void set_on_order_ack(std::function<void(const OrderAckMsg&)> fn) { on_order_ack_ = std::move(fn); }
-    /// Protocol 26: every Hint, IceConfig, P2pPeers and Signal that the host sends while this machine follows the match, whole (the caller decodes it: p2p.hpp). Never called for another message.
-    void set_on_p2p(std::function<void(const std::vector<uint8_t>&)> fn) { on_p2p_ = std::move(fn); }
-    /// Sends a P2pConfig or a Signal (an encoded message of p2p.hpp) to the host. False when there is no host to send it to (a new one is being chosen, the machine reconnects or catches up)
-    bool send_p2p(const std::vector<uint8_t>& message);
+    /// Protocol 31: the round trip of `seat` to the host as the host measures it (the last Pings that this machine heard, at `now_ms` of the caller's clock), in ms; -1 for none: a seat that is not a
+    /// person, a person that has not answered lately, no Pings for four seconds (a host that sends none, a link that does not carry them)
+    int32_t seat_ping_ms(uint8_t seat, uint32_t now_ms) const noexcept;
 
     /// The host reported that this client's simulation differs from its own (the match must stop)
     bool desynced() const noexcept { return desynced_; }
@@ -654,7 +635,9 @@ private:
     std::array<uint32_t, sim::MAX_PLAYERS> peer_heard_{};
     std::array<uint32_t, sim::MAX_PLAYERS> next_request_ok_ms_{};
     std::function<void(const ChatMsg&)> on_chat_;
-    std::function<void(const std::vector<uint8_t>&)> on_p2p_;
+    PingsMsg pings_;                                    // the last Pings of the host (protocol 31) and when it came (pings_heard_ms_; pings_seen_: one came)
+    uint32_t pings_heard_ms_{0};
+    bool pings_seen_{false};
     std::function<void(const OrderAckMsg&)> on_order_ack_;
     bool started_{false};
     bool finished_{false};

@@ -1,0 +1,49 @@
+{
+ "note": "The private half of tests/data/pings_mutants.json (tools/mutate.py runs it together with the public half): the mutants of files that are not in the public repository, and the ones that only a test that is not there catches. Mutants of the round trips of the seats (network protocol 31, docs/NETWORK_PORT.md 'Protocol 31') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): each breaks one rule of the Pings and the case that is named in 'expect' must notice. The host sends a Ping to every person once a second and a Pong measures it; the host tells everybody the numbers in a Pings message once a second, none for a person that has not answered lately (three seconds) and none for a seat that is no person here; a client answers every Ping, shows what it heard for four seconds, shows none for a number that is not known, a computer player and itself; the message has the type 43 and four u16 in nine bytes and nothing else; a hosting game reads its guests' numbers; the card of the countdown and the list of connections have a number for every person and none for the computer player, and say \"server\" in every person's row. Run from the checkout with a configured build folder: python3 tools/mutate.py tests/data/pings_mutants.json --keep-going --jobs 1 --timeout 1500.",
+ "mutants": [
+  {
+   "id": "game_gives_a_number_for_itself",
+   "file": "src/ants_net/netgame_match.cpp",
+   "old": "if (seat >= sim::MAX_PLAYERS || seat == seat_) return -1;",
+   "new": "if (seat >= sim::MAX_PLAYERS) return -1;",
+   "build": [
+    "test_network_app"
+   ],
+   "test": "ANTS_TEST_FILTER=N5.106 timeout 1500 ./build/tests/test_app_server/test_network_app",
+   "expect": "N5.106"
+  },
+  {
+   "id": "list_has_no_numbers_of_others",
+   "file": "src/ants_app/application_net.cpp",
+   "old": "        seats[seat].ping_ms = seat == net_->my_seat() ? (own ? static_cast<int32_t>(std::min<uint32_t>(*own, 999u)) : -1) : net_->peer_rtt_ms(seat);\n    }\n    return seats;",
+   "new": "        seats[seat].ping_ms = seat == net_->my_seat() ? (own ? static_cast<int32_t>(std::min<uint32_t>(*own, 999u)) : -1) : -1;\n    }\n    return seats;",
+   "build": [
+    "test_network_app"
+   ],
+   "test": "ANTS_TEST_FILTER=N5.106 timeout 1500 ./build/tests/test_app_server/test_network_app",
+   "expect": "N5.106"
+  },
+  {
+   "id": "list_names_the_computer_player_a_person",
+   "file": "src/ants_app/application_net.cpp",
+   "old": "        seats[seat].shows_ping = seats[seat].plays && !seats[seat].computer;\n        seats[seat].ping_ms",
+   "new": "        seats[seat].shows_ping = seats[seat].plays;\n        seats[seat].ping_ms",
+   "build": [
+    "test_network_app"
+   ],
+   "test": "ANTS_TEST_FILTER=N5.106 timeout 1500 ./build/tests/test_app_server/test_network_app",
+   "expect": "N5.106"
+  },
+  {
+   "id": "card_is_never_given_the_numbers",
+   "file": "src/ants_app/application_net.cpp",
+   "old": "            hud_.set_countdown_ping(seat, ms);\n",
+   "new": "            (void)ms;\n",
+   "build": [
+    "test_network_app"
+   ],
+   "test": "ANTS_TEST_FILTER=N5.106 timeout 1500 ./build/tests/test_app_server/test_network_app",
+   "expect": "N5.106"
+  }
+ ]
+}

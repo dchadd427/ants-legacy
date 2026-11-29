@@ -4,7 +4,7 @@
   {
    "id": "game_stamps_no_order",
    "file": "src/ants_net/netgame_match.cpp",
-   "old": "    const uint32_t at_turn = plan ? static_cast<uint32_t>(std::min<uint64_t>(plan->tick, kMaxHintTick)) : 0u;",
+   "old": "    const uint32_t at_turn = plan ? static_cast<uint32_t>(std::min<uint64_t>(plan->tick, 0x7FFFFFFFu)) : 0u;",
    "new": "    const uint32_t at_turn = 0u;",
    "build": [
     "test_prediction_link"

@@ -2,8 +2,8 @@
 
 // The list of connections in a match of a network game (docs/MULTIPLAYER.md "Ping and delay", docs/VIEW_AND_HUD.md "The connections list"): a small dark panel at the top right of the map view that a click
 // or a tap on the corner's "ping" text opens and closes, with one row for each person and computer player of the match: a square in the color of the connection's quality, the name, the round trip
-// and the small word. Your own row is your ping to the server ("server"); another person's is the round trip over the channel to that person ("relay" or "direct"), "-- ms" while there is none; a
-// computer player has no number. Numbers only: never an address.
+// and the small word. Your own row is your ping to the server ("server"); another person's is that person's round trip to the server, which the server measures and tells everybody (also "server", protocol 31), "-- ms" while there
+// is none; a computer player has no number. Numbers only: never an address.
 
 #include <array>
 #include <cstdint>
@@ -19,7 +19,7 @@ namespace ants::app {
 /// One row of the list
 struct ConnectionRow {
     std::string name;
-    std::string tag;                   // "server" (your own), "direct", "relay", "in" (no channel yet) or a computer player's level ("bot, Hard")
+    std::string tag;                   // "server" (a person in a game over the network), "in" (a game on this computer) or a computer player's level ("bot, Hard")
     std::string ping;                  // "38 ms", "-- ms" or "" (a computer player)
     assets::ColorRGBA color;           // of the square and the number (ping_color)
 };

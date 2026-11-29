@@ -129,8 +129,9 @@ void ClientSession::leave() {
     if (reconnecting()) mode_ = Mode::Lost;           // a machine that is on its way back and quits has no more attempts to make
 }
 
-bool ClientSession::send_p2p(const std::vector<uint8_t>& message) {
-    return mode_ == Mode::Normal && conn_ != nullptr && conn_->is_open() && conn_->send(message);
+int32_t ClientSession::seat_ping_ms(uint8_t seat, uint32_t now_ms) const noexcept {
+    if (seat >= sim::MAX_PLAYERS || !pings_seen_ || now_ms - pings_heard_ms_ > kPingsStaleMs) return -1;
+    return pings_.rtt_ms[seat] == kRttUnknown ? -1 : static_cast<int32_t>(pings_.rtt_ms[seat]);
 }
 
 bool ClientSession::chat(const std::string& text, bool team) {
@@ -257,12 +258,20 @@ void ClientSession::poll_host(uint32_t now_ms) {
                 if (cfg_.reconnect && decode(msg, r)) reject(r.reason);
                 break;
             }
-            case MsgType::Hint:
-            case MsgType::IceConfig:
-            case MsgType::P2pPeers:
-            case MsgType::Signal:                    // hints and channels (protocol 26): the caller decodes them; they are no part of the match
-                if (on_p2p_) on_p2p_(msg);
+            case MsgType::Ping: {                    // the host measures the round trip of every person's link (protocol 31): answered at once
+                PingMsg p;
+                if (decode_ping(msg.data(), msg.size(), p)) conn_->send(encode_pong(p));
                 break;
+            }
+            case MsgType::Pings: {                   // ... and tells everybody what it has (protocol 31)
+                PingsMsg m;
+                if (decode(msg, m)) {
+                    pings_ = m;
+                    pings_heard_ms_ = now_ms;
+                    pings_seen_ = true;
+                }
+                break;
+            }
             default:
                 break;                               // anything else is ignored by a client
         }
@@ -894,6 +903,11 @@ void ClientSession::handle_stream_message(const std::vector<uint8_t>& msg, uint3
         case MsgType::Pong: {
             PingMsg p;
             if (decode_ping(msg.data(), msg.size(), p)) ping_.on_pong(p, now_ms);
+            return;
+        }
+        case MsgType::Ping: {                        // the host's own (protocol 31): answered, as in a running match
+            PingMsg p;
+            if (decode_ping(msg.data(), msg.size(), p) && conn_ != nullptr) conn_->send(encode_pong(p));
             return;
         }
         case MsgType::Desync: {

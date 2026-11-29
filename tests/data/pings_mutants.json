@@ -1,0 +1,181 @@
+{
+ "note": "Mutants of the round trips of the seats (network protocol 31, docs/NETWORK_PORT.md 'Protocol 31') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): each breaks one rule of the Pings and the case that is named in 'expect' must notice. The host sends a Ping to every person once a second and a Pong measures it; the host tells everybody the numbers in a Pings message once a second, none for a person that has not answered lately (three seconds) and none for a seat that is no person here; a client answers every Ping, shows what it heard for four seconds, shows none for a number that is not known, a computer player and itself; the message has the type 43 and four u16 in nine bytes and nothing else; a hosting game reads its guests' numbers and tells 0 for its own seat; the card of the countdown and the list of connections have a number for every person and none for the computer player, and say \"server\" in every person's row. Run from the checkout with a configured build folder: python3 tools/mutate.py tests/data/pings_mutants.json --keep-going --jobs 1 --timeout 1500.",
+ "mutants": [
+  {
+   "id": "host_pings_every_ten_seconds",
+   "file": "src/ants_net/session.cpp",
+   "old": "constexpr uint32_t kHostPingEveryMs = 1000;",
+   "new": "constexpr uint32_t kHostPingEveryMs = 10000;",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "host_sends_no_ping",
+   "file": "src/ants_net/session.cpp",
+   "old": "        c.conn->send(encode_ping(c.ping.next(now_ms)));\n",
+   "new": "        (void)now_ms;\n",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "host_sends_no_pings_message",
+   "file": "src/ants_net/session.cpp",
+   "old": "if (clients_[p].present && clients_[p].conn != nullptr) clients_[p].conn->send(msg);",
+   "new": "if (clients_[p].present && clients_[p].conn != nullptr) (void)msg;",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "host_tells_no_number_for_its_own_seat",
+   "file": "src/ants_net/session.cpp",
+   "old": "if (!seatless()) pings.rtt_ms[cfg_.host_player] = 0;",
+   "new": "(void)0;",
+   "build": [
+    "test_netgame"
+   ],
+   "test": "ANTS_TEST_FILTER=N25.10 timeout 900 ./build/tests/test_net/test_netgame",
+   "expect": "N25.10"
+  },
+  {
+   "id": "host_tells_nobody_a_number",
+   "file": "src/ants_net/session.cpp",
+   "old": "if (ms >= 0) pings.rtt_ms[p] = static_cast<uint16_t>(ms);",
+   "new": "(void)ms;",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "host_does_not_measure_the_pong",
+   "file": "src/ants_net/session.cpp",
+   "old": "if (clients_[player].conn != nullptr) clients_[player].ping.on_pong(m, last_ms_, clients_[player].conn->last_message_age_ms());",
+   "new": "(void)m;",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "host_keeps_the_number_of_a_silent_person",
+   "file": "src/ants_net/session.cpp",
+   "old": "clients_[seat].conn == nullptr || clients_[seat].ping.stale(last_ms_)) return -1;",
+   "new": "clients_[seat].conn == nullptr) return -1;",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "client_never_answers_a_ping",
+   "file": "src/ants_net/session_client.cpp",
+   "old": "case MsgType::Ping: {                    // the host measures the round trip of every person's link (protocol 31): answered at once\n                PingMsg p;\n                if (decode_ping(msg.data(), msg.size(), p)) conn_->send(encode_pong(p));",
+   "new": "case MsgType::Ping: {                    // the host measures the round trip of every person's link (protocol 31): answered at once\n                PingMsg p;\n                (void)p;",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "client_shows_pings_for_ever",
+   "file": "src/ants_net/session_client.cpp",
+   "old": "|| now_ms - pings_heard_ms_ > kPingsStaleMs) return -1;",
+   "new": "|| now_ms - pings_heard_ms_ > 4000000000u) return -1;",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "client_shows_unknown_as_a_number",
+   "file": "src/ants_net/session_client.cpp",
+   "old": "return pings_.rtt_ms[seat] == kRttUnknown ? -1 : static_cast<int32_t>(pings_.rtt_ms[seat]);",
+   "new": "return static_cast<int32_t>(pings_.rtt_ms[seat]);",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "client_keeps_no_pings",
+   "file": "src/ants_net/session_client.cpp",
+   "old": "                    pings_ = m;\n",
+   "new": "                    (void)m;\n",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "client_never_sees_pings",
+   "file": "src/ants_net/session_client.cpp",
+   "old": "                    pings_seen_ = true;\n",
+   "new": "                    pings_seen_ = false;\n",
+   "build": [
+    "test_latency"
+   ],
+   "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
+   "expect": "N9.41"
+  },
+  {
+   "id": "codec_pings_has_a_tail",
+   "file": "src/ants_net/protocol.cpp",
+   "old": "    for (uint16_t& ms : m.rtt_ms) ms = r->u16();\n    if (!r->done()) return false;\n",
+   "new": "    for (uint16_t& ms : m.rtt_ms) ms = r->u16();\n",
+   "build": [
+    "test_lockstep"
+   ],
+   "test": "ANTS_TEST_FILTER=N2.117 timeout 900 ./build/tests/test_net/test_lockstep",
+   "expect": "N2.117"
+  },
+  {
+   "id": "codec_pings_is_big_endian",
+   "file": "src/ants_net/protocol.cpp",
+   "old": "    for (const uint16_t ms : m.rtt_ms) w.u16(ms);\n    return out;\n}\nbool decode(const uint8_t* data, size_t size, PingsMsg& out) {",
+   "new": "    for (const uint16_t ms : m.rtt_ms) w.u16(static_cast<uint16_t>((ms << 8) | (ms >> 8)));\n    return out;\n}\nbool decode(const uint8_t* data, size_t size, PingsMsg& out) {",
+   "build": [
+    "test_lockstep"
+   ],
+   "test": "ANTS_TEST_FILTER=N2.117 timeout 900 ./build/tests/test_net/test_lockstep",
+   "expect": "N2.117"
+  },
+  {
+   "id": "game_reads_no_number_of_a_guest",
+   "file": "src/ants_net/netgame_match.cpp",
+   "old": "if (host_session_) return host_session_->seat_ping_ms(seat);",
+   "new": "if (host_session_) return -1;",
+   "build": [
+    "test_netgame"
+   ],
+   "test": "ANTS_TEST_FILTER=N25.10 timeout 900 ./build/tests/test_net/test_netgame",
+   "expect": "N25.10"
+  },
+  {
+   "id": "card_says_in_for_every_row",
+   "file": "include/ants_app/countdown_card.hpp",
+   "old": "    w.tag = who.shows_ping ? \"server\" : \"in\";",
+   "new": "    w.tag = \"in\";",
+   "build": [
+    "test_hud_layout"
+   ],
+   "test": "timeout 900 ./build/tests/test_app/test_hud_layout",
+   "expect": "row words"
+  }
+ ]
+}

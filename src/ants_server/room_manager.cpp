@@ -187,8 +187,6 @@ std::unique_ptr<Room> RoomManager::build_room(RoomSpec spec, uint32_t now_ms, Cr
     else room->set_replay_store(replays_.get());
     room->set_live_board(&live_board_);                           // (a room that records shows its match here from its start)
     room->set_unrecorded_sink([this](UnrecordedMatch&& match) { keep_unrecorded(std::move(match)); });
-    room->set_turn_settings(limits_.turn);
-    room->set_relay_gate([this](const std::string& address) { return guard_.take_relay(address_identity(address), now_hint_); });       // (the budget per address: the seat's address as the lobby kept it)
     if (room->lobby()) room->set_lobby_services(lobby_services());
     return room;
 }
@@ -656,7 +654,6 @@ bool RoomManager::bot_start_headroom(uint32_t now_ms) {
 }
 
 void RoomManager::update(uint32_t now_ms) {
-    now_hint_ = now_ms;
     if (!bot_held_asked_) bot_held_ = false;                       // (no start was held in the last pass: the one that waited is gone, and a start that is due now has its wait from now)
     bot_held_asked_ = false;
     lap(PassPart::Other);                                          // (what the loop did before: the connections that came in)

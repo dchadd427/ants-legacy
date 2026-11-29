@@ -215,7 +215,6 @@ bool Application::init(const ApplicationConfig& config) {
         return false;
     }
 
-    renderer_->view_glide().set_enabled(config_.glide);                                      // (off unless asked for: every ant is drawn where the engine has it, view_glide.hpp)
     renderer_->set_canvas_size(canvas_width_of(aspect_), canvas_height_of(aspect_));         // SDL's logical size: the picture that the window shows
     layout_ = ScreenLayout::with_size(canvas_width_of(aspect_), canvas_height_of(aspect_)); // the match screen is as big as the canvas (the original's own screen for 4:3, the wide frame for 16:9)
     picture_ = picture_for_state();                                                          // every screen is the whole canvas (a match of a smaller layout is centred in it)
@@ -288,9 +287,6 @@ bool Application::init(const ApplicationConfig& config) {
     hud_.set_on_play_sfx([this](uint32_t sound_id) { play_ui_sound(sound_id); });
     hud_.set_news_note([this](const sim::NewsEvent& event) { return declined_team_up_note(event); });     // (a computer player that declines to team up says why)
 
-    hud_.set_draw_offset([this](const sim::WorldState& world, uint8_t team, const sim::AntSnapshot& ant, int32_t& dx, int32_t& dy) {      // (the pointer picks a sliding ant where the frame draws it: view_glide.hpp)
-        return renderer_ != nullptr && glide_offset(renderer_->view_glide(), world, team, ant, dx, dy);
-    });
     hud_.set_aim_tile([this](const sim::AntSnapshot& picked, sim::TileCoord& tile) { return aimed_tile(picked, tile); });       // (an attack on an ant that the picture draws from the confirmed engine: others_view.hpp)
     hud_.set_on_spawn_click_marker([this](int32_t wx, int32_t wy) {
         if (renderer_) {
@@ -641,7 +637,6 @@ void Application::set_page_hidden(bool hidden) {
         hidden_ticks_ = 0;
         return;
     }
-    if (renderer_) renderer_->view_glide().clear();          // (a slide that was left when the page went away is about a picture that nobody saw)
     if (background_driven()) background_step();              // shown again: one last wake-up so that the clocks are up to date, then the frame loop has the match back
     page_hidden_ = false;
     last_frame_time_ = now_counter();                        // the first frame measures from here: the hours that the page was hidden are not a frame
@@ -823,16 +818,14 @@ extern "C" EMSCRIPTEN_KEEPALIVE void ants_set_page_fullscreen(int on) {
 // orders that it has predicted; 11: the rebuilds that it has made (10 and 11 are 0 when the game has no prediction at all); 12 - 15: the frames' own work since the last reset, in microseconds (12: the mean, 13: the longest, 14: the number of frames;
 // 15: reads 0 and starts again). The lines that the way-back overlay shows (the page cannot read the canvas; tests/scripts/web_rejoin_check.py): 16: how many lines there are now (0: none); 10000 + 1000 * line + index:
 // the code of the character at `index` of that line (net_overlay_probe: 0 past its end, -1 for no such line).
-// The picture of others = confirmed (docs/NETWORK_PORT.md), for the browser measurements: 87: 0 when the picture is not asked for (--others predicted), 1 while it is made of both engines, 2 when it is asked
-// for and the prediction is not running (the picture is the confirmed engine's); 88: how many worlds of both engines were made.
+// The picture of the other players' ants (docs/NETWORK_PORT.md), for the browser measurements: 87: 1 while it is made of both engines, 0 when the prediction is not running (the picture is the
+// confirmed engine's); 88: how many worlds of both engines were made.
 // The seats of the match, for the page's browser check: 20: the roster, bit s set when seat s plays (15: all four colonies, 1: a game for one) (-1 outside a match);
 // 21 - 24: the ants of seat 0 - 3 that are alive now (-1 outside a match).
 // The picture's shape, for the page's browser check (tests/scripts/web_aspect_check.py): 40: the canvas's width, 41: its height (SDL's logical size), 42: the shape (its place in the shape table, ants_set_aspect's number), 43: where the picture on screen starts, x, 44: y, 45: its width, 46: its height (a page in a bigger canvas is centred in it).
 // The touch model, for the page's browser check (tests/scripts/web_touch_check.py): 30: the taps, 31: the holds, 32: the drags, 33: the two-finger gestures, 34: the fingers that are tracked, 35: what the model
 // is doing (touch_control.hpp Mode: 0 idle, 1 waiting, 2 left button, 3 right button, 4 minimap, 5 two fingers), 36: the slop in picture pixels times 100.
 // The picking, for the page's browser check of a replay (tests/scripts/web_camera_check.py): 50: the ants that are picked, plus 1000 when a base is picked and 100000 when an ant is inspected (0: nothing is picked; -1 outside a match).
-// Hints (protocol 26, docs/P2P_HINTS.md): 80: the hints that this game sent (its own orders, to the other players' channels), 81: the hints that the server sent (a computer player's orders), 82: the hints
-// that the channels delivered, 83: the hints that the prediction took, 84: ... that a sealed turn confirmed, 85: ... that arrived after their turn or were dropped, 86: the rebuilds that a hint caused (-1: no game).
 // The countdown card (protocol 21), for the page's Fullscreen button (web/countdown_button.js): 60 - 65, see Application::countdown_probe (application_net.cpp).
 // The HUD's own Fullscreen button, for the page (web/hud_fullscreen.js): 70 - 76, see Application::hud_probe (application_net.cpp); the page tells the game whether it is fullscreen (ants_set_page_fullscreen).
 // Anything else, or no game: -1.
@@ -860,7 +853,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int ants_probe(int what) {
             if (game == nullptr) return 0;
             return game->prediction_cooling_down() ? 2 : (game->predicting() ? 1 : 0);
         }
-        case 10: {                                                              // (no game: -1; a game that has no prediction (told --no-prediction: it is never made) predicted nothing: 0)
+        case 10: {                                                              // (no game: -1; a game that has no prediction (a game of one machine, a machine that is not told to predict: it is never made) predicted nothing: 0)
             const net::NetGame* game = g_web_app->net();
             if (game == nullptr) return -1;
             return game->prediction() != nullptr ? static_cast<int>(game->prediction()->stats().commands_predicted) : 0;
@@ -878,23 +871,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int ants_probe(int what) {
             g_frame_work_max_ms = 0.0;
             g_frame_work_frames = 0;
             return 0;
-        case 80: case 81: case 82: case 83: case 84: case 85: case 86: {
-            const net::NetGame* game = g_web_app->net();
-            if (game == nullptr) return -1;
-            const net::NetGame::HintCounts& counts = game->hint_counts();
-            const net::Prediction::Stats empty;
-            const net::Prediction::Stats& st = game->prediction() != nullptr ? game->prediction()->stats() : empty;
-            switch (what) {
-                case 80: return static_cast<int>(counts.sent);
-                case 81: return static_cast<int>(counts.from_server);
-                case 82: return static_cast<int>(counts.from_peers);
-                case 83: return static_cast<int>(st.hints_accepted);
-                case 84: return static_cast<int>(st.hints_confirmed + st.hints_confirmed_moved);
-                case 85: return static_cast<int>(st.hints_late + st.hints_dropped);
-                default: return static_cast<int>(st.rebuilds_hint);
-            }
-        }
-        case 87: return g_web_app->others_view_active() ? 1 : (g_web_app->others_view_asked() ? 2 : 0);
+        case 87: return g_web_app->others_view_active() ? 1 : 0;
         case 88: return static_cast<int>(g_web_app->others_worlds_made());
         case 20: return g_web_app->match_running() ? static_cast<int>(g_web_app->sim().roster_mask()) : -1;
         case 21: case 22: case 23: case 24: {

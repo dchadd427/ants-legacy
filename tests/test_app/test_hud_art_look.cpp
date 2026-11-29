@@ -548,9 +548,9 @@ void test_windows_more(const assets::AssetArchive& arc, const Art& art) {
         HudRig rig(arc, wide);
         rig.hud.set_art(&art);
         std::array<CountdownSeat, 4> seats{};
-        seats[0] = CountdownSeat{true, false, "Ann", net::PeerLink::None, 38, true};
-        seats[1] = CountdownSeat{true, false, "Bea", net::PeerLink::Direct, 24, true};
-        seats[2] = CountdownSeat{true, true, "Pip (bot, Hard)", net::PeerLink::None, -1, false};
+        seats[0] = CountdownSeat{true, false, "Ann", 38, true};
+        seats[1] = CountdownSeat{true, false, "Bea", 24, true};
+        seats[2] = CountdownSeat{true, true, "Pip (bot, Hard)", -1, false};
         seats[3] = CountdownSeat{false, false, ""};
         rig.hud.start_match_countdown(23400, seats);
         const LayoutRect view = wide.view();
@@ -571,8 +571,8 @@ void test_windows_more(const assets::AssetArchive& arc, const Art& art) {
         const ArtSpy::Face* ping = spy.face("38 ms");
         check(count != nullptr && count->em_tenths == 820 && count->color.r == 246 && ann != nullptr && ann->em_tenths == 135 && spy.face("Bea") != nullptr && spy.face("Pip") != nullptr,
               "countdown: the count and the names are the game's face, at the sizes of the picture (82 and 13.5 units)");
-        check(spy.face("server") != nullptr && spy.face("direct") != nullptr && spy.face("bot, Hard") != nullptr && spy.face("24 ms") != nullptr && ping != nullptr && spy.face("seconds to the start") != nullptr,
-              "countdown: the small words (server for yourself, direct, a computer player's level) and the numbers");
+        check(spy.face("server") != nullptr && spy.face("bot, Hard") != nullptr && spy.face("24 ms") != nullptr && ping != nullptr && spy.face("seconds to the start") != nullptr,
+              "countdown: the small words (server for a person, a computer player's level) and the numbers");
         check(ping != nullptr && ping->color.g == 240 && spy.face("24 ms")->color.g == 240, "countdown: a number under 80 ms is green");
         bool lines = false;
         for (const ArtSpy::Line& line : spy.lines) lines = lines || (line.text == "Everybody is in. Say hello in the chat." && line.x == c.x(24) && line.baseline == c.y(211) && line.em_tenths == 120);
@@ -599,8 +599,8 @@ void test_windows_more(const assets::AssetArchive& arc, const Art& art) {
         HudRig rig(arc, wide);
         rig.hud.set_art(&art);
         std::array<CountdownSeat, 4> seats{};
-        seats[0] = CountdownSeat{true, false, "Ann", net::PeerLink::None, 38, true};
-        seats[1] = CountdownSeat{true, false, "Bea", net::PeerLink::Relay, 118, true};
+        seats[0] = CountdownSeat{true, false, "Ann", 38, true};
+        seats[1] = CountdownSeat{true, false, "Bea", 118, true};
         rig.hud.start_match_countdown(23400, seats);
         const auto alphas = [&](const ArtSpy& spy) {
             std::pair<int32_t, int32_t> out{-1, -1};

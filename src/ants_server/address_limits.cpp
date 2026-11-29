@@ -21,7 +21,6 @@ namespace {
 
 constexpr uint32_t kSecondMs = 1000;
 constexpr uint32_t kMinuteMs = 60u * 1000u;
-constexpr uint32_t kHourMs = 3600u * 1000u;
 constexpr size_t kWrongCodeOverCap = 10;        // the minute's count of wrong codes is kept this far past the allowance: the wait is already at its longest there
 
 // The 16 bytes of an address text, IPv4 as an IPv4-mapped IPv6 address; false when the text is no address
@@ -234,21 +233,10 @@ uint32_t AddressGuard::hold_now(const std::string& id, uint32_t now_ms) {
     return found == seen_.end() ? 0u : hold_after(found->second.wrong.count(now_ms, kMinuteMs), limits_.wrong_codes_per_minute);
 }
 
-bool AddressGuard::take_relay(const std::string& id, uint32_t now_ms) {
-    if (id.empty() || limits_.relay_per_hour == 0) return true;
-    Seen& s = seen(id, now_ms);
-    if (s.relay.count(now_ms, kHourMs) >= limits_.relay_per_hour) {
-        ++refusals_.relay;
-        return false;
-    }
-    s.relay.add(now_ms, limits_.relay_per_hour);
-    return true;
-}
-
 void AddressGuard::sweep(uint32_t now_ms) {
     for (auto it = seen_.begin(); it != seen_.end();) {
         Seen& s = it->second;
-        const size_t left = s.connections.count(now_ms, kSecondMs) + s.rooms.count(now_ms, kMinuteMs) + s.wrong.count(now_ms, kMinuteMs) + s.relay.count(now_ms, kHourMs);
+        const size_t left = s.connections.count(now_ms, kSecondMs) + s.rooms.count(now_ms, kMinuteMs) + s.wrong.count(now_ms, kMinuteMs);
         if (left == 0) it = seen_.erase(it);
         else ++it;
     }

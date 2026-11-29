@@ -189,12 +189,11 @@ class TheServices(unittest.TestCase):
                         self.assertEqual(line.strip(), "%s: ${%s:-}" % (name, name), path)
                         self.assertTrue(path.startswith("docker-compose.st"), path)
 
-    def test_the_stack_has_these_services_and_only_the_relay_is_behind_a_profile(self):
+    def test_the_stack_has_these_services_and_none_is_behind_a_profile(self):
         text = self.files["stack"]
-        self.assertEqual(top_level_keys(text, "services"), ["ants-beta", "ants-server", "ants-hub", "ants-img", "ants-turn"])
-        for name in ("ants-beta", "ants-server", "ants-hub"):
+        self.assertEqual(top_level_keys(text, "services"), ["ants-beta", "ants-server", "ants-hub", "ants-img"])
+        for name in ("ants-beta", "ants-server", "ants-hub", "ants-img"):
             self.assertNotIn("profiles:", code(service(text, name)), name)
-        self.assertIn('profiles: ["relay"]', code(service(text, "ants-turn")), "the relay is optional: it starts only with the profile, so that the stack deploys without its three variables")
         for dockerfile in ("Dockerfile", "Dockerfile.server", "Dockerfile.hub"):
             self.assertIn("dockerfile: %s\n" % dockerfile, text)
         for line in ("read_only: true", "cap_drop: [ALL]", 'security_opt: ["no-new-privileges:true"]', "pids_limit: 64"):
@@ -274,13 +273,13 @@ class TheConverterService(unittest.TestCase):
         self.assertIn("img-network", top_level_keys(self.text, "networks"))
         block = self.text[self.text.index("  img-network:"):]
         self.assertRegex(block, r"^  img-network:\s*\n    internal: true", "a network with no way out")
-        members = [name for name in ("ants-beta", "ants-server", "ants-hub", "ants-img", "ants-turn") if "img-network" in service(self.text, name)]
+        members = [name for name in ("ants-beta", "ants-server", "ants-hub", "ants-img") if "img-network" in service(self.text, name)]
         self.assertEqual(members, ["ants-hub", "ants-img"])
 
     def test_the_site_reads_the_images_and_the_hub_writes_them_and_nothing_else_has_them(self):
         self.assertIn("- ants-hub-images:/srv/hub-img:ro", service(self.text, "ants-beta"))
         self.assertIn("- ants-hub-images:/images\n", service(self.text, "ants-hub") + "\n")
-        for name in ("ants-server", "ants-img", "ants-turn"):
+        for name in ("ants-server", "ants-img"):
             self.assertNotIn("ants-hub-images", service(self.text, name), name)
         self.assertIn("ants-hub-images", top_level_keys(self.text, "volumes"))
 

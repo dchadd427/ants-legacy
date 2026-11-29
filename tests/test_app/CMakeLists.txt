@@ -1037,21 +1037,21 @@ target_link_libraries(test_rejoin_store PRIVATE ants_test_paths)
 add_test(NAME test_rejoin_store COMMAND test_rejoin_store)
 set_tests_properties(test_rejoin_store PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
-# The glide of an ant that the prediction has moved (include/ants_app/view_glide.hpp): the slide's rules and the walk-plus-slide bound on the picture; a model, no SDL, no window
-add_executable(test_view_glide
-    test_view_glide.cpp
+# The picture of the other players' ants (include/ants_app/others_view.hpp): the world of both engines and what the HUD does with it; a model, no SDL, no window
+add_executable(test_others_view
+    test_others_view.cpp
 )
 
-target_include_directories(test_view_glide PRIVATE
+target_include_directories(test_others_view PRIVATE
     ${CMAKE_SOURCE_DIR}/include
 )
 
-target_link_libraries(test_view_glide PRIVATE
+target_link_libraries(test_others_view PRIVATE
     ants_app
 )
 
 if(APPLE)
-    target_link_libraries(test_view_glide PRIVATE
+    target_link_libraries(test_others_view PRIVATE
         "-framework AudioToolbox"
         "-framework CoreFoundation"
         "-framework CoreAudio"
@@ -1059,11 +1059,11 @@ if(APPLE)
 endif()
 
 if(WIN32)
-    target_link_libraries(test_view_glide PRIVATE ws2_32 winmm)
+    target_link_libraries(test_others_view PRIVATE ws2_32 winmm)
 endif()
 
-add_test(NAME test_view_glide COMMAND test_view_glide)
-set_tests_properties(test_view_glide PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+add_test(NAME test_others_view COMMAND test_others_view)
+set_tests_properties(test_others_view PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
 # Touch model: what one finger or two do on the match screen (tap, drag, hold, the minimap, the pan and the pinch, the second and the third finger, cancels, the clock and the slop's size):
 # finger events in, actions out, with an injected clock (pure: no SDL, no window)

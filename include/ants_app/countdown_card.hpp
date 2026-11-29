@@ -18,7 +18,6 @@
 #include "ants_app/screen_layout.hpp"
 #include "ants_assets/chd_parser.hpp"
 #include "ants_net/latency.hpp"
-#include "ants_net/p2p_transport.hpp"
 
 namespace ants::app {
 
@@ -160,21 +159,12 @@ struct CountdownSeat {
     bool plays{false};                                 // the color is in the match
     bool computer{false};                              // a computer player (its name says so: "Pip (bot, Hard)")
     std::string name;
-    net::PeerLink link{net::PeerLink::None};           // how this machine is connected to that person's page once it is (protocol 26): the mark "relay" or "direct" stands in the row; never a word about an address
-    int32_t ping_ms{-1};                               // the round trip that the row shows (ants_net/latency.hpp: your own to the server, another person's over the channel); -1: no number yet
+    int32_t ping_ms{-1};                               // the round trip that the row shows (ants_net/latency.hpp: a person's round trip to the server); -1: no number yet
     bool shows_ping{false};                            // a game over the network: a person's row says a number or "-- ms" (a game on this computer and a computer player show none)
 };
 
-/// The small word at the right end of a color's row: "bot" for a computer player, else "in" (the person has loaded), or, once this machine has a channel to that person, "relay" or "direct"
-inline const char* countdown_tag(const CountdownSeat& who) noexcept {
-    if (who.computer) return "bot";
-    if (who.link == net::PeerLink::Direct) return "direct";
-    if (who.link == net::PeerLink::Relay) return "relay";
-    return "in";
-}
-
-/// The words of one row: the name (the player's own told: "(you)"), the small word (a computer player's level for its tag: "Pip (bot, Hard)" is the name "Pip" and the tag "bot, Hard"; your own row
-/// says "server": the number is your round trip to it; another person's says "direct", "relay" or "in") and the number ("38 ms", "-- ms" while a person has none, nothing for a computer player or a game
+/// The words of one row: the name (the player's own told: "(you)"), the small word (a computer player's level for its tag: "Pip (bot, Hard)" is the name "Pip" and the tag "bot, Hard"; the row of every person
+/// says "server" in a game over the network: the number is that person's round trip to it; "in" in a game on this computer) and the number ("38 ms", "-- ms" while a person has none, nothing for a computer player or a game
 /// on this computer)
 struct CountdownRowWords {
     std::string name;
@@ -196,12 +186,8 @@ inline CountdownRowWords countdown_row_words(const CountdownSeat& who, bool mine
         }
         return w;
     }
-    if (mine) {
-        w.name += " (you)";
-        w.tag = who.shows_ping ? "server" : "in";
-    } else {
-        w.tag = countdown_tag(who);
-    }
+    if (mine) w.name += " (you)";
+    w.tag = who.shows_ping ? "server" : "in";
     if (who.shows_ping) w.ping = who.ping_ms >= 0 ? std::to_string(std::min<int32_t>(who.ping_ms, 999)) + " ms" : "-- ms";
     return w;
 }

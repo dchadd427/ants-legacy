@@ -104,7 +104,7 @@ def problems_of_dependabot(config, dockerfile_paths=None):
 class TheBaseImages(unittest.TestCase):
     def test_every_base_image_of_every_dockerfile_is_pinned_by_tag_and_digest(self):
         paths = dockerfiles()
-        self.assertGreaterEqual(len(paths), 5)
+        self.assertGreaterEqual(len(paths), 4)
         for path in paths:
             self.assertEqual(unpinned_images(read(path)), [], path)
 

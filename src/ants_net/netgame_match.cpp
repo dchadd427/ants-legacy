@@ -44,73 +44,19 @@ void NetGame::install_hooks() {
     if (host_session_) host_session_->set_on_chat(chat);
     if (client_session_) {
         client_session_->set_on_chat(chat);
-        client_session_->set_on_p2p([this](const std::vector<uint8_t>& message) { on_p2p_message(message); });
         client_session_->set_on_order_ack([this](const OrderAckMsg& ack) {
             if (prediction_) prediction_->on_order_ack(ack.seq, ack.open_turn);       // (protocol 30: the lead learns the lag of the player's orders from the host's answers)
         });
     }
 }
 
-// ---- hints and channels (protocol 26) -----------------------------------------------------------------------------------------------------------------
+// ---- the round trips of the other people (protocol 31) -------------------------------------------------------------------------------------------
 
-PeerLink NetGame::peer_link(uint8_t seat) const { return p2p_ == nullptr || seat >= sim::MAX_PLAYERS || seat == seat_ ? PeerLink::None : p2p_->link(seat); }
 int32_t NetGame::peer_rtt_ms(uint8_t seat) const noexcept {
-    if (p2p_ == nullptr || seat >= sim::MAX_PLAYERS || seat == seat_) return -1;
-    const int32_t ms = p2p_->rtt_ms(seat);
-    return ms < 0 ? -1 : ms;
-}
-
-// What the server sends that belongs to the channels: a computer player's order ahead of its turn (a hint, straight to the prediction), and the relay's credential, who is ready and the signalling of
-// the other players (to the page's transport, which does not exist in most builds: then they are not even looked at)
-void NetGame::on_p2p_message(const std::vector<uint8_t>& message) {
-    switch (peek_type(message)) {
-        case MsgType::Hint: {
-            HintMsg h;
-            if (!hints_enabled_ || !decode(message, h) || h.command.issuer == seat_) return;
-            ++hint_counts_.from_server;
-            if (prediction_) prediction_->hint(h.command, h.seq, h.tick);
-            return;
-        }
-        case MsgType::IceConfig: {
-            IceConfigMsg m;
-            if (p2p_ != nullptr && decode(message, m) && !m.urls.empty()) p2p_->open(seat_, p2p_direct_, m);
-            return;
-        }
-        case MsgType::P2pPeers: {
-            P2pPeersMsg m;
-            if (p2p_ != nullptr && decode(message, m)) p2p_->peers(m.ready, m.direct);
-            return;
-        }
-        case MsgType::Signal: {
-            SignalMsg m;
-            if (p2p_ != nullptr && decode(message, m)) p2p_->signal(m.peer, m.kind, m.text);
-            return;
-        }
-        default:
-            return;
-    }
-}
-
-// Once per update while the match plays: the P2pConfig that tells the server this machine can open channels (until it was taken), the page's signalling to the server, and the hints that the channels
-// delivered, to the prediction. A hint whose message is not a hint, or whose issuer is not the seat of the channel it came on, is refused (the channel says who the sender is, never the payload).
-void NetGame::pump_p2p() {
-    if (p2p_ == nullptr || !client_session_) return;
-    if (!p2p_config_sent_ && client_session_->send_p2p(encode(P2pConfigMsg{p2p_direct_}))) p2p_config_sent_ = true;
-    uint8_t peer = 0;
-    SignalKind kind = SignalKind::Offer;
-    std::string text;
-    for (int budget = 64; budget > 0 && p2p_->poll_signal(peer, kind, text); --budget) client_session_->send_p2p(encode(SignalMsg{peer, kind, text}));
-    std::vector<uint8_t> raw;
-    for (int budget = 128; budget > 0 && p2p_->poll_hint(peer, raw); --budget) {
-        HintMsg h;
-        if (!decode(raw, h) || peer >= sim::MAX_PLAYERS || h.command.issuer != peer || peer == seat_) {
-            ++hint_counts_.refused;
-            continue;
-        }
-        if (!hints_enabled_) continue;
-        ++hint_counts_.from_peers;
-        if (prediction_) prediction_->hint(h.command, h.seq, h.tick);
-    }
+    if (seat >= sim::MAX_PLAYERS || seat == seat_) return -1;
+    if (client_session_) return client_session_->seat_ping_ms(seat, now_);
+    if (host_session_) return host_session_->seat_ping_ms(seat);
+    return -1;
 }
 
 void NetGame::set_on_tick(std::function<void()> fn) { on_tick_ = std::move(fn); }
@@ -152,7 +98,7 @@ void NetGame::drop_prediction() {
     if (on_prediction_dropped_) on_prediction_dropped_();
 }
 
-// Once per update: there is a prediction only where it is wanted (it is made here, when the match plays and the game was not told --no-prediction, and destroyed when it is switched off: a match
+// Once per update: there is a prediction only where it is wanted (it is made here, when the match plays and the game was not told otherwise (the tests), and destroyed when it is switched off: a match
 // that is told not to predict never has one), and it is on only while the match simply follows the live stream. Every state in which the confirmed engine does not (a pause, a catch-up, a rejoin, a host
 // change, a desync) and the application's switch turn it off; it begins again with the first tick after they are gone.
 // A pause is the runner's `held` (the sessions hold it for as long as the match is paused: a seat that is away, the countdown that follows), and a host change, a rejoin and the like are a
@@ -318,7 +264,7 @@ sim::CommandResult NetGame::submit(const sim::Command& command) {
     // Protocol 30: an order that the prediction will apply goes to the host with the tick that it is applied at, and the host seals it into exactly that turn when it is still open. The tick is read before the order is
     // sent (it is the state that the screen stands at now), and the order is applied to the predicted engine after it, in this call.
     const std::optional<Prediction::OrderPlan> plan = prediction_ ? prediction_->plan_order(c) : std::nullopt;
-    const uint32_t at_turn = plan ? static_cast<uint32_t>(std::min<uint64_t>(plan->tick, kMaxHintTick)) : 0u;
+    const uint32_t at_turn = plan ? static_cast<uint32_t>(std::min<uint64_t>(plan->tick, 0x7FFFFFFFu)) : 0u;
     const uint32_t seq = plan ? plan->seq : 0u;
     uint32_t open_turn = 0;
     if (host_session_) {
@@ -330,10 +276,6 @@ sim::CommandResult NetGame::submit(const sim::Command& command) {
     // the immediate feedback of the click is predict_order_ack's guess, as it was before the prediction existed.
     if (prediction_ && prediction_->submit(c, result)) {
         if (host_session_ && plan) prediction_->on_order_ack(prediction_->last_order_seq(), open_turn);   // (this machine is the host: its answer is the sequencer's own, at once)
-        if (p2p_ != nullptr && p2p_config_sent_) {                                              // the other players learn the order from this machine ahead of its turn (the server's turn is what counts)
-            p2p_->send_hint(encode(HintMsg{++hint_seq_, static_cast<uint32_t>(std::min<uint64_t>(prediction_->last_order_tick(), kMaxHintTick)), c}));
-            ++hint_counts_.sent;
-        }
         return result;
     }
     result.ack_ant = sim_.predict_order_ack(c, &result.needing_order);

@@ -1626,10 +1626,16 @@ void run_restore_tests() {
             ASSERT_TRUE(!a[3]->is_open() && reject_on(a[3]) == 0);
             ASSERT_EQ(w.mgr->connections_refused(), refused_before + 1);
             std::vector<net::Connection*> b;
-            for (int i = 0; i < 3; ++i) b.push_back(say_hello(w, "BD-2"));
+            for (int i = 0; i < 3; ++i) b.push_back(say_hello(w, "BD-2"));                      // (three at once: which of them reaches the door last is the links' own luck, so the test names no link)
             w.run(300);
-            ASSERT_EQ(w.mgr->parked_count(), size_t{5});                                      // the door's bound (5): the next link is dropped without an answer (a Reject is final for a client: it tries again)
-            ASSERT_TRUE(!b[2]->is_open() && reject_on(b[2]) == 0);
+            ASSERT_EQ(w.mgr->parked_count(), size_t{5});                                      // the door's bound (5): the one link beyond it is dropped without an answer (a Reject is final for a client: it tries again)
+            size_t dropped = 0;
+            for (net::Connection* link : b) {
+                if (link->is_open()) continue;
+                ++dropped;
+                ASSERT_EQ(reject_on(link), 0);
+            }
+            ASSERT_EQ(dropped, size_t{1});                                                    // exactly one of the three, the one that came last
             ASSERT_EQ(w.mgr->connections_refused(), refused_before + 2);
             for (int i = 0; i < 3; ++i) ASSERT_TRUE(a[static_cast<size_t>(i)]->is_open() && reject_on(a[static_cast<size_t>(i)]) == 0);
             // a connection that closes is dropped at once, and its place is free
@@ -1651,7 +1657,7 @@ void run_restore_tests() {
             ASSERT_EQ(w.mgr->parked_count(), size_t{4});
             w.run(1500);
             ASSERT_EQ(w.mgr->parked_count(), size_t{0});
-            for (net::Connection* link : {a[2], b[0], b[1], again}) ASSERT_TRUE(!link->is_open() && reject_on(link) == 0);
+            for (net::Connection* link : {a[2], b[0], b[1], b[2], again}) ASSERT_TRUE(!link->is_open() && reject_on(link) == 0);
             ASSERT_TRUE(w.mgr->restoring_count() == 2 && w.mgr->pending_count() == 0);
         }
         {   // what the peer sends after its Hello reaches the room: a Ping that waited with the Hello is answered when the room is back

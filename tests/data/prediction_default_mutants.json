@@ -1,5 +1,5 @@
 {
-  "note": "Mutants of the prediction's default and of the slide of the ants that the prediction moves, for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): the product rules that the glide and prediction tests hold: it is on by default and the screen reads it, the player's own orders and attack orders are predicted (and nobody else's, and not a refused one), it is off while the link is away, the lead is the shortest lag, falls a tick at a time and forgets at a stop, a missed order is expected in the next turn, the corrections and the changes of the shown engine slide the right way, never faster than the ant walks, never across the fog, and the pointer picks what is drawn and nothing else.",
+  "note": "Mutants of the prediction's default, for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): the product rules that the prediction tests hold: it is on by default and the screen reads it, the player's own orders and attack orders are predicted (and nobody else's, and not a refused one), it is off while the link is away, the lead is the shortest lag, falls a tick at a time and forgets at a stop, and a missed order is expected in the next turn.",
   "mutants": [
     {
       "id": "netgame_default_off",
@@ -46,116 +46,6 @@
       "expect": "N3.34"
     },
     {
-      "id": "glide_drawn_the_wrong_way",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "        drawn.px += whole_x * quarters / 4;\n        drawn.py += whole_y * quarters / 4;",
-      "new": "        drawn.px -= whole_x * quarters / 4;\n        drawn.py -= whole_y * quarters / 4;",
-      "build": [
-        "test_prediction_app"
-      ],
-      "test": "./build/tests/test_app/test_prediction_app",
-      "expect": "PA9"
-    },
-    {
-      "id": "glide_fog_gate_removed",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "        if (!health::ant_drawn(world, viewer_team, drawn)) continue;",
-      "new": "        if (false && !health::ant_drawn(world, viewer_team, drawn)) continue;",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG5"
-    },
-    {
-      "id": "glide_ceiling_removed",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "std::clamp(ms, static_cast<double>(kMinDurationMs), static_cast<double>(kMaxDurationMs))",
-      "new": "std::max(ms, static_cast<double>(kMinDurationMs))",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG0"
-    },
-    {
-      "id": "glide_floor_removed",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "std::clamp(ms, static_cast<double>(kMinDurationMs), static_cast<double>(kMaxDurationMs))",
-      "new": "std::min(ms, static_cast<double>(kMaxDurationMs))",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG0"
-    },
-    {
-      "id": "glide_ignores_the_distance",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "const double ms = std::ceil(length * 1000.0 / static_cast<double>(kWalkPxPerSecond));",
-      "new": "const double ms = static_cast<double>(kMinDurationMs) + 0.0 * length;",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG0"
-    },
-    {
-      "id": "glide_faster_than_a_walk",
-      "file": "include/ants_app/view_glide.hpp",
-      "old": "static constexpr int32_t kWalkPxPerSecond = 80;",
-      "new": "static constexpr int32_t kWalkPxPerSecond = 160;",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG0"
-    },
-    {
-      "id": "glide_diagonal_by_larger_axis",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "const double length = std::sqrt(static_cast<double>(dx) * dx + static_cast<double>(dy) * dy);",
-      "new": "const double length = static_cast<double>(std::max(std::abs(dx), std::abs(dy)));",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG0"
-    },
-    {
-      "id": "glide_second_shift_keeps_the_first_time",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "const uint32_t total = duration_ms(sum_x, sum_y);",
-      "new": "const uint32_t total = entries_[i].total_ms;",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG2"
-    },
-    {
-      "id": "glide_shifts_not_added",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "const int32_t sum_x = scaled(entries_[i].dx, entries_[i].left_ms, entries_[i].total_ms) + dx;",
-      "new": "const int32_t sum_x = dx;",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG2"
-    },
-    {
-      "id": "shifts_added_up_wrong",
-      "file": "src/ants_net/prediction.cpp",
-      "old": "        s.dx += dx;\n        s.dy += dy;",
-      "new": "        s.dx = dx;\n        s.dy = dy;",
-      "build": [
-        "test_prediction"
-      ],
-      "test": "./build/tests/test_net/test_prediction",
-      "expect": "RP3.5"
-    },
-    {
       "id": "fog_not_adopted_in_rebuild",
       "file": "src/ants_net/prediction.cpp",
       "old": "        pred_.tick();\n        pred_.adopt_explored_ground_of(*confirmed_);\n        capture_events(t, true);",
@@ -187,50 +77,6 @@
       ],
       "test": "./build/tests/test_net/test_prediction",
       "expect": "RP3.2"
-    },
-    {
-      "id": "renderer_slides_an_enemy_across_the_fog",
-      "file": "src/ants_app/renderer_units.cpp",
-      "old": "        const ants::sim::AntSnapshot a = glided_ant(view_glide_, world, hud_team_id_, engine_ant);",
-      "new": "        const ants::sim::AntSnapshot a = glided_ant(view_glide_, world, engine_ant.player_id, engine_ant);",
-      "build": [
-        "test_prediction_app"
-      ],
-      "test": "./build/tests/test_app/test_prediction_app",
-      "expect": "PA10"
-    },
-    {
-      "id": "pointer_picks_where_the_engine_has_the_ant",
-      "file": "src/ants_app/application.cpp",
-      "old": "        return renderer_ != nullptr && glide_offset(renderer_->view_glide(), world, team, ant, dx, dy);",
-      "new": "        return false && renderer_ != nullptr && glide_offset(renderer_->view_glide(), world, team, ant, dx, dy);",
-      "build": [
-        "test_prediction_app"
-      ],
-      "test": "./build/tests/test_app/test_prediction_app",
-      "expect": "PA9"
-    },
-    {
-      "id": "hud_pick_ignores_the_slide",
-      "file": "src/ants_app/hud_input.cpp",
-      "old": "                if (draw_offset_) draw_offset_(world, local_player_id_, ant, off_x, off_y);",
-      "new": "                (void)world;",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG6"
-    },
-    {
-      "id": "band_ignores_the_slide",
-      "file": "src/ants_app/hud_pointer.cpp",
-      "old": "        if (draw_offset_) draw_offset_(world, local_player_id_, ant, off_x, off_y);",
-      "new": "        (void)off_x;",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG6"
     },
     {
       "id": "lead_rises_by_one_at_once",
@@ -275,39 +121,6 @@
       ],
       "test": "./build/tests/test_net/test_prediction",
       "expect": "RP8.7"
-    },
-    {
-      "id": "stop_is_a_jump",
-      "file": "src/ants_net/prediction.cpp",
-      "old": "        shift_all(pred_.get_world_state().ants, confirmed_->get_world_state().ants);",
-      "new": "        (void)0;",
-      "build": [
-        "test_prediction"
-      ],
-      "test": "./build/tests/test_net/test_prediction",
-      "expect": "RP3.6"
-    },
-    {
-      "id": "start_is_a_jump",
-      "file": "src/ants_net/prediction.cpp",
-      "old": "    if (running_) shift_all(confirmed_->get_world_state().ants, pred_.get_world_state().ants);",
-      "new": "    if (false) shift_all(confirmed_->get_world_state().ants, pred_.get_world_state().ants);",
-      "build": [
-        "test_prediction"
-      ],
-      "test": "./build/tests/test_net/test_prediction",
-      "expect": "RP3.6"
-    },
-    {
-      "id": "pointer_reaches_an_ant_that_is_not_drawn",
-      "file": "src/ants_app/view_glide.cpp",
-      "old": "    if (!health::ant_drawn(world, viewer_team, ant)) return false;",
-      "new": "    if (false && !health::ant_drawn(world, viewer_team, ant)) return false;",
-      "build": [
-        "test_view_glide"
-      ],
-      "test": "./build/tests/test_app/test_view_glide",
-      "expect": "VG"
     }
   ]
 }

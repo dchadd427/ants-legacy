@@ -183,6 +183,62 @@ struct Trio {
 };
 
 
+// A host with a seat (seat 0) and two guests (seats 1 and 2) over links of 20 and 60 ms each way; seat 3 is nobody's. A guest's frame loop can be stopped (a window that is not drawn).
+struct PingRoom {
+    LoopbackNetwork net{11};
+    sim::SimulationEngine host_sim;
+    sim::SimulationEngine a_sim;
+    sim::SimulationEngine b_sim;
+    std::unique_ptr<HostSession> host;
+    std::unique_ptr<ClientSession> a;
+    std::unique_ptr<ClientSession> b;
+    uint32_t now{0};
+
+    static void build(sim::SimulationEngine& sim) {
+        sim.init_test_world(60, 60, 1, 720000);
+        sim.grid_mut().set_anthill(0, TileCoord{4, 4});
+        sim.grid_mut().set_anthill(1, TileCoord{50, 50});
+        sim.grid_mut().set_anthill(2, TileCoord{4, 50});
+        sim.spawn_unit(0, AntType::Worker, TileCoord{5, 10});
+        sim.spawn_unit(1, AntType::Worker, TileCoord{51, 56});
+        sim.spawn_unit(2, AntType::Worker, TileCoord{5, 56});
+    }
+
+    PingRoom() {
+        build(host_sim);
+        build(a_sim);
+        build(b_sim);
+        HostSession::Config hc;
+        hc.host_player = 0;
+        host = std::make_unique<HostSession>(host_sim, hc);
+        ClientSession::Config ca;
+        ca.player = 1;
+        ClientSession::Config cb;
+        cb.player = 2;
+        a = std::make_unique<ClientSession>(a_sim, ca);
+        b = std::make_unique<ClientSession>(b_sim, cb);
+        auto ea = net.connect({20, 0});
+        auto eb = net.connect({60, 0});
+        host->add_client(1, ea.first);
+        host->add_client(2, eb.first);
+        a->set_connection(ea.second);
+        b->set_connection(eb.second);
+        host->start(0);
+        a->start(0);
+        b->start(0);
+    }
+
+    void run_to(uint32_t t, bool b_runs = true, bool host_runs = true) {
+        while (now < t) {
+            ++now;
+            net.set_time(now);
+            if (host_runs) host->update(now);
+            a->update(now);
+            if (b_runs) b->update(now);
+        }
+    }
+};
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // A runner fed with a synthetic stream of turns and a frame loop, to see what a stall, a bunch of turns, a hitch or a hidden window leave behind. The host seals a turn every
 // 50 ms (a pause leaves a hole, and sealing goes on at the normal rate); each turn takes `latency` plus a pseudo-random 0 .. jitter (and `spike_ms` on one turn in
@@ -626,6 +682,35 @@ int main() {
         ASSERT_EQ(d.guest->rtt_ms(), 80u);
         ASSERT_FALSE(d.host->command_delay().measured());                 // (nobody sent a command)
         ASSERT_FALSE(d.guest->command_delay().measured());
+    } TEST_END();
+
+    TEST_CASE("N9.41 The Round Trip Of Every Person To The Host (Protocol 31): The Host Pings Every Person Once A Second, Measures The Pong, And Tells Everybody In The Pings; A Guest Reads The Others' Numbers, None For Itself, For A Seat That Nobody Has And For A Person Who Stops Answering") {
+        PingRoom r;
+        r.run_to(30);
+        ASSERT_EQ(r.host->seat_ping_ms(1), -1);                           // (no answer yet: the first Ping goes out when the match begins, and its Pong is here after a round trip, 40 ms)
+        r.run_to(3000);
+        ASSERT_EQ(r.host->seat_ping_ms(1), 40);                           // the host's own measure: twice the way of each link
+        ASSERT_EQ(r.host->seat_ping_ms(2), 120);
+        ASSERT_EQ(r.host->seat_ping_ms(0), -1);                           // (the host's own seat has no link to itself)
+        ASSERT_TRUE(r.host->seat_ping_ms(3) == -1 && r.host->seat_ping_ms(4) == -1 && r.host->seat_ping_ms(255) == -1);       // (nobody there, and no such seat)
+        ASSERT_EQ(r.a->seat_ping_ms(2, r.now), 120);                      // what a guest reads is the host's number for the OTHER person ...
+        ASSERT_EQ(r.b->seat_ping_ms(1, r.now), 40);
+        ASSERT_EQ(r.a->seat_ping_ms(1, r.now), 40);                       // ... and for itself too (the card shows its own ping from its own meter instead)
+        ASSERT_EQ(r.a->seat_ping_ms(0, r.now), 0);                        // the host's own seat: it tells 0, its round trip to itself (it measures none: the line above)
+        ASSERT_TRUE(r.a->seat_ping_ms(3, r.now) == -1 && r.a->seat_ping_ms(7, r.now) == -1);
+        // a person whose window is not drawn answers nothing: the host drops its number after three seconds, and the others read none for it a second later
+        r.run_to(8000, false);
+        ASSERT_EQ(r.host->seat_ping_ms(1), 40);
+        ASSERT_EQ(r.host->seat_ping_ms(2), -1);
+        r.run_to(9500, false);
+        ASSERT_EQ(r.a->seat_ping_ms(2, r.now), -1);
+        ASSERT_EQ(r.a->seat_ping_ms(1, r.now), 40);
+        r.run_to(16000);                                                  // (the window is drawn again: it answers the Pings that are waiting, late; six seconds on the mean of its last five answers is the link's again)
+        ASSERT_EQ(r.host->seat_ping_ms(2), 120);
+        ASSERT_EQ(r.a->seat_ping_ms(2, r.now), 120);
+        // a host that says nothing: what a guest heard is not shown for longer than four seconds
+        r.run_to(22000, true, false);
+        ASSERT_EQ(r.b->seat_ping_ms(1, r.now), -1);
     } TEST_END();
 
     TEST_CASE("N9.12 Command Delay Over A Link Of 40 ms Each Way: 40 + Seal Wait + 40 + One Turn Of Jitter Buffer, For Every Phase Of The 50 ms Turns") {

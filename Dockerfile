@@ -305,9 +305,6 @@ COPY web/wake_lock.js /usr/share/nginx/html/wake_lock.js
 # Every date and time that a page shows, in the visitor's own time zone on a 12-hour clock (docs/PLAY_IN_BROWSER.md "Dates and times"; local_time.js)
 COPY web/local_time.js /usr/share/nginx/html/local_time.js
 
-# The data channels to the other players of a match (docs/P2P_HINTS.md): the game's hints travel between the browsers through the operator's relay (p2p.js, called by the game's wasm_rtc.cpp)
-COPY web/p2p.js /usr/share/nginx/html/p2p.js
-
 # The touch buttons for the game's hotkeys (docs/TOUCH.md "The hotkey buttons"): the game page makes them on a touch screen during a match (touch_keys.js, touch_keys.css)
 COPY web/touch_keys.js /usr/share/nginx/html/touch_keys.js
 COPY web/touch_keys.css /usr/share/nginx/html/touch_keys.css
