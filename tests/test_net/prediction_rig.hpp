@@ -1,7 +1,7 @@
 #pragma once
 
-// The rig of the prediction's tests (tests/test_net/test_prediction.cpp, test_prediction_hints.cpp): a server that is played by the test, a real runner and engines, and an oracle.
-// Moved out of test_prediction.cpp unchanged so that the tests of the hints can use it too; every program that includes it defines its own counters here.
+// The rig of the prediction's tests (tests/test_net/test_prediction.cpp): a server that is played by the test, a real runner and engines, and an oracle.
+// Every program that includes it defines its own counters here.
 
 #include "ants_net/cue_router.hpp"
 #include "ants_net/lockstep.hpp"
@@ -180,7 +180,7 @@ struct Scenario {
     uint32_t match_ms{720000};
     uint32_t extra_workers{0};     // workers added to every player beyond the six ants (the tests of a selection of more than 32 ants)
     bool fog{false};               // Fog of War: the views are also compared with the oracle's explored ground (it is no part of the state hash)
-    uint8_t seat{0};               // the player whose orders are predicted (every test but the hints' order of a turn: seat 0)
+    uint8_t seat{0};               // the player whose orders are predicted (seat 0 in almost every test)
     // Protocol 30, the host's way with the tick of an order. Off (the default): the host seals every order of the player `uplink` steps after it was given, whatever tick it was stamped with, and answers nothing (the tests
     // that hold a given sealing to account: an order sealed early, late, never). On: the host is the sequencer's: it seals the order into the tick that it was stamped with when that turn is still open when the order
     // arrives (`uplink` steps after it was given: the first open turn), else into the first open turn, and answers it with an OrderAck, which reaches the prediction `down_delay` steps after the open turn is sealed, as the
@@ -261,9 +261,6 @@ public:
         if (pred_) pred_->submit(c, r);
         return r;
     }
-    // A HINT of another seat's order reaches the client at step `at_step`: before that step's turn arrives (`after_turns` false) or after it. `tick` is the tick the sender's screen applied it at, `seq` the sender's number
-    // for it (a copy that is delivered twice has the same one)
-    void schedule_hint(uint32_t at_step, const Command& c, uint32_t seq, uint64_t tick, bool after_turns = false) { hint_inbox_[at_step].push_back(HintSpec{c, seq, tick, after_turns}); }
     // Hold the link: no turn reaches the client before step `until` (they arrive in a burst then)
     void hold_link_until(uint32_t until) { hold_until_ = until; }
     // The orders that the player gives from now on are sealed this many steps after they were given (a link that got slower or faster)
@@ -287,7 +284,6 @@ public:
         at = std::max({at, last_arrival_, hold_until_});
         last_arrival_ = at;
         flight_.push_back({at, step_});
-        deliver_hints(false);
         if (pred_) {                                                           // (the answers to the orders that reach the client in this step)
             const auto answers = acks_.find(step_);
             if (answers != acks_.end()) {
@@ -299,7 +295,6 @@ public:
             runner_.on_turn(sealed[flight_.front().second]);
             flight_.pop_front();
         }
-        deliver_hints(true);
         // 3. the client's runner runs a tick if one is due (50 ms of its clock)
         runner_.update(sim::TICK_MS);
         // 4. a frame: the screen asks for the engine that it shows (a step without one leaves a prediction that a turn has shown to be wrong as it is: stale)
@@ -377,25 +372,10 @@ public:
     std::vector<uint64_t> post;     // ... and after them (before the tick runs)
     std::vector<View> views;
     uint32_t own_orders{0};
-    std::vector<Prediction::HintVerdict> hint_verdicts;       // what became of each hint that was delivered, in order
     uint32_t derived_checks{0};
     uint32_t derived_mismatches{0};
 
 private:
-    struct HintSpec {
-        Command command;
-        uint32_t seq{0};
-        uint64_t tick{0};
-        bool after_turns{false};
-    };
-    void deliver_hints(bool after_turns) {
-        const auto it = hint_inbox_.find(step_);
-        if (it == hint_inbox_.end() || !pred_) return;
-        for (const HintSpec& h : it->second) {
-            if (h.after_turns != after_turns) continue;
-            hint_verdicts.push_back(pred_->hint(h.command, h.seq, h.tick));
-        }
-    }
     uint64_t v_last_hash() const { return views.back().hash; }
 
     Scenario sc_;
@@ -404,7 +384,6 @@ private:
     LockstepRunner runner_;
     std::unique_ptr<Prediction> pred_;
     std::map<uint32_t, std::vector<Command>> inbox_;
-    std::map<uint32_t, std::vector<HintSpec>> hint_inbox_;
     std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> acks_;      // honor_stamps: (seq, open turn) of the answers, by the step in which they reach the client
     uint32_t last_stamped_{0};
     std::deque<std::pair<uint32_t, uint32_t>> flight_;     // (arrival step, turn)

@@ -1045,7 +1045,7 @@ int main(int argc, char* argv[]) {
             ASSERT_EQ(s.app().sim().state_hash().total, s.referee_hash());
             ASSERT_FALSE(s.app().net()->desynced() || s.peer().net.desynced());
         }
-        {                                                                                   // the same against a Hard computer player, whose orders the server sends ahead of their turns (hints): the predicted engine takes them, the picture of the computer player's ants does not
+        {                                                                                   // the same against a Hard computer player, whose orders every machine learns from the sealed turns: the picture of the computer player's ants is the confirmed engine's
             Params p;
             p.seats = 2;
             p.use_peer = false;
@@ -1066,10 +1066,10 @@ int main(int argc, char* argv[]) {
             players.play(40000);
             ASSERT_TRUE(s.app().net()->predicting());
             const net::Prediction::Stats st = s.app().net()->prediction()->stats();
-            std::printf("\n    against a Hard computer player, rtt 150: %d frames; its ants: %d drawn, %d off the confirmed engine's, %d where the predicted engine has them elsewhere; the player's own: %d drawn, %d off the predicted engine's; %d missing; %llu hints taken",
-                        f.frames, f.others_drawn, f.others_off, f.others_ahead, f.own_drawn, f.own_off, f.missing, static_cast<unsigned long long>(st.hints_accepted));
+            std::printf("\n    against a Hard computer player, rtt 150: %d frames; its ants: %d drawn, %d off the confirmed engine's, %d where the predicted engine has them elsewhere; the player's own: %d drawn, %d off the predicted engine's; %d missing; %llu rebuilds for its orders",
+                        f.frames, f.others_drawn, f.others_off, f.others_ahead, f.own_drawn, f.own_off, f.missing, static_cast<unsigned long long>(st.rebuilds_foreign));
             ASSERT_TRUE(f.frames > 1500 && f.others_drawn > 5000 && f.own_drawn > 5000);
-            ASSERT_TRUE(st.hints_accepted > 10u);                                           // (the server's hints reached the prediction: its engine moved the computer player's ants by them)
+            ASSERT_TRUE(st.rebuilds_foreign > 10u);                                         // (the computer player's orders were corrections of the predicted engine, and the picture draws none of them)
             ASSERT_TRUE(f.others_ahead > 500);
             ASSERT_EQ(f.others_off, 0);
             ASSERT_EQ(f.own_off, 0);
@@ -1148,11 +1148,10 @@ int main(int argc, char* argv[]) {
         ASSERT_TRUE(s.app().net()->predicting());
         const net::Prediction::Stats& st = s.app().net()->prediction()->stats();
         ASSERT_EQ(st.commands_lost, 0u);
-        ASSERT_TRUE(st.rebuilds_foreign + st.rebuilds_hint > 0);                           // (the bots gave orders: each is learned from its hint, protocol 26, or from its turn)
-        ASSERT_TRUE(st.hints_accepted > 10 && st.hints_confirmed > 5);                      // (the server sent every order of a bot ahead of its turn, and the turns confirmed them)
+        ASSERT_TRUE(st.rebuilds_foreign > 0);                                              // (the bots gave orders: each is learned from its turn)
         ASSERT_EQ(st.cooldowns, 0u);
         std::printf("\n    %llu orders, %llu rebuilds (%llu for the bots' orders), %.3f ms the longest\n", static_cast<unsigned long long>(st.commands_predicted), static_cast<unsigned long long>(st.rebuilds),
-                    static_cast<unsigned long long>(st.rebuilds_foreign + st.rebuilds_hint), static_cast<double>(st.rebuild_ns_max) / 1.0e6);
+                    static_cast<unsigned long long>(st.rebuilds_foreign), static_cast<double>(st.rebuild_ns_max) / 1.0e6);
         ASSERT_TRUE(s.run_until([&]() { return s.room_finished(); }, 90000));                // (the minute is over)
         s.run_ms(1500);
         ASSERT_TRUE(s.app().sim().is_match_over());

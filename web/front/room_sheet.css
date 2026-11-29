@@ -1,5 +1,5 @@
-/* The Rules sheet of the Room (front/room_sheet.js): a card in the middle of the page (a sheet from the bottom on a phone) with one row for each rule: who can join (web/home/games.js), Fog of War (front/room_fog.js), Direct connection
-   (front/lobby_direct.js), and the note about recordings. A row is its name and its control side by side, and one line of what it does under them; a guest sees the rows read-only. The colors are the page's own tokens (:root of web/lobby.html). */
+/* The Rules sheet of the Room (front/room_sheet.js): a card in the middle of the page (a sheet from the bottom on a phone) with one row for each rule: who can join (web/home/games.js), Fog of War (front/room_fog.js), and the note about
+   recordings. A row is its name and its control side by side, and one line of what it does under them; a guest sees the rows read-only. The colors are the page's own tokens (:root of web/lobby.html). */
 .rs-back { position: fixed; inset: 0; z-index: 62; display: grid; place-items: center; padding: 12px; background: rgba(3, 6, 5, .62); }
 .rs-back[hidden] { display: none; }
 .rs { width: 440px; max-width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; color: var(--cream); background: var(--inset);

@@ -398,8 +398,6 @@ public:
     void set_unrecorded_sink(UnrecordedSink sink) { unrecorded_sink_ = std::move(sink); }
     /// What a lobby room asks of its server (see LobbyServices): set it right after the room is made. A room that is no lobby room never asks.
     void set_lobby_services(LobbyServices services);
-    /// The relay that the players' channels go through (protocol 26): the session of the match hands each player a credential for it. Set it right after the room is made; null: none.
-    void set_turn_settings(std::shared_ptr<const net::TurnSettings> turn) { turn_ = std::move(turn); }
     /// Bringing a match back from a record, first half (RoomManager replays the queue in slices from update(), so that the server serves meanwhile). begin_replay() does everything before the turns: the
     /// bots, the engine, the session with its keys. The room must be fresh (Waiting, made from room_spec_of(record.head)) and `record` must stay alive until replay_step() has said Replayed or Refused.
     /// Refused, with the reason in `why`: the room holds a half-built match and is thrown away. `restart_vote_after_ms`: how long the others wait before they may vote on a seat that has not come back.
@@ -471,9 +469,6 @@ public:
     uint32_t quiet_ms(uint32_t now_ms) const noexcept { return lobby_waiting() && !arrived_ ? now_ms - setup_ms_ : 0u; }
     /// The address that made the room (RoomSpec::creator); "" when none
     const std::string& creator() const noexcept { return spec_.creator; }
-    /// The server's budget of relay credentials per address (docs/ADDRESS_LIMITS.md): asked with the address of the seat that wants a credential ("" when the room does not know it), once for each
-    /// credential about to be made; false answers the player as a server that has no relay. Set it right after the room is made; empty: no budget.
-    void set_relay_gate(std::function<bool(const std::string& address)> gate) { relay_gate_ = std::move(gate); }
     /// The owner forgets the room at once, without a word in the log or a result file (the server needs the place of a lobby that nobody is in): its clients are dropped
     void forget(uint32_t now_ms);
     /// The rematch (see the paragraph "Lobby rooms" above): a lobby room whose match its rules ended has the plan and the persons of that match to give, once (take_rematch). Nothing for any other room, for a
@@ -585,14 +580,12 @@ private:
 
     net::HostLobby lobby_;
     LobbyServices services_;                 // protocol 16: what a lobby room asks of its server
-    std::shared_ptr<const net::TurnSettings> turn_;     // protocol 26: the relay (never kept in a record: nothing about it is part of the match)
     bool empty_{false};                      // a lobby room: nobody is in it, since empty_since_ms_
     bool arrived_{false};                    // a lobby room: a connection was given to it since its last pass (its Hello is read in the next one: empty_ is stale until then)
     uint32_t seen_activity_{0};              // a lobby room: HostLobby::activity() at the last pass, and since when it is what it is
     uint32_t active_ms_{0};
     uint32_t seen_setup_{0};                 // ... the same for HostLobby::setup_activity()
     uint32_t setup_ms_{0};
-    std::function<bool(const std::string& address)> relay_gate_;      // the server's budget of relay credentials per address (set_relay_gate)
     uint32_t empty_since_ms_{0};
     bool forgotten_{false};                  // the owner forgot the room (forget): it is expired at once
     bool ended_by_rules_{false};             // the rematch: the match ended by its rules (every machine has its results screen), not by a leaver, a failure or the owner

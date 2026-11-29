@@ -3,7 +3,7 @@
 // Limits per network address on the game server's doors (docs/ADDRESS_LIMITS.md).
 //
 // Many people share one address: a phone carrier puts thousands of them behind one, a household or a LAN party plays from one. So nothing here counts people. The limits stop what only a program does
-// (rooms made in a burst, rooms held open without a game, codes tried one after another, relay credentials collected) and are set well above what a household does; a refusal is polite and soon over
+// (rooms made in a burst, rooms held open without a game, codes tried one after another) and are set well above what a household does; a refusal is polite and soon over
 // (a sliding window of seconds or minutes, never a ban), and a Hello for a room that exists is never refused: a player who knows the code gets in (when the address has been trying codes, after a short wait).
 //
 // An address is counted as address_identity says: an IPv4 address as it is, an IPv6 address as its /64. The address of a browser is the one that the site's proxy writes in X-Client-Address, and only
@@ -28,7 +28,6 @@ struct AddressLimits {
     uint32_t wrong_codes_per_minute{0};         // Hellos for a room that does not exist, in any minute, that are answered at once; the next ones wait (kWrongCodeStepMs more each, at most kWrongCodeMaxHoldMs)
     uint32_t crowded_rooms{0};                  // an address that holds more open rooms than this is "crowded": ...
     uint32_t crowded_idle_s{0};                 // ... its waiting lobby in which nobody has joined, planned or started anything (chat and ready marks are not that) for this long is closed
-    uint32_t relay_per_hour{0};                 // relay credentials that the players of one address are given in any hour
 
     /// The numbers that the program runs with unless an option says otherwise (kAddressLimitFields' `standard`)
     static AddressLimits standard();
@@ -53,7 +52,6 @@ inline constexpr std::array<AddressLimitField, 7> kAddressLimitFields{{
     {"wrong_codes_per_minute", &AddressLimits::wrong_codes_per_minute, 1, 10000, 30, "Hellos for a room that does not exist, answered at once, in a minute"},
     {"crowded_rooms", &AddressLimits::crowded_rooms, 1, 255, 8, "open rooms of one address above which its idle lobbies are closed sooner"},
     {"crowded_idle_seconds", &AddressLimits::crowded_idle_s, 30, 86400, 300, "seconds of quiet after which such a lobby is closed"},
-    {"relay_per_hour", &AddressLimits::relay_per_hour, 1, 10000, 24, "relay credentials for the players of one address in an hour"},
 }};
 
 inline AddressLimits AddressLimits::standard() {
@@ -82,9 +80,8 @@ struct AddressRefusals {
     uint64_t rooms_open{0};             // rooms not made: rooms_open of the address are open
     uint64_t wrong_codes_slowed{0};     // answers to a Hello for a room that does not exist that were held back
     uint64_t wrong_codes_dropped{0};    // ... and Hellos that were dropped without an answer: too many were waiting
-    uint64_t relay{0};                  // relay credentials not given (the player is answered as a server that has no relay)
     uint64_t idle_closed{0};            // lobbies of crowded addresses that were closed for their quiet
-    uint64_t total() const noexcept { return connections + rooms_rate + rooms_open + wrong_codes_slowed + wrong_codes_dropped + relay + idle_closed; }
+    uint64_t total() const noexcept { return connections + rooms_rate + rooms_open + wrong_codes_slowed + wrong_codes_dropped + idle_closed; }
 };
 
 /// The text of an address as the limits count it ("" when it is none): an IPv4 address as it is, an IPv4-mapped IPv6 address as its IPv4 address, any other IPv6 address as its /64 ("v6:" and 16 hex digits).
@@ -156,8 +153,6 @@ public:
     void note_wrong_code_slowed() noexcept { ++refusals_.wrong_codes_slowed; }
     void note_wrong_code_dropped() noexcept { ++refusals_.wrong_codes_dropped; }
 
-    /// One relay credential for a player of this address: false when the address has been given relay_per_hour in the last hour
-    bool take_relay(const std::string& id, uint32_t now_ms);
 
     void note_idle_closed() noexcept { ++refusals_.idle_closed; }
 
@@ -170,7 +165,6 @@ private:
         SlidingWindow connections;
         SlidingWindow rooms;
         SlidingWindow wrong;
-        SlidingWindow relay;
     };
     Seen& seen(const std::string& id, uint32_t now_ms);
 

@@ -1400,24 +1400,23 @@ void test_countdown_card_geometry() {
             check(c.content.bottom() <= c.button.y + 1 && c.content.y == c.card.y, at + "what is above the button ends above it");
         }
     }
-    // a row's words: the player's own is the ping to the server, another person's the channel's round trip, a computer player's level is its tag, a game on this computer says no number
+    // a row's words: every person's is the round trip to the server, a computer player's level is its tag, a game on this computer says no number
     {
-        CountdownSeat me{true, false, "Ana", net::PeerLink::None, 38, true};
+        CountdownSeat me{true, false, "Ana", 38, true};
         const CountdownRowWords a = countdown_row_words(me, true, "Green");
         check(a.name == "Ana (you)" && a.tag == "server" && a.ping == "38 ms", "row words: yourself, the ping to the server");
-        const CountdownRowWords b = countdown_row_words(CountdownSeat{true, false, "Bea", net::PeerLink::Direct, 24, true}, false, "Red");
-        check(b.name == "Bea" && b.tag == "direct" && b.ping == "24 ms", "row words: another person over a direct channel");
-        check(countdown_row_words(CountdownSeat{true, false, "Cy", net::PeerLink::Relay, 118, true}, false, "Blue").tag == "relay", "row words: ... over the relay");
-        const CountdownRowWords d = countdown_row_words(CountdownSeat{true, false, "Di", net::PeerLink::None, -1, true}, false, "Black");
-        check(d.tag == "in" && d.ping == "-- ms", "row words: a person with no channel yet: in, and no number");
-        const CountdownRowWords e = countdown_row_words(CountdownSeat{true, true, "Pip (bot, Hard)", net::PeerLink::None, -1, false}, false, "Blue");
+        const CountdownRowWords b = countdown_row_words(CountdownSeat{true, false, "Bea", 24, true}, false, "Red");
+        check(b.name == "Bea" && b.tag == "server" && b.ping == "24 ms", "row words: another person: server, and the server's round trip to that person");
+        const CountdownRowWords d = countdown_row_words(CountdownSeat{true, false, "Di", -1, true}, false, "Black");
+        check(d.tag == "server" && d.ping == "-- ms", "row words: a person that the server has no number of yet: server, and no number");
+        const CountdownRowWords e = countdown_row_words(CountdownSeat{true, true, "Pip (bot, Hard)", -1, false}, false, "Blue");
         check(e.name == "Pip" && e.tag == "bot, Hard" && e.ping.empty(), "row words: a computer player: its level is the small word, no number");
-        check(countdown_row_words(CountdownSeat{true, true, "Odd", net::PeerLink::None, -1, false}, false, "Blue").tag == "bot", "row words: a computer player with no level in its name says bot");
-        const CountdownRowWords f = countdown_row_words(CountdownSeat{true, false, "", net::PeerLink::None, -1, false}, false, "Red");
+        check(countdown_row_words(CountdownSeat{true, true, "Odd", -1, false}, false, "Blue").tag == "bot", "row words: a computer player with no level in its name says bot");
+        const CountdownRowWords f = countdown_row_words(CountdownSeat{true, false, "", -1, false}, false, "Red");
         check(f.name == "Red" && f.tag == "in" && f.ping.empty(), "row words: no name is the color; a game on this computer shows no number");
-        check(countdown_row_words(CountdownSeat{true, false, "X", net::PeerLink::Direct, 123456, true}, false, "Red").ping == "999 ms", "row words: a number is cut at 999 ms");
-        check(countdown_row_words(CountdownSeat{true, false, "[ANTS1] Wolfgang", net::PeerLink::Direct, 24, true}, false, "Red").name == "Wolfgang" &&
-                  countdown_row_words(CountdownSeat{true, false, "[ANTS1] Wolfgang", net::PeerLink::None, 38, true}, true, "Green").name == "Wolfgang (you)",
+        check(countdown_row_words(CountdownSeat{true, false, "X", 123456, true}, false, "Red").ping == "999 ms", "row words: a number is cut at 999 ms");
+        check(countdown_row_words(CountdownSeat{true, false, "[ANTS1] Wolfgang", 24, true}, false, "Red").name == "Wolfgang" &&
+                  countdown_row_words(CountdownSeat{true, false, "[ANTS1] Wolfgang", 38, true}, true, "Green").name == "Wolfgang (you)",
               "row words: a clan tag is not shown, and (you) follows the name");
         check(ping_color(79).g == 240 && ping_color(80).r == 246 && ping_color(149).r == 246 && ping_color(150).r == 255 && ping_color(-1).r == 168, "the colors of a number: green under 80, gold under 150, red from there, gray for none");
     }
@@ -1427,10 +1426,10 @@ void test_countdown_card_geometry() {
 void test_countdown_classic_pings(const assets::AssetArchive& arc) {
     std::printf("[hud] the classic countdown card's numbers\n");
     std::array<CountdownSeat, 4> seats{};
-    seats[0] = CountdownSeat{true, false, "Juniper", net::PeerLink::None, 38, true};
-    seats[1] = CountdownSeat{true, false, "Sam", net::PeerLink::Relay, 236, true};
-    seats[2] = CountdownSeat{true, false, "Maple", net::PeerLink::None, -1, true};
-    seats[3] = CountdownSeat{true, true, "Pip (bot, Hard)", net::PeerLink::None, -1, false};
+    seats[0] = CountdownSeat{true, false, "Juniper", 38, true};
+    seats[1] = CountdownSeat{true, false, "Sam", 236, true};
+    seats[2] = CountdownSeat{true, false, "Maple", -1, true};
+    seats[3] = CountdownSeat{true, true, "Pip (bot, Hard)", -1, false};
     RecordingRenderer rr(arc);
     sim::WorldState world;
     HUD hud;
@@ -1449,8 +1448,12 @@ void test_countdown_classic_pings(const assets::AssetArchive& arc) {
     const auto* far_one = find("236 ms");
     const auto* none = find("-- ms");
     check(mine != nullptr && mine->color.g == 240 && mine->y >= l.seat[0].y && mine->y < l.seat[0].y + 14, "classic card: your row has your ping in green above its small word");
-    check(far_one != nullptr && far_one->color.r == 255 && far_one->color.g == 149 && find("relay") != nullptr && find("relay")->y > far_one->y, "classic card: a poor number is red and the channel's word is under it");
-    check(none != nullptr && none->color.r == 168 && find("server") != nullptr && find("in") != nullptr, "classic card: a person with no number says -- ms in gray, your own row says server");
+    const RecordingRenderer::Text* under = nullptr;
+    for (const auto& t : rr.texts) {
+        if (t.text == "server" && far_one != nullptr && t.y > far_one->y && t.y < far_one->y + 20) under = &t;
+    }
+    check(far_one != nullptr && far_one->color.r == 255 && far_one->color.g == 149 && under != nullptr, "classic card: a poor number is red and the small word is under it");
+    check(none != nullptr && none->color.r == 168 && find("server") != nullptr, "classic card: a person with no number says -- ms in gray, every person's row says server");
     size_t numbers = 0;
     for (const auto& t : rr.texts) numbers += t.text.size() > 3 && t.text.compare(t.text.size() - 3, 3, " ms") == 0 ? 1u : 0u;
     check(numbers == 3 && find("bot") != nullptr, "classic card: a computer player has no number");
