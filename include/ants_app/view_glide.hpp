@@ -15,6 +15,10 @@
 // stands for its first ticks, and that reads as a rubber band. The picture HOLDS the ant where the last frame drew it until the engine's ant, which starts walking again after three ticks of standing, has passed that
 // place in the direction that it walks (the new order's heading: the engine turns the ant at the end of those ticks), and then goes on with the engine. An ant that does not walk again (a Stop, an order that cannot
 // be carried out) is carried to the middle of its tile as before, by the same slide, when the hold ends (the engine says the ant stands, or kHoldMaxMs have passed).
+//
+// OFF BY DEFAULT in the game (ApplicationConfig::glide, `--glide on`, the page's `?glide=on`): every ant is drawn where the engine has it, a correction or a snap is a hop, and nothing here is fed. The slide
+// and the hold drew ants sliding around after quick re-orders (each click re-snaps the ant, the hold never ended by itself and then carried the ant backward at the pace of a walk). The switch is kept for a
+// comparison and expires with v0.23.4 at the latest (AGENTS.md rule 9): this model, its tests and its mutants go in the pull request that retires it. A disabled model ignores `add` and `follow`.
 
 #include <cstddef>
 #include <cstdint>
@@ -57,6 +61,13 @@ public:
     bool offset_of(uint32_t ant, int32_t& dx, int32_t& dy) const;
     /// True while the picture holds the ant where it was drawn (a snap that went back along its walk, see above)
     bool held(uint32_t ant) const;
+    /// Whether the model does anything (the game's `glide` switch: off by default there; on for the model itself, so that its tests need no setting). Disabled: `add` and `follow` do nothing and
+    /// every ant is drawn where the engine has it; switching it off forgets what slid and what was seen
+    void set_enabled(bool on) noexcept {
+        enabled_ = on;
+        if (!on) clear();
+    }
+    bool enabled() const noexcept { return enabled_; }
     /// Nothing slides and nothing is remembered (the prediction is off, or the page was away: the picture is the confirmed engine's, and the ants have not been seen for a while)
     void clear() noexcept {
         entries_.clear();
@@ -108,6 +119,7 @@ private:
     uint32_t since_follow_ms_{0};           // the time of the frames since the last look
     uint32_t match_ms_{0};                  // the match clock (WorldState::match_time_remaining_ms) at the last look: a replay at speed and a catch-up run more match between two frames than the frames' own time
     bool have_match_ms_{false};
+    bool enabled_{true};
 };
 
 /// How far from where the engine has it the picture draws an ant: what is left of its slide. An ant of another team (not the viewer's, not its ally's) is drawn only on ground that Fog of War has

@@ -26,7 +26,7 @@
 #
 # CI does not deploy: the site follows main through the host's own automatic update (docs/private/WORKFLOW_DEPLOY.md, "Deploy").
 #
-# The job `export_dry_run` is the one that is not a leg of the five names: it makes the tree that the public repository gets (export/dry_run.sh) and builds and tests it, so that a change of this repository that breaks that tree fails here (docs/private/WORKFLOW_DEPLOY.md, "The dry run of the export"). It is not a required check. The workflow that the work repository keeps after the cutover is staged in export/cutover/ci.yml.
+# The job `export_dry_run` is the one that is not a leg of the five names: it makes the tree that the public repository gets (export/dry_run.sh) and builds and tests it, so that a change of this repository that breaks that tree fails here (docs/private/WORKFLOW_DEPLOY.md, "The dry run of the export"). It is not a required check. The workflow that the work repository will keep on the day it is made private is staged in export/cutover/ci.yml.
 name: CI
 
 on:

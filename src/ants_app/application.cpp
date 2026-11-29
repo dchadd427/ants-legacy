@@ -215,6 +215,7 @@ bool Application::init(const ApplicationConfig& config) {
         return false;
     }
 
+    renderer_->view_glide().set_enabled(config_.glide);                                      // (off unless asked for: every ant is drawn where the engine has it, view_glide.hpp)
     renderer_->set_canvas_size(canvas_width_of(aspect_), canvas_height_of(aspect_));         // SDL's logical size: the picture that the window shows
     layout_ = ScreenLayout::with_size(canvas_width_of(aspect_), canvas_height_of(aspect_)); // the match screen is as big as the canvas (the original's own screen for 4:3, the wide frame for 16:9)
     picture_ = picture_for_state();                                                          // every screen is the whole canvas (a match of a smaller layout is centred in it)

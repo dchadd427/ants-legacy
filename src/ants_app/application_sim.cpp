@@ -37,7 +37,7 @@ void Application::note_orders() {
 
 // The ants that the prediction has moved in the picture since the last frame are drawn gliding to where the shown engine has them (view_glide.hpp): what a rebuild moved, and every ant when the
 // prediction begins or stops (the screen changes engine: a pause, a hidden page, a link that was away, a cool-down). A game that has no prediction has no such shifts (the hop of a snap, which the
-// engine makes in every game, is slid by the frame that draws it: ViewGlide::follow).
+// engine makes in every game, is slid by the frame that draws it: ViewGlide::follow). Only with `--glide on`: by default the model ignores what is fed to it and every ant is drawn where the engine has it (view_glide.hpp).
 void Application::feed_view_glide() {
     net::Prediction* prediction = net_ != nullptr ? net_->prediction() : nullptr;
     if (feed_own_view_glide()) return;                    // (the picture of others = confirmed slides the player's own ants only: others_view.hpp)

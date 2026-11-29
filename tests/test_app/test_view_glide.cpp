@@ -1272,6 +1272,71 @@ int main(int argc, char* argv[]) {
         }
     } TEST_END();
 
+    TEST_CASE("VG17 A Glide That Is Switched Off (The Game's Default, --glide on Asks For It) Does Nothing: A Shift Is Not Added, The Snap Of A New Order And The Snap That Goes Back Along The Walk Are Neither Slid Nor Held, Every Ant Is Drawn Where The Engine Has It; Switching It Off Forgets What Slid Or Was Held, And Switched On Again It Begins With No Last Place") {
+        using ants::app::ViewGlide;
+        ants::sim::WorldState world;
+        world.width = 20;
+        world.height = 20;
+        world.fog_revealed.assign(400, 1);
+        world.player_alliances.fill(255);
+        const auto ant_at = [](uint32_t id, uint8_t player, int32_t px, int32_t py, uint8_t action) {
+            ants::sim::AntSnapshot a;
+            a.id = id;
+            a.player_id = player;
+            a.px = px;
+            a.py = py;
+            a.tile_x = px / 32;
+            a.tile_y = py / 32;
+            a.action = action;
+            a.facing = 2;                                                                  // (east)
+            a.state = ants::sim::UnitState::Walking;                                       // (an ant that stands for the engine's first ticks of a new order still has the walking state)
+            return a;
+        };
+        const auto no_clip = [](const ants::sim::AntSnapshot&, int32_t& dx, int32_t& dy) {
+            dx = 0;
+            dy = 0;
+        };
+        const auto frame = [&](ViewGlide& g, uint32_t ms, std::vector<ants::sim::AntSnapshot> ants) {
+            world.ants = std::move(ants);
+            g.advance(ms);
+            g.follow(world, 0, no_clip);
+        };
+        ViewGlide g;
+        ASSERT_TRUE(g.enabled());                                                          // (the model itself is on: its own cases need no setting; the game switches it off unless it is asked for)
+        g.set_enabled(false);
+        ASSERT_FALSE(g.enabled());
+        g.add(7, 12, 0);                                                                   // a correction of a rebuild: not carried
+        ASSERT_EQ(g.size(), 0u);
+        int32_t dx = 5;
+        int32_t dy = 5;
+        ASSERT_FALSE(g.offset_of(7, dx, dy));
+        ASSERT_TRUE(dx == 0 && dy == 0);
+        frame(g, 16, {ant_at(7, 0, 228, 112, 1), ant_at(8, 1, 100, 112, 1)});
+        frame(g, 16, {ant_at(7, 0, 240, 112, 0), ant_at(8, 1, 112, 112, 0)});              // the snap forward: the engine's ant stands on the middle of its tile
+        ASSERT_EQ(g.size(), 0u);
+        ASSERT_FALSE(g.held(7));
+        ASSERT_EQ(ants::app::glided_ant(g, world, 0, world.ants[0]).px, 240);              // drawn where the engine has it, at once
+        frame(g, 16, {ant_at(7, 0, 220, 112, 1), ant_at(8, 1, 100, 112, 1)});
+        frame(g, 16, {ant_at(7, 0, 208, 112, 0), ant_at(8, 1, 112, 112, 0)});              // the snap back along the walk: not held
+        ASSERT_EQ(g.size(), 0u);
+        ASSERT_FALSE(g.held(7) || g.held(8));
+        ASSERT_EQ(ants::app::glided_ant(g, world, 0, world.ants[0]).px, 208);
+        ASSERT_EQ(ants::app::glided_ant(g, world, 0, world.ants[1]).px, 112);
+        // the same frames with the glide on slide and hold (the case is not empty), and switching it off forgets them
+        g.set_enabled(true);
+        frame(g, 16, {ant_at(7, 0, 220, 112, 1)});                                         // (no last place yet: the look while it was off left none)
+        ASSERT_EQ(g.size(), 0u);
+        frame(g, 16, {ant_at(7, 0, 208, 112, 0)});
+        ASSERT_TRUE(g.size() == 1u && g.held(7));                                          // the snap back: the picture holds the ant where it was
+        g.set_enabled(false);
+        ASSERT_EQ(g.size(), 0u);
+        ASSERT_FALSE(g.held(7));
+        g.set_enabled(true);
+        frame(g, 16, {ant_at(7, 0, 220, 112, 1)});                                         // switched on again: a first look, nothing to compare with
+        frame(g, 16, {ant_at(7, 0, 228, 112, 1)});
+        ASSERT_EQ(g.size(), 0u);
+    } TEST_END();
+
     std::cout << "\n=======================================================\n"
               << " VIEW GLIDE TEST SUMMARY\n=======================================================\n"
               << " Total Test Cases: " << g_test_count << "\n Total Assertions: " << g_assert_count << "\n Passed:           " << (g_test_count - g_test_failures) << "\n Failed:           "

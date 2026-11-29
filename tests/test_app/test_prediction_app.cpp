@@ -643,6 +643,7 @@ int main(int argc, char* argv[]) {
         Peer bob;
         Duo duo{app, bob};
         ASSERT_TRUE(predicting_match(app, bob, duo));
+        app.set_glide(true);                                                               // (the slide is off by default: this case holds what it does when it is asked for, --glide on)
         const std::vector<uint32_t> mine = ants_of(app.sim(), 0);
         ASSERT_FALSE(mine.empty());
         app.net()->freeze();                                                               // (no tick runs between the frames: they are one frame of one engine)
@@ -733,6 +734,7 @@ int main(int argc, char* argv[]) {
         Duo duo{app, bob};
         ApplicationConfig plain_picture = host_config();
         plain_picture.others_confirmed = false;                                             // (the plain picture, --others predicted: it is the one in which another player's ant slides at all)
+        plain_picture.glide = true;                                                         // (and the slide is off by default: --glide on)
         ASSERT_TRUE(begin_match(app, bob, duo, plain_picture, true));
         ASSERT_TRUE(duo.until([&]() { return app.net()->predicting() && app.sim().current_tick() > 40; }, 20000));
         ASSERT_TRUE(app.sim().is_fog_of_war_enabled() && app.view_sim().is_fog_of_war_enabled());
@@ -1061,6 +1063,7 @@ int main(int argc, char* argv[]) {
             Duo duo{app, bob};
             ApplicationConfig cfg = host_config();
             cfg.others_confirmed = others;
+            cfg.glide = true;                                                              // (the slide is off by default: this case is about which ants it carries when it is asked for, --glide on)
             ASSERT_TRUE(begin_match(app, bob, duo, cfg));
             ASSERT_TRUE(duo.until([&]() { return app.net()->predicting() && app.sim().current_tick() > 40; }, 20000));
             const std::vector<uint32_t> bobs = ants_of(app.sim(), 1);
@@ -1290,6 +1293,130 @@ int main(int argc, char* argv[]) {
             duo.step(1500);
             ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());
         }
+    } TEST_END();
+
+    TEST_CASE("PA19 The Glide Is Off By Default (--glide on Asks For It, The Last Word Wins, A Value That Is No Switch Is Refused With The Reason): A Match That Has An Own Ant Re-Ordered Every 250 To 450 ms And Bob's Ants Steered Draws Every Ant Exactly Where The Shown Engine Has It In Every Frame, Nothing Slides And Nothing Is Held, Not Even When The Prediction Stops; With The Switch On The Same Match Slides The Own Ant That The Stop Moves") {
+        // (the glide expires with v0.23.4 at the latest: the switch, this case and the glide cases that ask for it go together, AGENTS.md rule 9)
+        std::vector<std::string> args;
+        std::vector<char*> st;
+        const auto parse = [&](std::vector<std::string> a) {
+            args = std::move(a);
+            st.clear();
+            for (std::string& x : args) st.push_back(x.data());
+            st.push_back(nullptr);
+            return Application::parse_arguments(static_cast<int>(args.size()), st.data());
+        };
+        ApplicationConfig c = parse({"ants"});
+        ASSERT_TRUE(!c.glide && c.startup_error.empty());                                  // off by default: the command line said nothing
+        c = parse({"ants", "--glide", "on"});
+        ASSERT_TRUE(c.glide && c.startup_error.empty());
+        c = parse({"ants", "--glide", "off"});
+        ASSERT_TRUE(!c.glide && c.startup_error.empty());
+        c = parse({"ants", "--glide", "maybe"});
+        ASSERT_EQ(c.startup_error, std::string("--glide needs on or off"));
+        c = parse({"ants", "--glide"});
+        ASSERT_EQ(c.startup_error, std::string("--glide needs on or off"));
+        c = parse({"ants", "--glide", "on", "--glide", "off"});
+        ASSERT_TRUE(!c.glide);                                                             // the last one wins
+        c = parse({"ants", "--glide", "on", "--others", "predicted", "--no-prediction"});
+        ASSERT_TRUE(c.glide && !c.others_confirmed && !c.prediction);                      // (independent of the other two switches)
+        // the same match with the switch off (the default) and on: Alice re-orders one ant every 250 to 450 ms, Bob steers an ant now and then, every frame is drawn
+        struct Played {
+            uint64_t frames{0};
+            uint64_t frames_with_a_slide{0};          // frames in which the glide model holds anything
+            uint64_t ants_off_the_engine{0};          // ants (frames x ants) that are not drawn exactly where the shown world has them
+            uint64_t own_slid_at_stop{0};
+            bool glide_asked{false};
+            bool model_enabled{false};
+        };
+        const auto play = [&](bool asked) {
+            Played out;
+            ApplicationConfig cfg = host_config();
+            if (asked) cfg.glide = true;                                                   // (otherwise the default: nothing is said)
+            Application app;
+            Peer bob;
+            Duo duo{app, bob};
+            if (!begin_match(app, bob, duo, cfg)) return out;
+            if (!duo.until([&]() { return app.net()->predicting() && app.sim().current_tick() > 40; }, 20000)) return out;
+            out.glide_asked = app.glide();
+            out.model_enabled = app.renderer().view_glide().enabled();
+            const std::vector<uint32_t> mine = ants_of(app.sim(), 0);
+            const std::vector<uint32_t> bobs = ants_of(app.sim(), 1);
+            const sim::AntSnapshot* start = mine.empty() ? nullptr : ant_in(app.sim(), mine[0]);
+            if (start == nullptr || bobs.empty()) return out;
+            const sim::AntSnapshot origin = *start;
+            if (!place_camera(app, origin.px, origin.py, 0, 0)) return out;
+            std::mt19937 rng(11);
+            uint64_t elapsed = 0;
+            uint64_t next_order = 0;
+            while (elapsed < 8000) {
+                if (elapsed >= next_order) {                                               // a quick re-order of the same ant: a goal on this side and then on that
+                    next_order = elapsed + 250 + rng() % 201u;
+                    sim::Command go;
+                    go.type = sim::CommandType::GroupMove;
+                    go.issuer = 0;
+                    go.tile_x = static_cast<int16_t>(origin.tile_x - 5 + static_cast<int>(rng() % 11u));
+                    go.tile_y = static_cast<int16_t>(origin.tile_y + 2 + static_cast<int>(rng() % 6u));
+                    go.ants = {mine[0]};
+                    app.net()->submit(go);
+                }
+                if (elapsed % 500 == 0) {
+                    sim::Command c2;
+                    c2.type = sim::CommandType::GroupMove;
+                    c2.issuer = 1;
+                    c2.tile_x = static_cast<int16_t>(origin.tile_x - 6 + static_cast<int>(rng() % 5u));
+                    c2.tile_y = static_cast<int16_t>(origin.tile_y + 2 + static_cast<int>(rng() % 6u));
+                    c2.ants.assign(1u, bobs[rng() % std::min<size_t>(bobs.size(), 4u)]);
+                    bob.net.submit(c2);
+                }
+                duo.step(10);
+                elapsed += 10;
+                if (elapsed % 30 != 0) continue;
+                app.render_frame();
+                ++out.frames;
+                const sim::WorldState& world = app.shown_world();
+                if (app.renderer().view_glide().size() != 0) ++out.frames_with_a_slide;
+                for (const sim::AntSnapshot& a : world.ants) {
+                    const sim::AntSnapshot drawn = glided_ant(app.renderer().view_glide(), world, 0, a);
+                    if (drawn.px != a.px || drawn.py != a.py) ++out.ants_off_the_engine;
+                }
+            }
+            // the own ants walk (the two engines have them apart by the lead), then the prediction stops (a hidden page): the screen goes back to the confirmed engine and the own ants stand a lead elsewhere. A glide
+            // carries them there, a jump does not
+            sim::Command walk;
+            walk.type = sim::CommandType::GroupMove;
+            walk.issuer = 0;
+            int16_t gx = 0, gy = 0;
+            if (!far_goal(app.sim(), 0, gx, gy)) return out;
+            walk.tile_x = gx;
+            walk.tile_y = gy;
+            walk.ants = mine;
+            app.net()->submit(walk);
+            duo.step(900);
+            app.render_frame();
+            app.renderer().view_glide().clear();
+            app.set_page_hidden(true);
+            app.pump_network(0.0f);
+            if (app.net()->predicting()) return out;
+            app.render_frame();
+            for (const uint32_t id : mine) {
+                int32_t dx = 0, dy = 0;
+                out.own_slid_at_stop += app.renderer().view_glide().offset_of(id, dx, dy) ? 1u : 0u;
+            }
+            app.net()->freeze();
+            duo.step(1500);
+            if (app.sim().state_hash() != bob.sim.state_hash()) out.frames = 0;           // (drawing only: the confirmed engines end alike, or the run counts for nothing)
+            return out;
+        };
+        const Played plain = play(false);
+        ASSERT_TRUE(plain.frames >= 200);
+        ASSERT_FALSE(plain.glide_asked || plain.model_enabled);
+        ASSERT_EQ(plain.frames_with_a_slide, 0u);                                          // nothing slides and nothing is held, in any frame
+        ASSERT_EQ(plain.ants_off_the_engine, 0u);                                          // every ant is drawn exactly where the shown engine has it
+        ASSERT_EQ(plain.own_slid_at_stop, 0u);                                             // ... the change of engine when the prediction stops is a change, not a slide
+        const Played asked = play(true);
+        ASSERT_TRUE(asked.frames >= 200 && asked.glide_asked && asked.model_enabled);
+        ASSERT_TRUE(asked.own_slid_at_stop >= 1);                                          // (with the switch on the same match does slide: the case is not empty)
     } TEST_END();
 
     TEST_CASE("PA18 The World Of Both Engines Is Let Go Of When A Match Ends And When A Match Begins, So That No Match Is Ever Shown The One Before's World For A Moment Whatever Its Stamp: It Stands, Shared By Every Ask Of A Moment, Until The Match Is Over (Or, For A New Match, Begins), And The Next Ask Makes It Again") {
