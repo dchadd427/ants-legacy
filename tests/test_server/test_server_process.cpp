@@ -1626,7 +1626,7 @@ void run_restore_tests() {
             ASSERT_TRUE(!a[3]->is_open() && reject_on(a[3]) == 0);
             ASSERT_EQ(w.mgr->connections_refused(), refused_before + 1);
             std::vector<net::Connection*> b;
-            for (int i = 0; i < 3; ++i) b.push_back(say_hello(w, "BD-2"));
+            for (int i = 0; i < 3; ++i) { b.push_back(say_hello(w, "BD-2")); w.run(40); }        // (one after the other: which link of a burst reaches the door first is the links' own luck, and the one that is dropped is the one that comes last)
             w.run(300);
             ASSERT_EQ(w.mgr->parked_count(), size_t{5});                                      // the door's bound (5): the next link is dropped without an answer (a Reject is final for a client: it tries again)
             ASSERT_TRUE(!b[2]->is_open() && reject_on(b[2]) == 0);
