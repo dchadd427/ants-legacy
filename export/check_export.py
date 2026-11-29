@@ -227,7 +227,7 @@ SECRETS = collections.OrderedDict([               # strings that look like a sec
     ('password-manager', re.compile(r'\bBW_[A-Z][A-Z_]{2,}\b')),
     ('secret-value', re.compile(r'\b[A-Z][A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|API_KEY)[ \t]*[=:][ \t]*["\']?[A-Za-z0-9+/_.-]{12,}')),
     # the kinds below come last: where two kinds read the same text, the one that is named first in this list is the one that is reported
-    ('local-path', re.compile(r'(?<![\w/.<$~-])/(?:Users|home)/(?!%s/)[A-Za-z0-9._-]+/|\b[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)(?!%s(?:\\|/))[A-Za-z0-9._-]+(?:\\{1,2}|/)' % (_HOME_PLACEHOLDER, _HOME_PLACEHOLDER))),
+    ('local-path', re.compile(r'(?<![\w/.<$~-])/(?:Users|home)/(?!%s/)[A-Za-z0-9._-]+/|\b[A-Za-z]:\\{1,2}Users\\{1,2}(?!%s\\)[A-Za-z0-9._-]+\\{1,2}' % (_HOME_PLACEHOLDER, _HOME_PLACEHOLDER))),
     ('url-password', re.compile(r'\b[a-z][a-z0-9+.-]*://%s:(?!(?i:pass(?:word|wd)?|pwd|secret|token|changeme|x+|redacted|example)@)%s@' % (_URL_USERINFO, _URL_USERINFO))),
     ('api-key', re.compile(r'(?<![A-Za-z0-9])(?i:api[_-]?key)["\']?[ \t]*[=:][ \t]*(?:["\']%s[A-Za-z0-9+/_.~=-]{12,}|(?=[A-Za-z0-9+/_.~=-]*\d)%s[A-Za-z0-9+/_.~=-]{12,})' % (_NOT_A_PLACEHOLDER, _NOT_A_PLACEHOLDER))),
     ('password-value', re.compile(r'(?<![A-Za-z0-9])(?i:password|passwd|pwd)["\']?[ \t]*[=:][ \t]*(?:"%s[^"\s]{7,}"|\'%s[^\'\s]{7,}\'|(?=[A-Za-z0-9._~+/=-]*\d)%s[A-Za-z0-9._~+/=-]{8,})' % (_NOT_A_PLACEHOLDER, _NOT_A_PLACEHOLDER, _NOT_A_PLACEHOLDER))),
