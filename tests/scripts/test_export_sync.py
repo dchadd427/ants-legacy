@@ -118,6 +118,18 @@ class TheCommit(Release):
         self.assertIn('git -C "%s" push origin sync/v0.2.0' % clone, out)
         self.assertNotIn("late.txt", self.tree_of("sync/v0.2.0", clone))
 
+    def test_untracked_files_are_neither_a_change_of_the_checkout_nor_added_to_the_commit(self):
+        self.release()
+        os.makedirs(os.path.join(self.work.path, "export", "__pycache__"), exist_ok=True)
+        with open(os.path.join(self.work.path, "export", "__pycache__", "x.pyc"), "wb") as f:
+            f.write(b"\0")
+        with open(os.path.join(self.public, "build.log"), "w") as f:
+            f.write("an untracked file of the public clone\n")
+        code, out, err = self.sync()
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("build.log", self.tree_of("sync/v0.2.0"))
+        self.assertTrue(os.path.isfile(os.path.join(self.public, "build.log")), "it is left where it was")
+
     def test_a_tree_that_the_public_repository_already_has_makes_no_commit(self):
         self.release()
         self.assertEqual(self.sync()[0], 0)

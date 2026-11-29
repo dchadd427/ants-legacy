@@ -89,7 +89,7 @@ def prepare_clone(args, scratch):
         where = os.path.abspath(source)
         if git(where, 'rev-parse', '--is-inside-work-tree', check=False).stdout.strip() != 'true':
             raise Stop('%s is not a git working clone of the public repository' % where)
-        if git(where, 'status', '--porcelain'):
+        if git(where, 'status', '--porcelain', '--untracked-files=no'):
             raise Stop('%s has changes that are not committed: the commit is made in a clone with none' % where)
         return where, False
     where = tempfile.mkdtemp(prefix='ants-sync-public-', dir=scratch if args.dry_run else None)
@@ -122,7 +122,7 @@ def sync(args, scratch):
     version = match.group(1)
     repo = os.path.dirname(HERE)
     head = git(repo, 'rev-parse', 'HEAD')
-    if not args.dry_run and git(repo, 'status', '--porcelain'):
+    if not args.dry_run and git(repo, 'status', '--porcelain', '--untracked-files=no'):
         raise Stop('this checkout has changes that are not committed: the release is the commit that is checked out, as it is')
     with open(os.path.join(repo, 'VERSION'), encoding='utf-8') as fh:
         if fh.read().strip() != version:
@@ -164,7 +164,9 @@ def sync(args, scratch):
     git(public, 'checkout', '-q', '-B', branch, base)
     git(public, 'rm', '-r', '-q', '--ignore-unmatch', '.')
     shutil.copytree(tree, public, dirs_exist_ok=True)
-    git(public, 'add', '-A', '-f')
+    added = subprocess.run(['git', '-C', public, 'add', '-f', '--pathspec-from-file=-', '--pathspec-file-nul'], input='\0'.join(X.tree_files(tree)).encode('utf-8'), capture_output=True)    # the files of the tree and no others: an untracked or ignored file of the clone is not added
+    if added.returncode != 0:
+        raise Stop('git add failed in %s: %s' % (public, added.stderr.decode('utf-8', 'replace').strip()))
     if git(public, 'diff', '--cached', '--quiet', check=False).returncode == 0:
         git(public, 'checkout', '-q', previous)
         git(public, 'branch', '-q', '-D', branch)

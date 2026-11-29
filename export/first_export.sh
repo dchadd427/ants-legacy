@@ -36,7 +36,7 @@ command -v git >/dev/null 2>&1 || die "git is not installed"
 git filter-repo --version >/dev/null 2>&1 || die "git filter-repo is not installed (pip install git-filter-repo)"
 
 # the checkout: clean, at the tip of the branch, every file on one list
-[ -z "$(git -C "$repo" status --porcelain)" ] || die "the checkout has changes that are not committed: the lists and the overlay that are exported are the checkout's"
+[ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] || die "the checkout has changes that are not committed: the lists and the overlay that are exported are the checkout's"
 head="$(git -C "$repo" rev-parse HEAD)"
 tip="$(git -C "$repo" rev-parse --verify "refs/heads/$branch^{commit}" 2>/dev/null)" || die "this repository has no branch $branch"
 [ "$head" = "$tip" ] || die "the checkout is at ${head:0:12}, not at the tip of $branch (${tip:0:12}): check out the release first"
