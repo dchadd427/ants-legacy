@@ -101,7 +101,7 @@ void run_order_cases() {
         ASSERT_EQ(m.guest->net.prediction()->stats().order_acks, uint64_t{1});          // (and the host's answer to it is the only one that this prediction took)
     } TEST_END();
 
-    TEST_CASE("N25.10 The Round Trip Of The Other People (Protocol 31): A Hosting Game Measures The Round Trip Of Its Guest; The Guest Has No Number For The Host (It Has No Link To Itself), For Itself Or For An Empty Seat") {
+    TEST_CASE("N25.10 The Round Trip Of The Other People (Protocol 31): A Hosting Game Measures The Round Trip Of Its Guest; The Guest Is Told 0 For The Host's Own Seat (The Host Is Its Server: Its Own Corner Says 0 Too), And Has None For Itself Or For An Empty Seat") {
         OrderMatch m;
         ASSERT_TRUE(m.ok);
         ASSERT_TRUE(m.t.run_until([&]() { return m.host->net.peer_rtt_ms(1) >= 0; }, 4000));             // (a Ping every second and its Pong)
@@ -111,7 +111,8 @@ void run_order_cases() {
         ASSERT_EQ(m.host->net.peer_rtt_ms(200), -1);                                     // (no such seat)
         m.t.run(2500);                                                                    // (the Pings message of the host has been to the guest by now)
         ASSERT_EQ(m.guest->net.peer_rtt_ms(1), -1);                                      // (its own number is its own ping)
-        ASSERT_EQ(m.guest->net.peer_rtt_ms(0), -1);                                      // (the host holds a seat and has no round trip to itself)
+        ASSERT_EQ(m.guest->net.peer_rtt_ms(0), 0);                                       // (the host holds a seat: it tells 0 for it, its round trip to itself, so the guest's row of the host is "0 ms" and not "-- ms")
+        ASSERT_EQ(m.host->net.ping_ms().value_or(999u), 0u);                             // (and that is what the host's own corner says of itself)
         ASSERT_EQ(m.guest->net.peer_rtt_ms(3), -1);
     } TEST_END();
 }

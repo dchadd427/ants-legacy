@@ -1,5 +1,5 @@
 {
- "note": "Mutants of the round trips of the seats (network protocol 31, docs/NETWORK_PORT.md 'Protocol 31') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): each breaks one rule of the Pings and the case that is named in 'expect' must notice. The host sends a Ping to every person once a second and a Pong measures it; the host tells everybody the numbers in a Pings message once a second, none for a person that has not answered lately (three seconds) and none for a seat that is no person here; a client answers every Ping, shows what it heard for four seconds, shows none for a number that is not known, a computer player and itself; the message has the type 43 and four u16 in nine bytes and nothing else; a hosting game reads its guests' numbers; the card of the countdown and the list of connections have a number for every person and none for the computer player, and say \"server\" in every person's row. Run from the checkout with a configured build folder: python3 tools/mutate.py tests/data/pings_mutants.json --keep-going --jobs 1 --timeout 1500.",
+ "note": "Mutants of the round trips of the seats (network protocol 31, docs/NETWORK_PORT.md 'Protocol 31') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): each breaks one rule of the Pings and the case that is named in 'expect' must notice. The host sends a Ping to every person once a second and a Pong measures it; the host tells everybody the numbers in a Pings message once a second, none for a person that has not answered lately (three seconds) and none for a seat that is no person here; a client answers every Ping, shows what it heard for four seconds, shows none for a number that is not known, a computer player and itself; the message has the type 43 and four u16 in nine bytes and nothing else; a hosting game reads its guests' numbers and tells 0 for its own seat; the card of the countdown and the list of connections have a number for every person and none for the computer player, and say \"server\" in every person's row. Run from the checkout with a configured build folder: python3 tools/mutate.py tests/data/pings_mutants.json --keep-going --jobs 1 --timeout 1500.",
  "mutants": [
   {
    "id": "host_pings_every_ten_seconds",
@@ -33,6 +33,17 @@
    ],
    "test": "ANTS_TEST_FILTER=N9.41 timeout 900 ./build/tests/test_net/test_latency",
    "expect": "N9.41"
+  },
+  {
+   "id": "host_tells_no_number_for_its_own_seat",
+   "file": "src/ants_net/session.cpp",
+   "old": "if (!seatless()) pings.rtt_ms[cfg_.host_player] = 0;",
+   "new": "(void)0;",
+   "build": [
+    "test_netgame"
+   ],
+   "test": "ANTS_TEST_FILTER=N25.10 timeout 900 ./build/tests/test_net/test_netgame",
+   "expect": "N25.10"
   },
   {
    "id": "host_tells_nobody_a_number",

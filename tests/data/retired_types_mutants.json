@@ -1,0 +1,71 @@
+{
+ "note": "Mutants of the numbers that network protocol 31 took out (36 - 40: Hint, P2pConfig, IceConfig, P2pPeers and Signal; docs/NETWORK_PORT.md 'Protocol 31') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): each breaks one rule and the case that is named in 'expect' must notice. peek_type says None for every one of the five numbers, whatever follows the byte, and a host (a server's room, a host that plays, the waiting room) counts a message of any type that it does not take as an offence. Run from the checkout with a configured build folder: python3 tools/mutate.py tests/data/retired_types_mutants.json --keep-going --jobs 1 --timeout 1500.",
+ "mutants": [
+  {
+   "id": "peek_type_lets_36_through",
+   "file": "src/ants_net/protocol.cpp",
+   "old": "    if (t >= kRemovedTypeFirst && t <= kRemovedTypeLast) return MsgType::None;",
+   "new": "    if (t > kRemovedTypeFirst && t <= kRemovedTypeLast) return MsgType::None;",
+   "build": [
+    "test_lockstep"
+   ],
+   "test": "ANTS_TEST_FILTER=N2.118 timeout 900 ./build/tests/test_net/test_lockstep",
+   "expect": "N2.118"
+  },
+  {
+   "id": "peek_type_lets_38_through",
+   "file": "src/ants_net/protocol.cpp",
+   "old": "    if (t >= kRemovedTypeFirst && t <= kRemovedTypeLast) return MsgType::None;",
+   "new": "    if (t >= kRemovedTypeFirst && t <= kRemovedTypeLast && t != 38) return MsgType::None;",
+   "build": [
+    "test_lockstep"
+   ],
+   "test": "ANTS_TEST_FILTER=N2.118 timeout 900 ./build/tests/test_net/test_lockstep",
+   "expect": "N2.118"
+  },
+  {
+   "id": "peek_type_lets_40_through",
+   "file": "src/ants_net/protocol.cpp",
+   "old": "    if (t >= kRemovedTypeFirst && t <= kRemovedTypeLast) return MsgType::None;",
+   "new": "    if (t >= kRemovedTypeFirst && t < kRemovedTypeLast) return MsgType::None;",
+   "build": [
+    "test_lockstep"
+   ],
+   "test": "ANTS_TEST_FILTER=N2.118 timeout 900 ./build/tests/test_net/test_lockstep",
+   "expect": "N2.118"
+  },
+  {
+   "id": "peek_type_has_no_removed_numbers",
+   "file": "src/ants_net/protocol.cpp",
+   "old": "    if (t >= kRemovedTypeFirst && t <= kRemovedTypeLast) return MsgType::None;",
+   "new": "    if (false) return MsgType::None;",
+   "build": [
+    "test_lockstep"
+   ],
+   "test": "ANTS_TEST_FILTER=N2.118 timeout 900 ./build/tests/test_net/test_lockstep",
+   "expect": "N2.118"
+  },
+  {
+   "id": "match_host_ignores_unknown_types",
+   "file": "src/ants_net/session.cpp",
+   "old": "        default:\n            return violation(player);                // hosts do not receive Turn, Desync, Welcome, ...",
+   "new": "        default:\n            return;                // hosts do not receive Turn, Desync, Welcome, ...",
+   "build": [
+    "test_lockstep"
+   ],
+   "test": "ANTS_TEST_FILTER=N2.118 timeout 900 ./build/tests/test_net/test_lockstep",
+   "expect": "N2.118"
+  },
+  {
+   "id": "waiting_room_ignores_unknown_types",
+   "file": "src/ants_net/lobby.cpp",
+   "old": "        default:\n            return violation(seat);\n    }\n}\n\nvoid HostLobby::update(uint32_t now_ms) {",
+   "new": "        default:\n            return;\n    }\n}\n\nvoid HostLobby::update(uint32_t now_ms) {",
+   "build": [
+    "test_lobby"
+   ],
+   "test": "ANTS_TEST_FILTER=N4.55 timeout 900 ./build/tests/test_net/test_lobby",
+   "expect": "N4.55"
+  }
+ ]
+}

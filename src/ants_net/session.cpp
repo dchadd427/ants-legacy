@@ -407,6 +407,7 @@ void HostSession::send_pings(uint32_t now_ms) {
         const int32_t ms = seat_ping_ms(p);
         if (ms >= 0) pings.rtt_ms[p] = static_cast<uint16_t>(ms);
     }
+    if (!seatless()) pings.rtt_ms[cfg_.host_player] = 0;                          // (a host that plays: the round trip of its own seat to itself is 0 ms, which its own corner says too; without it the guests' rows would show it as having none)
     const std::vector<uint8_t> msg = encode(pings);
     for (uint8_t p = 0; p < sim::MAX_PLAYERS; ++p) {
         if (clients_[p].present && clients_[p].conn != nullptr) clients_[p].conn->send(msg);

@@ -696,7 +696,8 @@ int main() {
         ASSERT_EQ(r.a->seat_ping_ms(2, r.now), 120);                      // what a guest reads is the host's number for the OTHER person ...
         ASSERT_EQ(r.b->seat_ping_ms(1, r.now), 40);
         ASSERT_EQ(r.a->seat_ping_ms(1, r.now), 40);                       // ... and for itself too (the card shows its own ping from its own meter instead)
-        ASSERT_TRUE(r.a->seat_ping_ms(0, r.now) == -1 && r.a->seat_ping_ms(3, r.now) == -1 && r.a->seat_ping_ms(7, r.now) == -1);
+        ASSERT_EQ(r.a->seat_ping_ms(0, r.now), 0);                        // the host's own seat: it tells 0, its round trip to itself (it measures none: the line above)
+        ASSERT_TRUE(r.a->seat_ping_ms(3, r.now) == -1 && r.a->seat_ping_ms(7, r.now) == -1);
         // a person whose window is not drawn answers nothing: the host drops its number after three seconds, and the others read none for it a second later
         r.run_to(8000, false);
         ASSERT_EQ(r.host->seat_ping_ms(1), 40);

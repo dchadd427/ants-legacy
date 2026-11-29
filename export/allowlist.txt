@@ -198,6 +198,7 @@ tests/data/powerup_gate_cap_mutants.json
 tests/data/prediction_default_mutants.json
 tests/data/public_rooms_mutants.json
 tests/data/ready_up_mutants.json
+tests/data/retired_types_mutants.json
 tests/data/rematch_mutants.json
 tests/data/replay_187_rules6.antsrep
 tests/data/replay_ants_guard_mutants.json

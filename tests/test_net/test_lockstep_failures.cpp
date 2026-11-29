@@ -970,6 +970,48 @@ void run_failure_tests() {
         ASSERT_TRUE(m.host->turns_sealed() > 40);                       // the game went on for everybody else
     } TEST_END();
 
+    TEST_CASE("N2.118 Protocol 31, The Numbers Of The Hints And The Channels (36 - 40) Are No Message Types Any More: peek_type Says None For Each, And A Server's Room And A Host That Plays Count A Message That Starts With One As An Offence Like Any Other Unknown Type (Eight Throw The Sender Out)") {
+        // the numbers: 35 and 41 stay what they are, 36 .. 40 are nothing, whatever follows the byte
+        ASSERT_EQ(peek_type(std::vector<uint8_t>{35}), MsgType::Visibility);
+        ASSERT_EQ(peek_type(std::vector<uint8_t>{41}), MsgType::Ready);
+        for (uint8_t type = kRemovedTypeFirst; type <= kRemovedTypeLast; ++type) {
+            ASSERT_EQ(peek_type(std::vector<uint8_t>{type}), MsgType::None);
+            ASSERT_EQ(peek_type(std::vector<uint8_t>{type, 0, 0, 0, 0, 0, 0, 0, 0}), MsgType::None);
+        }
+        ASSERT_TRUE(kRemovedTypeFirst == 36 && kRemovedTypeLast == 40);
+        const auto removed = [](uint8_t type) { return std::vector<uint8_t>{type, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; };
+        {   // a dedicated server's room: one of each is five offences, three more throw the sender out, nobody else notices
+            ServerMatch m(1, 3, {20, 5});
+            m.run(1000);
+            for (uint8_t type = kRemovedTypeFirst; type <= kRemovedTypeLast; ++type) m.client_ends[0]->send(removed(type));
+            m.run(300);
+            ASSERT_EQ(m.host->violations(0), 5u);
+            ASSERT_TRUE(m.host->client_present(0));
+            for (uint8_t type : {uint8_t{36}, uint8_t{38}, uint8_t{40}}) m.client_ends[0]->send(removed(type));
+            m.run(300);
+            ASSERT_FALSE(m.host->client_present(0));                                       // the eighth
+            ASSERT_TRUE(m.host->client_present(1) && m.host->client_present(2));
+            ASSERT_EQ(m.host->violations(1), 0u);
+            m.settle();
+            ASSERT_TRUE(m.host->desyncs().empty());
+        }
+        {   // a host that plays a seat (a game on the local network): the same
+            Match m(1, 3, {20, 0});
+            m.run(1000);
+            for (uint8_t type = kRemovedTypeFirst; type <= kRemovedTypeLast; ++type) m.client_ends[2]->send(removed(type));
+            m.run(300);
+            ASSERT_EQ(m.host->violations(2), 5u);
+            ASSERT_TRUE(m.host->client_present(2));
+            for (uint8_t type : {uint8_t{37}, uint8_t{38}, uint8_t{39}}) m.client_ends[2]->send(removed(type));
+            m.run(300);
+            ASSERT_FALSE(m.host->client_present(2));
+            ASSERT_TRUE(m.host->client_present(1));
+            ASSERT_EQ(m.host->violations(1), 0u);
+            m.settle();
+            ASSERT_TRUE(m.host->desyncs().empty());
+        }
+    } TEST_END();
+
     TEST_CASE("N2.17 Chat: A Line For All Is Relayed To Everybody With The Sender Stamped By The Connection (A Line For The Team Is Another Rule Since The Release That Filters Team Chat: N2.90 - N2.92)") {
         Match m(1, 3, {20, 0});
         std::vector<ChatMsg> host_seen;

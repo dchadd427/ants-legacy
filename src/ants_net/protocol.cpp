@@ -183,6 +183,7 @@ std::string platform_text(uint8_t platform) {
 MsgType peek_type(const uint8_t* data, size_t size) noexcept {
     if (data == nullptr || size == 0) return MsgType::None;
     const uint8_t t = data[0];
+    if (t >= kRemovedTypeFirst && t <= kRemovedTypeLast) return MsgType::None;          // (the hints and the channels of protocols 26 - 30: gone, and the numbers are not used again)
     return (t >= static_cast<uint8_t>(MsgType::Hello) && t <= static_cast<uint8_t>(MsgType::Last)) ? static_cast<MsgType>(t) : MsgType::None;
 }
 
