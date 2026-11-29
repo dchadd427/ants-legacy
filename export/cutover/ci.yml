@@ -10,8 +10,7 @@
 # runs every job, because a path filter would leave a required name waiting for ever, and the cost is held down by the quick tier, the cancelled runs of a pull request that got a newer push, and the
 # compiler cache. The tests that the public repository runs on every platform are not repeated here.
 #
-# Runners: the jobs that compile (quick, export_dry_run, linux_tests) run on `ubuntu-24.04`, as the live workflow's Linux jobs do: `ubuntu-latest` is Ubuntu 26.04 with GCC 15 now, whose build stops under -Werror
-# at src/ants_net/turn.cpp. The others run on `ubuntu-latest`; a self-hosted Linux runner is planned (the `runs-on` lines are the ones to change).
+# Runners: every job runs on `ubuntu-latest`; a self-hosted Linux runner is planned (the `runs-on` lines are the ones to change).
 #
 # CI does not deploy: the site follows main through the host's own automatic update (docs/private/WORKFLOW_DEPLOY.md, "Deploy"). There is no deploy job here, no secret and no repository variable.
 name: CI
@@ -47,7 +46,7 @@ jobs:
   # The quick tier (docs/WORKFLOW.md): the suites that finish in seconds, with the repository checks (the lists of the export among them). It builds what they need; nothing waits for it.
   quick:
     name: Quick tier
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -77,8 +76,7 @@ jobs:
   # passes its own quick tier. A change of this repository that breaks the public tree fails here, in the pull request, and not in the public repository's CI after the release.
   export_dry_run:
     name: Export dry run
-    # pinned like the public repository's Linux jobs: the tree is built here with the compiler that it is built with there
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -113,7 +111,7 @@ jobs:
   # export/private.txt lists, in three slices (run_python_tests.py --only, then --shard). Every leg builds everything: with the compiler cache that is about a minute.
   linux_tests:
     name: Linux tests (${{ matrix.name }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false

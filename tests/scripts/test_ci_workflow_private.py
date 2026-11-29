@@ -62,7 +62,7 @@ class TheLiveWorkflow(unittest.TestCase):
             self.assertNotIn("export_dry_run", behind, aggregate)
         block = LIVE.job_block("export_dry_run")
         self.assertEqual([l for l in block if l.startswith("    needs:") or l.startswith("    if:")], [], "it runs for every event, on its own")
-        self.assertEqual([l for l in block if l.startswith("    runs-on:")], ["    runs-on: ubuntu-24.04"], "the compiler of the public repository's Linux jobs")
+        self.assertEqual([l for l in block if l.startswith("    runs-on:")], ["    runs-on: ubuntu-latest"], "the default image: its GCC is one that the tree has to build with")
         for name, workflow in WORKFLOWS:                          # (the python tests of the tree that the job builds configure with the default generator: test_cmake_version reads the files that Makefiles write)
             self.assertNotIn("CMAKE_GENERATOR", "\n".join(workflow.job_block("export_dry_run")), name)
         self.assertNotIn("CMAKE_GENERATOR", "\n".join(STAGED.job_block("quick")))
@@ -279,11 +279,9 @@ class TheStagedWorkflow(unittest.TestCase):
                 else:
                     self.assertRegex(action, r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$", "an action that is not first-party must be pinned to a commit: " + action)
 
-    def test_the_jobs_that_compile_run_on_ubuntu_24_04_the_others_on_the_default_image_and_a_self_hosted_runner_is_said_to_be_planned(self):
-        """The default image is Ubuntu 26.04 with GCC 15 now, whose build stops under -Werror at src/ants_net/turn.cpp (the dry run found it): the jobs that build the game stay on the image of the public
-        repository's Linux jobs and of the live workflow's, and moving to another is a change of the workflow and of this test."""
+    def test_every_job_runs_on_the_default_linux_image_and_a_self_hosted_runner_is_said_to_be_planned(self):
         for job in STAGED.job_ids():
-            self.assertEqual([l for l in STAGED.job_block(job) if l.startswith("    runs-on:")], ["    runs-on: ubuntu-24.04" if job in ("quick", "export_dry_run", "linux_tests") else "    runs-on: ubuntu-latest"], job)
+            self.assertEqual([l for l in STAGED.job_block(job) if l.startswith("    runs-on:")], ["    runs-on: ubuntu-latest"], job)
         self.assertEqual(len([l for l in STAGED.lines if l.startswith("#") and "self-hosted" in l]), 1, "one line of the header says that a self-hosted runner is planned")
 
     def test_the_quick_tier_and_the_dry_run(self):
