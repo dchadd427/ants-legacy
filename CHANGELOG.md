@@ -26,6 +26,11 @@ Work that is not released yet is written in the same template under a heading th
 `tools/release.py X.Y.Z "title"` turns that heading into "## vX.Y.Z - date - title" and refuses when there is no "## Next" or it is empty.
 -->
 
+## Next
+
+**For players:**
+- The GitHub and Feedback links of the site and the license links of the Legal page now lead to the game's public repository, and the What's new page no longer links to lists of commits.
+
 ## v0.23.2 - 2026-11-28 - No more sliding ants
 
 **For players:**

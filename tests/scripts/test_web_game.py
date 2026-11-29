@@ -23,7 +23,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FRONT = os.path.join(REPO, "web", "front")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from private_files import needs, private_text, present  # noqa: E402
-GITHUB = "https://github.com/dchadd427/ants-cross-platform"
+GITHUB = "https://github.com/dchadd427/ants"
 
 
 def read(*parts):
@@ -533,7 +533,7 @@ class ThePicturesAndTheFont(PageCase):
         self.assertNotIn("@import", self.page)
         self.assertNotRegex(self.page, r"<(?:img|iframe|video|audio|source)[^>]*src=\"(?:https?:)?//")
         for url in set(re.findall(r'href="(https?://[^"]+)"', self.page)):
-            self.assertTrue(url.startswith(GITHUB) or url.startswith("https://discord.gg/"), url)       # (the bar's Discord link opens in a new tab)
+            self.assertTrue(url == GITHUB or url.startswith(GITHUB + "/") or url.startswith("https://discord.gg/"), url)       # (the bar's Discord link opens in a new tab)
 
     def test_the_page_has_no_emoji_and_no_symbol_font_glyph_in_its_controls(self):
         self.assertNotRegex(self.page, "[\U0001F300-\U0001FAFF☀-➿]")

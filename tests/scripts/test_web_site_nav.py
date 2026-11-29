@@ -23,8 +23,8 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DISCORD = "https://discord.gg/WaWrXQnKPj"
 ROW = ["/", "/matches", "/mapmaker", DISCORD]
-SMALL = [("Sprites and sounds", "/asset_catalog/"), ("What’s new", "/changelog"), ("GitHub", "https://github.com/dchadd427/ants-cross-platform"),
-         ("Feedback", "https://github.com/dchadd427/ants-cross-platform/issues"), ("Legal", "/legal")]
+SMALL = [("Sprites and sounds", "/asset_catalog/"), ("What’s new", "/changelog"), ("GitHub", "https://github.com/dchadd427/ants"),
+         ("Feedback", "https://github.com/dchadd427/ants/issues"), ("Legal", "/legal")]
 sys.path.insert(0, os.path.join(REPO, "tools"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import site_pages  # noqa: E402  (the three public pages as the browser builds them once the site's hooks have written their tags)
@@ -226,7 +226,7 @@ class TheFiles(unittest.TestCase):
 STAMPS = {"@@GAME_VERSION@@": "v9.8.7", "@@BUILD_ID@@": "abc1234", "@@BUILD_DATE@@": "2026-01-02 09:30 PT"}
 # The build's time is said by the visitor's own clock (web/local_time.js): 09:30 on the Pacific coast in January is 5:30 PM in UTC, which the bar writes for a visitor whose zone is not named
 ZONES = {"America/New_York": "Jan 2, 12:30 PM", "Asia/Tokyo": "Jan 3, 2:30 AM", "Europe/Berlin": "Jan 2, 6:30 PM"}
-LINKS_OF_THE_OLD_FOOTERS = ["/", "/matches", "/asset_catalog/", "/changelog", "https://github.com/dchadd427/ants-cross-platform", "https://github.com/dchadd427/ants-cross-platform/issues", "/legal"]
+LINKS_OF_THE_OLD_FOOTERS = ["/", "/matches", "/asset_catalog/", "/changelog", "https://github.com/dchadd427/ants", "https://github.com/dchadd427/ants/issues", "/legal"]
 BAR_PAGES = ("matches", "match", "legal", "mapmaker", "shell", "admin")      # (shell: the game page)
 
 

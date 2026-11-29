@@ -45,9 +45,9 @@ Intro with a [readme link](README.md) and a [link to a document](docs/BOTS.md).
 **Rules / network:** network protocol 12: a v1.1.0 game cannot join.
 
 **Fixes:**
-- one fix
+- one fix, as the [workflow](docs/WORKFLOW.md) says
 
-**Details:** [commits](https://github.com/example/ants/compare/aaaaaaa...bbbbbbb), [workflow](docs/WORKFLOW.md)
+**Details:** [commits](https://github.com/example/ants/compare/aaaaaaa...bbbbbbb), [a document](docs/PRIVATE.md)
 
 ## v1.1.0 - 2026-01-01 - First release
 
@@ -55,11 +55,11 @@ Intro with a [readme link](README.md) and a [link to a document](docs/BOTS.md).
 - only bullet, which continues
   on a second line.
 
-**Details:** [commits](https://github.com/example/ants/compare/ccccccc...aaaaaaa), [the changelog](docs/WORKFLOW.md#the-changelog)
+**Details:** [commits](https://github.com/example/ants/compare/ccccccc...aaaaaaa)
 
 ## Older versions (v1.0.0 and before)
 
-Every release before v1.1.0 is only in the git history.
+Every release before v1.1.0 is only in the git history, as [the changelog](docs/WORKFLOW.md#the-changelog) says.
 """
 
 
@@ -68,7 +68,7 @@ def read_text(path):
         return f.read()
 
 
-GITHUB = "https://github.com/dchadd427/ants-cross-platform"
+GITHUB = "https://github.com/dchadd427/ants"
 BLOB = GITHUB + "/blob/main/"
 VOID = {"meta", "link", "img", "br", "hr", "input"}
 
@@ -192,7 +192,7 @@ class MadeUpFiles(unittest.TestCase):
 
     def test_the_template_labels_and_bullets_render(self):
         section = re.search(r'<section id="v1-2-0" class="panel">.*?</section>', self.text, re.S).group(0)
-        for label in ("For players:", "Rules / network:", "Fixes:", "Details:"):
+        for label in ("For players:", "Rules / network:", "Fixes:"):
             self.assertIn("<strong>%s</strong>" % label, section)
         self.assertEqual(section.count("<li>"), 3)                          # two player bullets and one fix
         self.assertIn("network protocol 12", section)
@@ -202,7 +202,13 @@ class MadeUpFiles(unittest.TestCase):
         self.assertIn('<a href="%sdocs/BOTS.md">link to a document</a>' % BLOB, self.text)          # a path of docs/ too
         self.assertIn('<a href="%sdocs/WORKFLOW.md">workflow</a>' % BLOB, self.text)
         self.assertIn('<a href="%sdocs/WORKFLOW.md#the-changelog">the changelog</a>' % BLOB, self.text)          # with its anchor
-        self.assertIn('href="https://github.com/example/ants/compare/aaaaaaa...bbbbbbb"', self.text)
+
+    def test_a_details_paragraph_is_left_out_whole_and_nothing_else_of_its_section(self):
+        for gone in ("Details", "compare/", "commits", "docs/PRIVATE.md"):
+            self.assertNotIn(gone, self.text)
+        section = re.search(r'<section id="v1-2-0" class="panel">.*?</section>', self.text, re.S).group(0)
+        self.assertIn("one fix", section)                                                          # (the paragraphs around it stay)
+        self.assertEqual(self.text.count("<section "), 4)
 
     def test_links_are_resolved_from_the_root_of_the_repository_and_those_that_are_not_paths_stay(self):
         md = os.path.join(self.tmp.name, "links.md")
@@ -814,7 +820,7 @@ class DockerfileBuildsThePage(unittest.TestCase):
 
     def test_the_builder_copies_the_changelog_and_the_tool_and_no_document_of_docs(self):
         self.assertEqual([l for l in self.lines if l.startswith("COPY") and "/src/changelog/" in l and "--from" not in l],
-                         ["COPY CHANGELOG.md /src/changelog/CHANGELOG.md", "COPY tools/changelog_to_html.py /src/changelog/changelog_to_html.py"])
+                         ["COPY CHANGELOG.md /src/changelog/CHANGELOG.md", "COPY tools/changelog_to_html.py export/public_changelog.py /src/changelog/"])
         self.assertEqual([l for l in self.lines if re.match(r"COPY\s+(--\S+\s+)*docs", l)], [])
 
     def test_the_runner_copies_the_page_and_the_data_file(self):
