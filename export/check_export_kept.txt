@@ -1,0 +1,56 @@
+# check_export_kept.txt: the mentions of private names that the public files of today still hold, so that the gate of the export (check_export.py --tree) refuses every NEW one.
+# A line is `PATTERN | kind, kind | why` (PATTERN: a path or a pattern of the lists of the export; kind: a name of KINDS in check_export.py). The kind of words that a line allows in the files it names
+# is allowed there and nowhere else; the gate names a line that nothing needs any more, and then the line is deleted. Nothing is added here to make a new mention pass: it is cut from the file.
+
+CHANGELOG.md | ants_server
+build_web.sh | private-doc
+docker/resolve_build_id.sh | dockerfile
+docs/BUILD_AND_RUN.md | dockerfile
+start_game.bat | site-page
+start_game.sh | site-page
+tests/data/lobby_messages.txt | private-path
+tests/scripts/private_files.py | dockerfile, site-page
+tests/scripts/test_cmake_paths.py | private-test
+tests/scripts/test_cmake_version.py | ants_server
+tests/scripts/test_library_guard.py | private-tool
+tests/scripts/test_lvl_core.py | dockerfile, nginx/stack
+tests/scripts/test_map_atlas.py | dockerfile, nginx/stack
+tests/scripts/test_portable_paths.py | site-page
+tests/scripts/test_private_files.py | dockerfile, site-page, nginx/stack
+tests/scripts/test_source_portability.py | server-source-path, ants_server
+tests/scripts/test_start_game.sh | site-page
+tests/scripts/test_web_app_manifest.py | dockerfile, site-page, private-tool, nginx/stack, private-path
+tests/scripts/test_web_aspect_default.py | site-page
+tests/scripts/test_web_buttons.py | private-doc, site-page, private-tool
+tests/scripts/test_web_countdown.py | dockerfile, nginx/stack
+tests/scripts/test_web_game.py | dockerfile, private-doc, site-page, private-tool, private-path
+tests/scripts/test_web_game_bar.py | dockerfile, private-doc, site-page, nginx/stack
+tests/scripts/test_web_game_menu.py | dockerfile, site-page, nginx/stack
+tests/scripts/test_web_hud_fullscreen.py | dockerfile, nginx/stack
+tests/scripts/test_web_local_time.py | dockerfile, nginx/stack
+tests/scripts/test_web_map_files.py | dockerfile, nginx/stack
+tests/scripts/test_web_mapmaker.py | dockerfile, site-page, nginx/stack
+tests/scripts/test_web_mapmaker_fill.py | dockerfile
+tests/scripts/test_web_mapmaker_play.py | dockerfile, site-page, nginx/stack, private-path
+tests/scripts/test_web_p2p.py | dockerfile, site-page, private-tool, nginx/stack
+tests/scripts/test_web_player_name.py | site-page
+tests/scripts/test_web_replay.py | dockerfile, site-page, nginx/stack, private-path
+tests/scripts/test_web_replay_open.py | site-page
+tests/scripts/test_web_shapes.py | dockerfile, site-page, nginx/stack
+tests/scripts/test_web_touch_keys.py | dockerfile, nginx/stack
+tests/scripts/test_web_update_notice.py | dockerfile, private-doc, site-page, nginx/stack, private-path
+tests/scripts/test_web_wake_lock.py | dockerfile, private-tool, nginx/stack
+tests/scripts/web_aspect_check.py | dockerfile, site-page, nginx/stack
+tests/scripts/web_aspect_key_check.js | site-page
+tests/scripts/web_game_bar_check.js | private-doc, site-page
+tests/scripts/web_live_rig.py | site-page
+tests/scripts/web_mapmaker_address_check.js | private-doc
+tests/scripts/web_mapmaker_browser.py | dockerfile, nginx/stack
+tests/scripts/web_mapmaker_browser_foot.py | private-doc
+tests/scripts/web_mapmaker_focus_browser.py | site-page
+tests/scripts/web_mapmaker_mine_check.js | site-page
+tests/scripts/web_player_name_check.js | private-doc
+tests/scripts/web_replay_check.js | dockerfile, nginx/stack
+tests/scripts/web_update_notice_check.js | private-doc
+tools/map_atlas.py | dockerfile
+tools/map_previews.py | private-tool

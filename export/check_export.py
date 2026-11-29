@@ -1,20 +1,33 @@
 #!/usr/bin/env python3
-"""Lists the PUBLIC text files (export/allowlist.txt, minus export/private.txt) that name something private: the check of the words that must not read in the public tree.
+"""Two checks of the words that must not read in the public tree, and the gate of the tree that the export makes.
 
-    export/check_export.py [--repo DIR] [--list] [--tsv FILE] [--strict] [--links]
+    export/check_export.py [--repo DIR] [--list] [--tsv FILE] [--strict] [--links]                      the report of this repository (below)
+    export/check_export.py [--repo DIR] [--kept FILE] [--tree DIR] [--history DIR]                      the gate of an exported tree and its history (the end of this text)
 
-The scan of words is REPORT ONLY: it prints a summary and exits 0, however many files it finds, until the changes that cut the crossings have brought the count to zero (export/README.md,
-"The scan of words"); then --strict, which exits 1 when anything is found, becomes the gate of the export. With --links it also runs the check of the links, and that one is not report only: it reads every markdown file of the tree that the export
-makes (the overlay files at their public names, and CHANGELOG.md as public_changelog.py makes it) and exits 1 when a relative link names a file or a heading that this tree does not have, when
-README.md does not reach a document of docs/, or when the changelog's newest release is not the file VERSION. The scan of words reads that text too.
+THE REPORT lists the PUBLIC text files (export/allowlist.txt, minus export/private.txt) that name something private. It is REPORT ONLY: it prints a summary and exits 0, however many files it finds,
+until the changes that cut the crossings have brought the count to zero (export/README.md, "The scan of words"); --strict, which exits 1 when anything is found, would then be the gate. The gate of the export
+is the other command, which keeps the files of today's count in a list (export/check_export_kept.txt) and refuses everything new. With --links the report also runs the check of the links, and that one is not
+report only: it reads every markdown file of the tree that the export makes (the overlay files at their public names, and CHANGELOG.md as public_changelog.py makes it) and exits 1 when a relative link names a
+file or a heading that this tree does not have, when README.md does not reach a document of docs/, or when the changelog's newest release is not the file VERSION. The scan of words reads that text too.
 For every tracked text file that classify.py puts on the public list it counts the mentions of private headers and targets, private paths, private documents, private web files,
 private tools, the site's half of the seam (its folder, the Map Maker's part of it and the tests that read them), the program ants_server, nginx and the stack, and private test targets (KINDS). --list prints one row for every file (area, file, hits, kinds, examples); --tsv writes the
 same rows to a file. Extend KINDS when a new private name appears.
+
+THE GATE reads a folder that holds the exported tree (--tree: the first export's result, the tree of a release, the dry run's tree) and the history of a git repository (--history: every commit that any
+branch has), and exits 1 with a line for each finding when it holds any of these (nothing is repaired: the cause is in this repository, and the export is made again):
+  - a path that the list of public files (export/classify.py, with the overlay at its public names) does not give, a path of FORBIDDEN_PATHS (the folder export/, the container files, the game server's folders and
+    the other private folders), or a file of that list that is missing; in the history: any path that was ever added, changed or removed under such a name
+  - a word of KINDS in a text file, except the mentions that the kept list allows: `PATTERN | kind, kind | why` per line (the patterns are those of the lists; a kind is a name of KINDS), which are the mentions of
+    today that are not cut yet. A line that nothing needs any more is named at the end (delete it); a new mention, or a new kind in a file, is a finding
+  - a string that looks like a secret (SECRETS: a token, a key block, a webhook address, a variable of the password manager, the value of a variable named SECRET, TOKEN or PASSWORD), in the files and in every
+    line that any commit of the history added; only its first letters and its length are printed
+  - a problem of the links (the same check as --links, on the folder: a link that lands nowhere, a document that README.md does not reach, a changelog whose newest release is not the file VERSION)
 """
 import argparse
 import collections
 import os
 import re
+import subprocess
 import sys
 import urllib.parse
 
@@ -78,15 +91,24 @@ def public_names(repo, allow, private):
 def check_links(repo, allow, private):
     """The findings of the links of the exported tree: [(file, line, text)]. A relative link in a markdown file must name a file of that tree (a folder: one with files in it, or a
     README.md), a link with a heading must name a real heading of a markdown file, and README.md must reach every document of docs/ by relative links."""
+    names = public_names(repo, allow, private)
+    version = None
+    if 'CHANGELOG.md' in names and 'CHANGELOG.md' in DERIVED and os.path.isfile(os.path.join(repo, 'VERSION')):
+        with open(os.path.join(repo, 'VERSION'), encoding='utf-8') as fh:
+            version = fh.read().strip()
+    return links_problems(set(names), lambda name: exported_text(repo, names[name]), version)
+
+
+def links_problems(names, read, version):
+    """The findings of the links of a tree whose files are `names` (public names), whose text `read(name)` gives; `version` (the file VERSION's line, or None) is what the newest release of the changelog must be."""
     sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'tools'))
     import check_hygiene as H  # noqa: E402  (the tool that the exported tree runs too: one reading of links and headings)
-    names = public_names(repo, allow, private)
     folders = {name.rsplit('/', 1)[0] for name in names if '/' in name}
     texts, anchors, edges, out = {}, {}, {}, []
 
     def text_of(name):
         if name not in texts:
-            texts[name] = exported_text(repo, names[name])
+            texts[name] = read(name)
         return texts[name]
 
     def anchors_of(name):
@@ -117,10 +139,8 @@ def check_links(repo, allow, private):
                     continue
                 if anchor and path in names and path.endswith('.md') and anchor not in anchors_of(path):
                     out.append((name, n, 'the link to %s#%s names no heading of the exported page' % (path, anchor)))
-    if 'CHANGELOG.md' in names and 'CHANGELOG.md' in DERIVED and os.path.isfile(os.path.join(repo, 'VERSION')):
+    if version is not None and 'CHANGELOG.md' in names:
         top = re.search(r'^## v(\d+\.\d+\.\d+)\b', text_of('CHANGELOG.md'), re.M)
-        with open(os.path.join(repo, 'VERSION'), encoding='utf-8') as fh:
-            version = fh.read().strip()
         if not top or top.group(1) != version:
             out.append(('CHANGELOG.md', 0, 'the newest release of the exported changelog is %s, not the file VERSION (%s): a release that has only lines for operators is left out there, so it needs a line for players' % ('v' + top.group(1) if top else 'none', version)))
     seen, todo = {'README.md'}, ['README.md']
@@ -137,31 +157,242 @@ def check_links(repo, allow, private):
     return out
 
 
+def is_scanned(f):
+    """Whether the scan of words reads this public name (a text file that is not one of the big data folders)."""
+    base = os.path.basename(f)
+    return not f.startswith(SKIP_PREFIX) and (os.path.splitext(f)[1].lower() in TEXT or base in ('LICENSE', 'VERSION', 'CMakeLists.txt', 'CODEOWNERS'))
+
+
+def words_in(text):
+    """(how many times each kind of KINDS reads in the text {kind: n}, examples) for the kinds that read in it."""
+    found = collections.OrderedDict()
+    examples = []
+    for k, rx in KINDS.items():
+        ms = list(rx.finditer(text))
+        if ms:
+            found[k] = len(ms)
+            examples += sorted({m.group(0) for m in ms})[:2]
+    return found, examples
+
+
 def scan(repo, allow, private):
     """(public text file count, rows): a row for every public text file that names something private: (area, file, hits, 'kind=n;kind=n', examples)."""
     pub = C.classify(C.tracked_files(repo), allow, private)[0]
     rows = []
     scanned = 0
     for f in pub:
-        base = os.path.basename(f)
-        if f.startswith(SKIP_PREFIX) or not (os.path.splitext(f)[1].lower() in TEXT or base in ('LICENSE', 'VERSION', 'CMakeLists.txt', 'CODEOWNERS')):
+        if not is_scanned(f):
             continue
         try:
             text = exported_text(repo, f)
         except OSError:
             continue
         scanned += 1
-        found = collections.OrderedDict()
-        examples = []
-        for k, rx in KINDS.items():
-            ms = list(rx.finditer(text))
-            if ms:
-                found[k] = len(ms)
-                examples += sorted({m.group(0) for m in ms})[:2]
+        found, examples = words_in(text)
         if found:
             rows.append((area(f), f, sum(found.values()), ';'.join('%s=%d' % kv for kv in found.items()), ' | '.join(dict.fromkeys(examples))[:140]))
     rows.sort()
     return scanned, rows
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# The gate of the exported tree and its history (the end of the text at the top): the first export, the export of a release and the dry run run it, and none of them goes on when it finds anything.
+
+FORBIDDEN_PATHS = collections.OrderedDict([       # paths that no exported tree has and no commit of its history ever touched, whatever the two lists say: a second reading of the lists, by name
+    ('export-folder', re.compile(r'^export/')),
+    ('container-files', re.compile(r'(?:^|/)(?:Dockerfile[^/]*|docker-compose[^/]*|\.dockerignore)$|^docker/(?!resolve_build_id\.sh$)')),
+    ('hub', re.compile(r'^hub/')),
+    ('server-libraries', re.compile(r'^(?:src|include)/ants_(?:server|ctl|db|history|thumb)/|^third_party/sqlite')),
+    ('server-tests', re.compile(r'^tests/(?:test_server|test_db|test_ctl|test_app_server|suites_server\.sh)')),
+    ('site-folders', re.compile(r'^(?:web/home/|web/site/|imgconv/|ai_skills/|docs/private/)')),
+    ('private-hooks', re.compile(r'(?:^|/)private\.cmake$|_private\.(?:py|sh)$')),
+    ('private-data', re.compile(r'^tests/data/bot_names_blocklist')),
+    ('private-tools', re.compile(r'^tools/(?:web_without_docker|changelog_to_html|seo_files|map_pages|make_ai_skills|image_files_diff|image_manifest|link_inputs|relink_outputs|front_page_art|ant_models)')),
+])
+SECRETS = collections.OrderedDict([               # strings that look like a secret: a value, never the name of a setting (the name `ANTS_SERVER_SECRET` in a document is fine, a value after it is not)
+    ('github-token', re.compile(r'\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}')),
+    ('aws-key', re.compile(r'\bAKIA[0-9A-Z]{16}\b')),
+    ('slack-token', re.compile(r'\bxox[abprs]-[A-Za-z0-9-]{10,}')),
+    ('private-key', re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----')),
+    ('webhook', re.compile(r'https?://(?:(?:discord|discordapp)\.com/api/webhooks/\d+/[\w-]+|hooks\.slack\.com/services/\S+)|/api/stacks/webhooks/[0-9a-fA-F-]{16,}')),
+    ('password-manager', re.compile(r'\bBW_[A-Z][A-Z_]{2,}\b')),
+    ('secret-value', re.compile(r'\b[A-Z][A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|API_KEY)[ \t]*[=:][ \t]*["\']?[A-Za-z0-9+/_.-]{12,}')),
+])
+SECRET_FREE = {'private-key': ('third_party/mbedtls/',)}     # kinds that read in the files of a vendored library as names of its constants (PEM headers of its parser)
+ALL_SECRETS = re.compile('|'.join('(?:%s)' % rx.pattern for rx in SECRETS.values()))
+KEPT_FILE = os.path.join(HERE, 'check_export_kept.txt')
+Finding = collections.namedtuple('Finding', 'kind path detail')
+
+
+def read_kept(path):
+    """The kept list: [(pattern, regex, kinds)] of a file of lines `PATTERN | kind, kind | why`. A missing file is an empty list; a line that does not parse, or names a kind that KINDS does not have, is a ValueError."""
+    out = []
+    if not os.path.isfile(path):
+        return out
+    with open(path, encoding='utf-8') as fh:
+        for n, raw in enumerate(fh, 1):
+            line = raw.strip()
+            if not line or line.startswith('#'):
+                continue
+            parts = [p.strip() for p in line.split('|', 2)]
+            kinds = [k.strip() for k in parts[1].split(',')] if len(parts) > 1 else []
+            if not parts[0] or not kinds or not all(kinds):
+                raise ValueError('%s:%d: a kept line is `PATTERN | kind, kind | why`' % (path, n))
+            unknown = [k for k in kinds if k not in KINDS]
+            if unknown:
+                raise ValueError('%s:%d: no such kind of words: %s' % (path, n, ', '.join(unknown)))
+            out.append((parts[0], C.glob_to_regex(parts[0]), set(kinds)))
+    return out
+
+
+def tree_files(tree):
+    """The files of a folder, as paths with '/', without its .git."""
+    out = []
+    for root, dirs, names in os.walk(tree):
+        dirs[:] = sorted(d for d in dirs if d != '.git')
+        out.extend(os.path.relpath(os.path.join(root, n), tree).replace(os.sep, '/') for n in sorted(names) if not (root == tree and n == '.git'))
+    return out
+
+
+def forbidden_kind(path):
+    """The name of the class of FORBIDDEN_PATHS that this path is in, or None."""
+    return next((k for k, rx in FORBIDDEN_PATHS.items() if rx.search(path)), None)
+
+
+def secrets_in(path, text):
+    """[(kind, text)] of the strings that look like a secret in the text of a file with this name."""
+    out = []
+    if not ALL_SECRETS.search(text):
+        return out
+    for kind, rx in SECRETS.items():
+        if path.startswith(SECRET_FREE.get(kind, ())):
+            continue
+        out.extend((kind, m.group(0)) for m in rx.finditer(text))
+    return out
+
+
+def redacted(s):
+    return '%s... (%d characters)' % (s[:4], len(s))
+
+
+def read_text(full):
+    """The text of a file, or None for a file that is not text (a NUL byte in its first 8 KB)."""
+    with open(full, 'rb') as fh:
+        head = fh.read(8192)
+        return None if b'\0' in head else (head + fh.read()).decode('utf-8', 'replace')
+
+
+def check_tree(tree, repo, allow, private, kept):
+    """The findings of the folder `tree`, which holds the exported tree of the checkout `repo` (its two lists, its overlay): [Finding]. `kept` is read_kept's list. Also returns the lines of the kept list that
+    nothing in the tree needed (the second value: [pattern])."""
+    expected = public_names(repo, allow, private)
+    files = tree_files(tree)
+    out, texts = [], {}
+    for f in files:
+        kind = forbidden_kind(f)
+        if kind:
+            out.append(Finding('path', f, 'a path of the class %s: the exported tree has none' % kind))
+        elif f not in expected:
+            out.append(Finding('path', f, 'not a file of the public list (export/classify.py --list public)'))
+    present = set(files)
+    out.extend(Finding('missing', f, 'a file of the public list that the tree does not have') for f in sorted(set(expected) - present))
+    used = set()
+    for f in files:
+        try:
+            text = read_text(os.path.join(tree, *f.split('/')))
+        except OSError as error:
+            out.append(Finding('path', f, 'cannot be read: %s' % error))
+            continue
+        if text is None:
+            continue
+        texts[f] = text
+        if is_scanned(f):
+            found, examples = words_in(text)
+            for k in found:
+                allowed = [i for i, (_p, rx, kinds) in enumerate(kept) if rx.match(f) and k in kinds]
+                used.update(allowed)
+                if not allowed:
+                    out.append(Finding('words', f, '%s (%d): %s' % (k, found[k], ' | '.join(e for e in examples if KINDS[k].search(e))[:100])))
+        out.extend(Finding('secret', f, '%s: %s' % (k, redacted(m))) for k, m in secrets_in(f, text))
+    version = texts['VERSION'].strip() if 'VERSION' in texts else None
+    out.extend(Finding('links', '%s%s' % (f, ':%d' % n if n else ''), why) for f, n, why in links_problems(present, lambda name: texts.get(name, ''), version))
+    return out, [kept[i][0] + ' | ' + ', '.join(sorted(kept[i][2])) for i in range(len(kept)) if i not in used]
+
+
+def history_paths(git_dir):
+    """Every path that any commit of the repository touched, once, as git gives it with -z (no quoting)."""
+    done = subprocess.run(['git', '-C', git_dir, 'log', '--all', '--name-only', '-z', '--no-renames', '--format='], capture_output=True)
+    if done.returncode != 0:
+        raise RuntimeError('git log failed in %s: %s' % (git_dir, done.stderr.decode('utf-8', 'replace').strip()))
+    return sorted({p.decode('utf-8', 'replace') for p in done.stdout.split(b'\0') if p})
+
+
+def first_commit_of(git_dir, path):
+    """The short name of the newest commit that touched the path (for the message of a finding)."""
+    done = subprocess.run(['git', '-C', git_dir, 'log', '--all', '-1', '--format=%h', '--no-renames', '--', path], capture_output=True, text=True)
+    return done.stdout.strip() or '?'
+
+
+def check_history(git_dir, repo, allow, private):
+    """(the findings, the number of commits) of the whole history of the git repository at `git_dir` (every commit of every branch and tag): a path that was ever touched and is forbidden or not of the public list, and a
+    line that a commit added and that looks like a secret. The findings are [Finding]."""
+    expected = public_names(repo, allow, private)
+    proc = subprocess.Popen(['git', '-C', git_dir, '-c', 'core.quotepath=false', 'log', '--all', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--format=%x01%H'],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out, seen, commit, path, commits = [], set(), '', None, 0
+    for raw in proc.stdout:
+        line = raw.decode('utf-8', 'replace').rstrip('\n')
+        if line.startswith('\x01'):
+            commit = line[1:9]
+            commits += 1
+        elif line.startswith('diff --git '):
+            rest = line[len('diff --git a/'):]                      # no renames: the line is `a/X b/X`, so X is the first half (None: a name that git quotes, which only the skip of a vendored library needs)
+            half = (len(rest) - 3) // 2
+            path = rest[:half] if '"' not in line and rest[half:half + 3] == ' b/' and rest[half + 3:] == rest[:half] else None
+        elif line.startswith('+') and not line.startswith('+++ ') and ALL_SECRETS.search(line):
+            for kind, found in secrets_in(path or '', line):
+                key = (path, kind, found)
+                if key not in seen:
+                    seen.add(key)
+                    out.append(Finding('history-secret', path or '?', 'commit %s added %s: %s' % (commit, kind, redacted(found))))
+    proc.stdout.close()
+    error = proc.stderr.read().decode('utf-8', 'replace').strip()
+    if proc.wait() != 0:
+        raise RuntimeError('git log failed in %s: %s' % (git_dir, error))
+    for p in history_paths(git_dir):
+        kind = forbidden_kind(p)
+        if kind:
+            out.append(Finding('history-path', p, 'commit %s touched a path of the class %s' % (first_commit_of(git_dir, p), kind)))
+        elif p not in expected and not C.in_list(allow, p):
+            out.append(Finding('history-path', p, 'commit %s touched a path that is not on the public list' % first_commit_of(git_dir, p)))
+    return out, commits
+
+
+def gate(args, allow, private):
+    """The gate (--tree, --history): prints the findings and returns the exit status, 1 when there is any."""
+    findings, notes = [], []
+    try:
+        kept = read_kept(args.kept)
+        if args.tree:
+            found, stale = check_tree(os.path.abspath(args.tree), os.path.abspath(args.repo), allow, private, kept)
+            findings += found
+            notes += ['the kept list has a line that nothing needs (delete it): %s' % line for line in stale]
+            notes.append('the tree %s: %d files read' % (args.tree, len(tree_files(args.tree))))
+        if args.history:
+            found, commits = check_history(os.path.abspath(args.history), os.path.abspath(args.repo), allow, private)
+            findings += found
+            notes.append('the history of %s: %d commits read' % (args.history, commits))
+    except (ValueError, RuntimeError) as error:
+        print('check_export: %s' % error, file=sys.stderr)
+        return 2
+    for f in sorted(findings, key=lambda f: (f.kind, f.path))[:300]:
+        print('%-15s %s: %s' % (f.kind, f.path, f.detail))
+    if len(findings) > 300:
+        print('... and %d more' % (len(findings) - 300))
+    for note in notes:
+        print('note: ' + note)
+    print('export gate: %d finding(s)' % len(findings))
+    return 1 if findings else 0
 
 
 def main(argv=None):
@@ -172,9 +403,14 @@ def main(argv=None):
     ap.add_argument('--list', action='store_true', help='print one row for every file that names something private')
     ap.add_argument('--tsv', help='write the rows to this file')
     ap.add_argument('--links', action='store_true', help='also check the links of the exported tree (exit 1 on a problem: this one is not report only)')
-    ap.add_argument('--strict', action='store_true', help='exit 1 when any public text file names something private (the gate of the export; off until the count is zero)')
+    ap.add_argument('--strict', action='store_true', help='exit 1 when any public text file names something private (off: the gate of the export is --tree)')
+    ap.add_argument('--tree', help='the gate: the folder that holds the exported tree (exit 1 on a finding)')
+    ap.add_argument('--history', help='the gate: the git repository whose whole history is read (exit 1 on a finding); with --tree, both')
+    ap.add_argument('--kept', default=KEPT_FILE, help='the kept list of the gate (default: export/check_export_kept.txt)')
     args = ap.parse_args(argv)
     allow, private = C.read_list(args.allow), C.read_list(args.private)
+    if args.tree or args.history:
+        return gate(args, allow, private)
     broken = []
     if args.links:
         broken = check_links(args.repo, allow, private)

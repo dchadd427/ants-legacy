@@ -292,10 +292,21 @@ class TheStagedWorkflow(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(REPO, "export", "dry_run.sh")))
         self.assertTrue(os.path.isfile(os.path.join(REPO, "export", "make_tree.py")))
         script = read(os.path.join(REPO, "export", "dry_run.sh"))
-        for needle in ("python3 export/classify.py", "python3 export/check_export.py --links", 'python3 export/make_tree.py "$tree" --git', "./run_tests.sh --fast"):
+        steps = ("python3 export/classify.py", "python3 export/check_export.py --links", 'python3 export/make_tree.py "$tree" --git', "python3 export/sync.py --release", "python3 tests/scripts/test_export_first.py",
+                 "python3 tests/scripts/test_export_sync.py", "./run_tests.sh --fast")
+        for needle in steps:
             self.assertIn(needle, script)
-        commands = [script.index("\n" + needle) for needle in ("python3 export/classify.py", "python3 export/check_export.py --links", 'python3 export/make_tree.py "$tree" --git', "./run_tests.sh --fast")]
-        self.assertEqual(commands, sorted(commands), "the lists, then the links, then the tree, then its quick tier")
+        commands = [script.index("\n" + needle) for needle in steps]
+        self.assertEqual(commands, sorted(commands), "the lists, then the links, then the tree, then the release made from it, then the export's own tests, then the tree's quick tier")
+        self.assertIn("--dry-run", script[script.index("python3 export/sync.py --release"):].split("\n")[0], "the release is made in a throwaway clone: nothing is left behind")
+
+    def test_the_dry_run_has_git_filter_repo_and_requires_it(self):
+        """The first export's test is skipped where git filter-repo is not installed; this job is where it must run, so it installs the package and says that the test must not be skipped."""
+        for name, workflow in WORKFLOWS:
+            with self.subTest(name):
+                block = "\n".join(code_lines(workflow, "export_dry_run"))
+                self.assertRegex(block, r"apt-get install .* git-filter-repo\b")
+                self.assertIn('ANTS_REQUIRE_FILTER_REPO: "1"', block)
 
     def test_the_legs_run_only_the_parts_of_this_repository_and_the_scripts_leg_runs_every_part_of_the_server_script(self):
         block = "\n".join(STAGED.job_block("linux_tests"))
