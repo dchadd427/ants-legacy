@@ -22,8 +22,8 @@ from . import config
 
 AUTHORIZE = "https://discord.com/oauth2/authorize"
 API = "https://discord.com/api/v10"
-USER_AGENT = "AntsHub/1 (+https://github.com/dchadd427/ants-cross-platform)"       # (Discord's front door turns away a client that names none)
-BOT_USER_AGENT = "DiscordBot (https://github.com/dchadd427/ants-cross-platform, 1)"  # (the form that Discord asks of a client that speaks with a bot's token)
+USER_AGENT = "AntsHub/1 (+https://github.com/dchadd427/ants)"       # (Discord's front door turns away a client that names none)
+BOT_USER_AGENT = "DiscordBot (https://github.com/dchadd427/ants, 1)"  # (the form that Discord asks of a client that speaks with a bot's token)
 NUMBER = re.compile(r"[0-9]{1,4}(?:\.[0-9]{1,6})?\Z")           # a rate-limit header or field: a small plain number
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,512}\Z")           # an access token is a plain word: one that is not is not Discord's, and is never put in a header
 AVATAR = re.compile(r"(?:a_)?[0-9a-f]{32}\Z")                      # the short code of a profile picture: 32 hex digits, and `a_` before them for an animated one (its .png is the still picture)
