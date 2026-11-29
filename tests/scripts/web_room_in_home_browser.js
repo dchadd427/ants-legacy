@@ -4,8 +4,8 @@
 // also after a failure.
 //   1. at 1920 x 1080, 1600 x 900, 1366 x 768 and 1280 x 800: a host makes a room (Quick host, Invite only), a guest joins by the link, a Medium bot sits in the third color: the page does not scroll (the document is no taller or wider than
 //      the window), the room panel holds everything (nothing inside it scrolls, nothing is cut off), every control of the room is in the window, and the chat dock is under it with the room's tab: a line of the room is in the room's tab, a line of
-//      Home's chat in the other; the games' list is not drawn, the players' list is. The Rules sheet: for the host it is in the window with Done reachable, the page behind it takes no press and the switches work (who can join, Fog of War,
-//      Direct connection); for the guest it shows what the host set and takes no press on the first two; Done gives the focus back to the Rules button. The room with Fog of War on fits too, and START is 44 px high;
+//      Home's chat in the other; the games' list is not drawn, the players' list is. The Rules sheet: for the host it is in the window with Done reachable, the page behind it takes no press and the switches work (who can join, Fog of War);
+//      for the guest it shows what the host set and takes no press; Done gives the focus back to the Rules button. The room with Fog of War on fits too, and START is 44 px high;
 //   2. Ready: the guest's big button is their READY, the host has START; START of the host is off with the line that names whose Ready it waits for until the guest presses READY, then it is on and the line says that everyone is ready; the host
 //      changes the map and the marks stay; the guest takes the mark back and START is off again; the bot and the host show Ready by themselves; a guest's START says that it waits for the host;
 //   3. a window lower than the room needs (1366 x 650): the page does not scroll, the room's panel scrolls inside itself and START stays in view;
@@ -227,7 +227,7 @@ const MEASURE = '(function () {' +
 const measure = (page) => page.eval(MEASURE);
 const SHEET = '(function () { var b = document.getElementById("rules-box").getBoundingClientRect(), d = document.getElementById("rules-done").getBoundingClientRect(), shown = !document.getElementById("rules").hidden && b.width > 0;' +
     ' var sw = function (id) { var e = document.getElementById(id); return e ? { off: !!e.disabled, on: e.getAttribute("aria-checked") === "true", w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) } : null; };' +
-    ' return { shown: shown, fits: b.left >= 0 && b.right <= innerWidth + 0.5 && b.top >= 0 && b.bottom <= innerHeight + 0.5, done: d.width > 0 && d.bottom <= innerHeight && d.top >= 0, noScroll: document.documentElement.scrollWidth <= innerWidth, vis: [].map.call(document.querySelectorAll(".vbtn"), function (e) { return { text: e.textContent, off: !!e.disabled, on: e.getAttribute("aria-pressed") === "true" }; }), fog: sw("fg-switch"), direct: sw("dr-switch"), state: document.getElementById("rules-state").textContent, pageInert: document.getElementById("lobby").hasAttribute("inert") }; })()';
+    ' return { shown: shown, fits: b.left >= 0 && b.right <= innerWidth + 0.5 && b.top >= 0 && b.bottom <= innerHeight + 0.5, done: d.width > 0 && d.bottom <= innerHeight && d.top >= 0, noScroll: document.documentElement.scrollWidth <= innerWidth, vis: [].map.call(document.querySelectorAll(".vbtn"), function (e) { return { text: e.textContent, off: !!e.disabled, on: e.getAttribute("aria-pressed") === "true" }; }), fog: sw("fg-switch"), state: document.getElementById("rules-state").textContent, pageInert: document.getElementById("lobby").hasAttribute("inert") }; })()';
 // the Rules sheet as the browser laid it out (it is a card over the page; a sheet from the bottom on a phone)
 const text = (page, selector) => page.eval('(function () { var e = document.querySelector(' + JSON.stringify(selector) + '); return e ? e.textContent : null; })()');
 
@@ -372,11 +372,11 @@ async function main() {
         check('the room, ' + at + ': the chat box has two tabs, Ants & Uncles and Room', JSON.stringify(tabs) === JSON.stringify(['Ants & Uncles', 'Room']), JSON.stringify(tabs));
         await hostPage.shot('room_' + at + '_host');
         await guestPage.shot('room_' + at + '_guest');
-        // The Rules sheet (docs/private/PLAY_IN_BROWSER_HOME.md "Your room"): a card over the page that holds who can join, Fog of War and Direct connection. The host's controls work; a guest reads them, and Direct connection is theirs.
+        // The Rules sheet (docs/private/PLAY_IN_BROWSER_HOME.md "Your room"): a card over the page that holds who can join and Fog of War. The host's controls work; a guest reads them.
         await hostPage.press('#rules-open');
         await hostPage.waitFor('the sheet opens', '!document.getElementById("rules").hidden', 3000);
         const hs = await hostPage.eval(SHEET);
-        check('the Rules sheet, ' + at + ', the host: it is in the window with Done reachable, the page behind it takes no press, the switches work (who can join, Fog of War, Direct connection)', hs.shown && hs.fits && hs.done && hs.noScroll && hs.pageInert && hs.vis.length === 2 && hs.vis.every((v) => !v.off) && hs.fog && !hs.fog.off && hs.direct && !hs.direct.off && hs.fog.w >= 40 && hs.fog.h >= 24, JSON.stringify(hs));
+        check('the Rules sheet, ' + at + ', the host: it is in the window with Done reachable, the page behind it takes no press, the switches work (who can join, Fog of War)', hs.shown && hs.fits && hs.done && hs.noScroll && hs.pageInert && hs.vis.length === 2 && hs.vis.every((v) => !v.off) && hs.fog && !hs.fog.off && hs.fog.w >= 40 && hs.fog.h >= 24, JSON.stringify(hs));
         check('the Rules sheet, ' + at + ': the host\'s room is invite only (the room was made so), and the button says so', hs.vis.find((v) => v.text === 'Invite only').on === true && /Invite only/.test(hs.state), JSON.stringify(hs.state));
         await hostPage.press('.vbtn', 'Public');
         await hostPage.waitFor('the room is public', '/^Public/.test(document.getElementById("rules-state").textContent)', 5000);
@@ -390,7 +390,7 @@ async function main() {
         await guestPage.waitFor('the sheet opens', '!document.getElementById("rules").hidden', 3000);
         await guestPage.waitFor('the guest is told that fog is on', 'document.getElementById("fg-switch").getAttribute("aria-checked") === "true" && /Fog/.test(document.getElementById("rules-state").textContent)', 8000);
         const gs0 = await guestPage.eval(SHEET);
-        check('the Rules sheet, ' + at + ', the guest: it reads the room (who can join and Fog of War show what the host set, and take no press) and Direct connection is the guest\'s own', gs0.shown && gs0.fits && gs0.done && gs0.vis.every((v) => v.off) && gs0.vis.find((v) => v.text === 'Public').on === true && gs0.fog.off && gs0.fog.on === true && !gs0.direct.off, JSON.stringify(gs0));
+        check('the Rules sheet, ' + at + ', the guest: it reads the room (who can join and Fog of War show what the host set, and take no press)', gs0.shown && gs0.fits && gs0.done && gs0.vis.every((v) => v.off) && gs0.vis.find((v) => v.text === 'Public').on === true && gs0.fog.off && gs0.fog.on === true, JSON.stringify(gs0));
         await guestPage.shot('rules_' + at + '_guest');
         await hostPage.press('#rules-done');
         await guestPage.press('#rules-done');
@@ -524,7 +524,7 @@ async function main() {
         await page.press('#rules-open');
         await page.waitFor('the Rules sheet opens', '!document.getElementById("rules").hidden', 3000);
         const sh = await page.eval(SHEET);
-        check('phone ' + at + ': the Rules sheet is in the window (nothing scrolls sideways), Done is reachable, the switches are 44 px high or more, and the page behind it takes no press', sh.shown && sh.fits && sh.done && sh.noScroll && sh.pageInert && sh.fog && sh.fog.h >= 36 && sh.direct && sh.direct.h >= 36, JSON.stringify(sh));
+        check('phone ' + at + ': the Rules sheet is in the window (nothing scrolls sideways), Done is reachable, the switches are 44 px high or more, and the page behind it takes no press', sh.shown && sh.fits && sh.done && sh.noScroll && sh.pageInert && sh.fog && sh.fog.h >= 36, JSON.stringify(sh));
         await page.shot('phone_' + at + '_rules');
         await page.press('#rules-done');
         await page.waitFor('the sheet closes', 'document.getElementById("rules").hidden', 3000);

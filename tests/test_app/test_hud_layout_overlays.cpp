@@ -1317,18 +1317,17 @@ void test_alliance_answers(const assets::AssetArchive&) {
 void test_connections_overlay(const assets::AssetArchive& arc) {
     std::printf("[hud] the list of connections in a match\n");
     std::array<CountdownSeat, 4> seats{};
-    seats[0] = CountdownSeat{true, false, "Juniper", net::PeerLink::None, 38, true};
-    seats[1] = CountdownSeat{true, false, "Sam", net::PeerLink::Direct, 24, true};
-    seats[2] = CountdownSeat{true, false, "Maple", net::PeerLink::Relay, 236, true};
-    seats[3] = CountdownSeat{true, true, "Pip (bot, Hard)", net::PeerLink::None, -1, false};
+    seats[0] = CountdownSeat{true, false, "Juniper", 38, true};
+    seats[1] = CountdownSeat{true, false, "Sam", 24, true};
+    seats[2] = CountdownSeat{true, false, "Maple", 236, true};
+    seats[3] = CountdownSeat{true, true, "Pip (bot, Hard)", -1, false};
     const std::vector<ConnectionRow> rows = connection_rows(seats, 0);
     check(rows.size() == 4, "connections: a row for each color that plays");
     check(rows.size() == 4 && rows[0].name == "Juniper (you)" && rows[0].tag == "server" && rows[0].ping == "38 ms" && rows[0].color.g == 240, "connections: your own row is your ping to the server, green under 80 ms");
-    check(rows.size() == 4 && rows[1].tag == "direct" && rows[1].ping == "24 ms" && rows[2].tag == "relay" && rows[2].ping == "236 ms" && rows[2].color.r == 255 && rows[2].color.g == 149, "connections: another person's row is the channel's round trip, red from 150 ms");
+    check(rows.size() == 4 && rows[1].tag == "server" && rows[1].ping == "24 ms" && rows[2].tag == "server" && rows[2].ping == "236 ms" && rows[2].color.r == 255 && rows[2].color.g == 149, "connections: another person's row is that person's round trip to the server, red from 150 ms");
     check(rows.size() == 4 && rows[3].name == "Pip" && rows[3].tag == "bot, Hard" && rows[3].ping.empty() && rows[3].color.r == 168, "connections: a computer player has its level and no number, in gray");
     std::array<CountdownSeat, 4> some = seats;
     some[1].plays = false;
-    some[2].link = net::PeerLink::None;
     some[2].ping_ms = -1;
     const std::vector<ConnectionRow> fewer = connection_rows(some, 2);
     check(fewer.size() == 3 && fewer[0].name == "Juniper" && fewer[1].name == "Maple (you)" && fewer[1].ping == "-- ms" && fewer[1].tag == "server", "connections: a color that does not play has no row; your own is the one that is yours");
@@ -1354,8 +1353,8 @@ void test_connections_overlay(const assets::AssetArchive& arc) {
         }
         return false;
     };
-    check(has("Connections") && has("Juniper (you)") && has("Sam") && has("Maple") && has("Pip") && has("38 ms") && has("24 ms") && has("236 ms") && has("server") && has("direct") && has("relay") && has("bot, Hard"), "connections: the title and every row's words are drawn");
-    check(has("you: to the server") && has("others: to them, relay or direct"), "connections: the note says what the numbers are");
+    check(has("Connections") && has("Juniper (you)") && has("Sam") && has("Maple") && has("Pip") && has("38 ms") && has("24 ms") && has("236 ms") && has("server") && has("bot, Hard"), "connections: the title and every row's words are drawn");
+    check(has("you: to the server") && has("others: to the server too"), "connections: the note says what the numbers are");
     bool inside = true;
     for (const auto& t : rr.texts) inside = inside && t.x >= l.panel.x && t.x < l.panel.right() && t.y >= l.panel.y && t.y < l.panel.bottom();
     check(inside, "connections: every text stands inside the panel");

@@ -28,7 +28,6 @@ int main() {
     run_protocol17_tests();
     run_protocol21_tests();
     run_restart_tests();
-    run_p2p_tests();
     run_order_tests();
     std::cout << "\n=======================================================\n Total Test Cases: " << g_test_count << "\n Total Assertions: " << g_assert_count
               << "\n Failed:           " << g_test_failures << "\n=======================================================\n";

@@ -105,7 +105,7 @@ class TheGamePageAndTheImage(unittest.TestCase):
     @needs("Dockerfile", ".github/workflows/ci.yml")
     def test_the_image_and_the_ci_carry_the_script(self):
         self.assertIn("COPY web/local_time.js /usr/share/nginx/html/local_time.js", read("Dockerfile"))
-        self.assertRegex(read(".github", "workflows", "ci.yml"), r"hud_fullscreen\.js wake_lock\.js local_time\.js p2p\.js")
+        self.assertRegex(read(".github", "workflows", "ci.yml"), r"hud_fullscreen\.js wake_lock\.js local_time\.js")
 
 
 if __name__ == "__main__":

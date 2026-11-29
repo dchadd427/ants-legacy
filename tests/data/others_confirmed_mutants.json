@@ -1,5 +1,5 @@
 {
-  "note": "Mutants of the picture of others = confirmed (docs/NETWORK_PORT.md, 'Drawing the other players' ants from the confirmed engine'), for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): the product rules that the view-glide and prediction-in-the-application tests hold: the other players' ants are the confirmed engine's and the player's own the predicted one's (an ant that only one engine has counts for the engine of its owner), the ground and the effects are the predicted engine's and what is explored the confirmed one's, the world is made again whenever an engine changes, the pointer and the cursor pick from the world that is drawn, an attack on a drawn ant is aimed at the tile of the predicted engine (and never into ground that the fog hides) and an attack on an ally's drawn ant asks first even when the predicted engine has lost the ant, every handler of the HUD (the rubber band, the pedestals, the keys, the step of every tick) reads the world that the picture shows and not the engine that it orders, only the player's own ants slide, the picture is on by default and only while the prediction runs, and a match's start and end let go of the world that the match before made.",
+  "note": "Mutants of the picture of the other players' ants (docs/NETWORK_PORT.md, 'Drawing the other players' ants from the confirmed engine'), for tools/mutate.py (docs/TESTING.md, 'Mutation checks'): the product rules that the others-view and prediction-in-the-application tests hold: the other players' ants are the confirmed engine's and the player's own the predicted one's (an ant that only one engine has counts for the engine of its owner), the ground and the effects are the predicted engine's and what is explored the confirmed one's, the world is made again whenever an engine changes, the pointer and the cursor pick from the world that is drawn, an attack on a drawn ant is aimed at the tile of the predicted engine (and never into ground that the fog hides) and an attack on an ally's drawn ant asks first even when the predicted engine has lost the ant, every handler of the HUD (the rubber band, the pedestals, the keys, the step of every tick) reads the world that the picture shows and not the engine that it orders, and a match's start and end let go of the world that the match before made.",
   "mutants": [
     {
       "id": "others_drawn_from_predicted",
@@ -7,9 +7,9 @@
       "old": "ants.push_back(mine[s].player_id == own ? mine[s] : theirs[c]);",
       "new": "ants.push_back(mine[s]);",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG8"
     },
     {
@@ -18,9 +18,9 @@
       "old": "ants.push_back(mine[s].player_id == own ? mine[s] : theirs[c]);",
       "new": "ants.push_back(theirs[c]);",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG8"
     },
     {
@@ -29,9 +29,9 @@
       "old": "world_ = shown;",
       "new": "world_ = confirmed;",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG8"
     },
     {
@@ -40,9 +40,9 @@
       "old": "    world_.fog_revealed = confirmed.fog_revealed;\n",
       "new": "",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG8"
     },
     {
@@ -51,9 +51,9 @@
       "old": "if (mine[s].player_id == own) ants.push_back(mine[s]);",
       "new": "ants.push_back(mine[s]);",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG8"
     },
     {
@@ -62,9 +62,9 @@
       "old": "if (theirs[c].player_id != own) ants.push_back(theirs[c]);",
       "new": "(void)own;",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG8"
     },
     {
@@ -73,9 +73,9 @@
       "old": "if (valid_ && own == own_ && stamp == stamp_) return world_;",
       "new": "if (valid_) return world_;",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG8"
     },
     {
@@ -84,9 +84,9 @@
       "old": "rebuilds == o.rebuilds && starts == o.starts && orders == o.orders;",
       "new": "rebuilds == o.rebuilds && starts == o.starts;",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG8"
     },
     {
@@ -95,9 +95,9 @@
       "old": "if (!health::ant_drawn(predicted, viewer, ant)) return false;",
       "new": "(void)viewer;",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG9"
     },
     {
@@ -106,9 +106,9 @@
       "old": "bool shift) {\n    const auto& world = world_of(sim);\n    if (!over_ground(x, y, camera, sim.grid())) return;",
       "new": "bool shift) {\n    const auto& world = sim.get_world_state();\n    if (!over_ground(x, y, camera, sim.grid())) return;",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG10"
     },
     {
@@ -117,9 +117,9 @@
       "old": "int32_t x, int32_t y) {\n    const auto& world = world_of(sim);",
       "new": "int32_t x, int32_t y) {\n    const auto& world = sim.get_world_state();",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG10"
     },
     {
@@ -128,9 +128,9 @@
       "old": "    if (aim_tile_) aim_tile_(picked, tile);",
       "new": "    (void)aim_tile_;",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG10"
     },
     {
@@ -167,69 +167,14 @@
       "expect": "PA12"
     },
     {
-      "id": "glide_fed_for_other_players",
-      "file": "src/ants_app/application_sim.cpp",
-      "old": "if (owned_in(view_sim().get_world_state()) || owned_in(sim_.get_world_state())) renderer_->view_glide().add(shift.ant, shift.dx, shift.dy);",
-      "new": "if (owned_in(view_sim().get_world_state()) || owned_in(sim_.get_world_state()) || true) renderer_->view_glide().add(shift.ant, shift.dx, shift.dy);",
-      "build": [
-        "test_prediction_app"
-      ],
-      "test": "ANTS_TEST_FILTER=PA1 ./build/tests/test_app/test_prediction_app",
-      "expect": "PA14"
-    },
-    {
-      "id": "glide_not_fed_for_own_ants",
-      "file": "src/ants_app/application_sim.cpp",
-      "old": "if (owned_in(view_sim().get_world_state()) || owned_in(sim_.get_world_state())) renderer_->view_glide().add(shift.ant, shift.dx, shift.dy);",
-      "new": "if (owned_in(view_sim().get_world_state()) || owned_in(sim_.get_world_state())) (void)shift;",
-      "build": [
-        "test_prediction_app"
-      ],
-      "test": "ANTS_TEST_FILTER=PA1 ./build/tests/test_app/test_prediction_app",
-      "expect": "PA14"
-    },
-    {
-      "id": "mode_off_by_default",
-      "file": "include/ants_app/application.hpp",
-      "old": "    bool others_confirmed{true};",
-      "new": "    bool others_confirmed{false};",
-      "build": [
-        "test_prediction_app"
-      ],
-      "test": "ANTS_TEST_FILTER=PA1 ./build/tests/test_app/test_prediction_app",
-      "expect": "PA16"
-    },
-    {
-      "id": "others_option_inverted",
-      "file": "src/ants_app/application_args.cpp",
-      "old": "cfg.others_confirmed = std::strcmp(argv[++i], \"confirmed\") == 0;",
-      "new": "cfg.others_confirmed = std::strcmp(argv[++i], \"confirmed\") != 0;",
-      "build": [
-        "test_prediction_app"
-      ],
-      "test": "ANTS_TEST_FILTER=PA1 ./build/tests/test_app/test_prediction_app",
-      "expect": "PA16"
-    },
-    {
-      "id": "mode_runs_without_prediction",
-      "file": "include/ants_app/application.hpp",
-      "old": "config_.others_confirmed && net_ != nullptr && net_->predicting(); }",
-      "new": "config_.others_confirmed && net_ != nullptr; }",
-      "build": [
-        "test_prediction_app"
-      ],
-      "test": "ANTS_TEST_FILTER=PA1 ./build/tests/test_app/test_prediction_app",
-      "expect": "PA1"
-    },
-    {
       "id": "ally_check_ignores_the_drawn_world",
       "file": "src/ants_app/hud_input.cpp",
       "old": "        const sim::WorldState& drawn = world_of(sim); ",
       "new": "        const sim::WorldState& drawn = world; ",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG12"
     },
     {
@@ -238,9 +183,9 @@
       "old": "                        world_of(sim), shift);",
       "new": "                        sim.get_world_state(), shift);",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG11"
     },
     {
@@ -249,9 +194,9 @@
       "old": "    if (over_map(x, y)) return false;\n    const auto& world = world_of(sim);",
       "new": "    if (over_map(x, y)) return false;\n    const auto& world = sim.get_world_state();",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG11"
     },
     {
@@ -260,9 +205,9 @@
       "old": "    const auto& world = world_of(sim);\n    if (view_only_ &&",
       "new": "    const auto& world = sim.get_world_state();\n    if (view_only_ &&",
       "build": [
-        "test_view_glide"
+        "test_others_view"
       ],
-      "test": "./build/tests/test_app/test_view_glide",
+      "test": "./build/tests/test_app/test_others_view",
       "expect": "VG11"
     },
     {

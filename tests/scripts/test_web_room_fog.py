@@ -32,7 +32,7 @@ class ThePage(unittest.TestCase):
     def test_the_front_page_loads_the_script_once_and_makes_the_switch_in_the_sheets_fog_row(self):
         page = read("web", "lobby.html")
         self.assertEqual(page.count('<script src="front/room_fog.js"></script>'), 1)
-        self.assertNotIn('room_fog.css', page, "the switch is the Direct connection switch of front/lobby_direct.css, in a row of the Rules sheet: it has no sheet of its own")
+        self.assertNotIn('room_fog.css', page, "the switch is a row of the Rules sheet: it has no sheet of its own")
         self.assertLess(page.index("front/game_type.js"), page.index("front/room_fog.js"), "the script comes after the game type's, before the page's own code")
         self.assertLess(page.index("front/room_fog.js"), page.index("AntsRoomFog.create"))
         self.assertEqual(len(re.findall(r"AntsRoomFog\.create\(", page)), 1, "the switch is made once")

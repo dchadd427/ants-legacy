@@ -162,11 +162,11 @@ void Application::tick_net_countdown() {
     }
     const int64_t left = std::max<int64_t>(0, static_cast<int64_t>(std::ceil(countdown_deadline_ms_ - net_time_ms_)));
     hud_.set_match_countdown_left_ms(left);
-    if (net_ != nullptr) {                                   // protocol 26: how this machine is connected to each other person (the row's mark: relay, direct) and the round trip over that channel; your own row is your ping to the server
+    if (net_ != nullptr) {                                   // the round trip of each person to the server (protocol 31: the server measures it and tells everybody); your own row is your own ping to it
         for (uint8_t seat = 0; seat < sim::MAX_PLAYERS; ++seat) {
             const std::optional<uint32_t> own = net_->ping_ms();
             const int32_t ms = seat == net_->my_seat() ? (own ? static_cast<int32_t>(std::min<uint32_t>(*own, 999u)) : -1) : net_->peer_rtt_ms(seat);
-            hud_.set_countdown_link(seat, net_->peer_link(seat), ms);
+            hud_.set_countdown_ping(seat, ms);
         }
     }
     const int32_t shown = countdown_seconds_shown(left);
@@ -713,7 +713,7 @@ void Application::render_latency_corner(int32_t version_x, int32_t text_y, const
     }
 }
 
-// Who plays the match and how this machine is connected to each, as the countdown card's rows hold it: your own number is your ping to the server, another person's the round trip over the channel
+// Who plays the match and what each one's round trip to the server is, as the countdown card's rows hold it: your own number is your own ping to the server, another person's the server's measure of theirs (protocol 31)
 std::array<CountdownSeat, 4> Application::connection_seats() const {
     std::array<CountdownSeat, 4> seats{};
     if (!network_active()) return seats;
@@ -724,7 +724,6 @@ std::array<CountdownSeat, 4> Application::connection_seats() const {
         seats[seat].name = start.names[seat];
         seats[seat].computer = seats[seat].plays && ai::is_reserved_bot_name(start.names[seat]);
         seats[seat].shows_ping = seats[seat].plays && !seats[seat].computer;
-        seats[seat].link = net_->peer_link(seat);
         seats[seat].ping_ms = seat == net_->my_seat() ? (own ? static_cast<int32_t>(std::min<uint32_t>(*own, 999u)) : -1) : net_->peer_rtt_ms(seat);
     }
     return seats;

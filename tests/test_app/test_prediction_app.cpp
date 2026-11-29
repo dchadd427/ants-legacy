@@ -8,16 +8,14 @@
 //   - a click picks the ant where the predicted engine has it (which is not where the confirmed engine has it);
 //   - an order given with the right button is in the predicted engine in the same call and in the confirmed one a few ticks later;
 //   - the HUD's per-tick step reads the predicted engine (the alliance that a turn in hand has made shows in the HUD before the confirmed engine has run that turn);
-//   - the switch (the user's, the application's) gives the confirmed engine back at once.
+//   - switching the prediction off (the application's own switch, which the tests use) gives the confirmed engine back at once.
 // Real sockets on the loopback interface; one Application per test (SDL is initialised once per process).
 #include <SDL.h>
 
-#include "slide_cause.hpp"
 #include "ants_app/application.hpp"
 #include "ants_app/health_changes.hpp"
 #include "ants_app/hud.hpp"
 #include "ants_app/others_view.hpp"
-#include "ants_app/view_glide.hpp"
 #include "ants_assets/lvl_parser.hpp"
 #include "ants_net/netgame.hpp"
 #include "ants_net/protocol.hpp"
@@ -329,7 +327,7 @@ const sim::AntSnapshot* ant_of_world(const sim::WorldState& world, uint32_t id) 
     return nullptr;
 }
 
-// What the picture of others = confirmed is made of, checked against the two engines themselves: every ant of another player is the confirmed engine's ant (and no other player's ant that the confirmed engine
+// What the picture of the other players' ants is made of, checked against the two engines themselves: every ant of another player is the confirmed engine's ant (and no other player's ant that the confirmed engine
 // does not have), every own ant the shown engine's. Returns how many other players' ants stand elsewhere in the shown engine (the predicted engine is ahead: the picture must not show that)
 bool picture_is_made_of_both(Application& app, uint8_t me, size_t& others_ahead) {
     const sim::WorldState& world = app.shown_world();
@@ -542,7 +540,7 @@ int main(int argc, char* argv[]) {
     } TEST_END();
 
 
-    TEST_CASE("PA4 The Switch: A Match Predicts Unless The Command Line Says --prediction off Or --no-prediction (The Last Word Wins, A Value That Is No Switch Is Refused With The Reason); Told Not To, The Match Shows The Confirmed Engine And Nothing Is Predicted") {
+    TEST_CASE("PA4 A Match Predicts (The Command Line Has No Word To Say About It: The Switches That Were Are Gone, And An Old Command Line Neither Turns Anything Off Nor Stops The Game); The Application Gives Its NetGame What The Configuration Says, Told Not To The Match Shows The Confirmed Engine And Nothing Is Predicted") {
         bool on = false;
         ASSERT_TRUE(parse_switch("on", on) && on);
         ASSERT_TRUE(parse_switch("OFF", on) && !on);
@@ -565,22 +563,10 @@ int main(int argc, char* argv[]) {
             return Application::parse_arguments(static_cast<int>(args.size()), st.data());
         };
         ApplicationConfig c = parse({"ants"});
-        ASSERT_TRUE(c.prediction && c.startup_error.empty());                              // on by default: the command line said nothing
-        c = parse({"ants", "--prediction", "off"});
-        ASSERT_TRUE(!c.prediction && c.startup_error.empty());
-        c = parse({"ants", "--prediction", "on"});
-        ASSERT_TRUE(c.prediction && c.startup_error.empty());
-        c = parse({"ants", "--no-prediction"});
-        ASSERT_TRUE(!c.prediction && c.startup_error.empty());
-        c = parse({"ants", "--prediction", "maybe"});
-        ASSERT_EQ(c.startup_error, std::string("--prediction needs on or off"));           // refused with the reason: the game does not start
-        c = parse({"ants", "--prediction"});
-        ASSERT_EQ(c.startup_error, std::string("--prediction needs on or off"));
-        c = parse({"ants", "--prediction", "off", "--prediction", "on"});
-        ASSERT_TRUE(c.prediction);                                                         // the last one wins
-        c = parse({"ants", "--prediction", "on", "--no-prediction"});
-        ASSERT_TRUE(!c.prediction);
-        // the application gives its NetGame what the configuration says, and nothing else decides: a key `prediction` in the settings file is not read
+        ASSERT_TRUE(c.prediction && c.startup_error.empty());                              // on: the command line says nothing about it
+        c = parse({"ants", "--prediction", "off", "--no-prediction", "--others", "predicted", "--glide", "on"});
+        ASSERT_TRUE(c.prediction && c.startup_error.empty());                              // (the switches of an earlier version are not read: they turn nothing off, and they do not stop the game)
+        // the application gives its NetGame what the configuration says, and nothing else decides (the configuration's `prediction` is for the tests): a key `prediction` in the settings file is not read
         const std::string settings = (std::filesystem::temp_directory_path() / ("ants_prediction_app_settings_" + std::to_string(static_cast<long long>(::getpid())) + ".ini")).string();
         const auto with_settings = [&](const std::string& line, bool predict) {
             {
@@ -596,7 +582,7 @@ int main(int argc, char* argv[]) {
         };
         ASSERT_TRUE(with_settings("Music Volume=40", true));
         ASSERT_TRUE(with_settings("prediction=off", true));                                // (a key of an earlier version: ignored, the match predicts)
-        ASSERT_TRUE(with_settings("prediction=on", false));                                // ... and does not make a match predict that the command line told not to
+        ASSERT_TRUE(with_settings("prediction=on", false));                                // ... and does not make a match predict that the configuration told not to
         std::error_code removed;
         std::filesystem::remove(settings, removed);
         // told not to: the match shows the confirmed engine, nothing is predicted, an order waits for its turn, and the confirmed engines are the same
@@ -638,208 +624,7 @@ int main(int argc, char* argv[]) {
         }
     } TEST_END();
 
-    TEST_CASE("PA9 The Frame Draws An Ant That A Rebuild Moved Where It Was Shown And Slides It: With A Slide Of 40 px Left Over The Ant Is Not At The Engine's Place Any More, It Is 40 px Further, And When The Slide Is Over The Frame Is The Plain One Again; While It Slides The Pointer Picks It Where It Is Drawn, Not Where The Engine Has It") {
-        Application app;
-        Peer bob;
-        Duo duo{app, bob};
-        ASSERT_TRUE(predicting_match(app, bob, duo));
-        app.set_glide(true);                                                               // (the slide is off by default: this case holds what it does when it is asked for, --glide on)
-        const std::vector<uint32_t> mine = ants_of(app.sim(), 0);
-        ASSERT_FALSE(mine.empty());
-        app.net()->freeze();                                                               // (no tick runs between the frames: they are one frame of one engine)
-        duo.step(400);
-        const uint32_t ant = mine[0];
-        const sim::AntSnapshot* shown = ant_in(app.view_sim(), ant);
-        ASSERT_TRUE(shown != nullptr);
-        const int32_t wx = shown->px;
-        const int32_t wy = shown->py;
-        ASSERT_TRUE(place_camera(app, wx, wy, 110, 90));
-        int32_t sx = 0;
-        int32_t sy = 0;
-        ASSERT_TRUE(app.renderer().camera().world_to_screen(wx, wy, sx, sy));
-        const LayoutRect view = app.layout().view();
-        SDL_MouseMotionEvent motion{};
-        motion.type = SDL_MOUSEMOTION;
-        motion.x = view.x + 30;
-        motion.y = view.y + view.h - 30;
-        app.handle_mouse_motion(motion);                                                   // (the pointer far from the ant)
-        const int32_t kSlide = 40;
-        const std::vector<uint8_t> before_old = (app.render_frame(), canvas_region(app, sx - 12, sy - 12, 24, 24));
-        const std::vector<uint8_t> before_new = canvas_region(app, sx + kSlide - 12, sy - 12, 24, 24);
-        app.renderer().view_glide().add(ant, kSlide, 0);                                    // the ant was shown 40 px to the right of where the engine has it
-        app.render_frame();
-        const std::vector<uint8_t> during_old = canvas_region(app, sx - 12, sy - 12, 24, 24);
-        const std::vector<uint8_t> during_new = canvas_region(app, sx + kSlide - 12, sy - 12, 24, 24);
-        ASSERT_FALSE(before_old.empty() || before_new.empty());
-        ASSERT_TRUE(during_old != before_old);                                             // the ant has left the engine's place ...
-        ASSERT_TRUE(during_new != before_new);                                             // ... and stands 40 px to the right
-        app.renderer().update_transient_effects(1.0f);                                      // (a second of frames: the slide is over)
-        app.render_frame();
-        ASSERT_TRUE(canvas_region(app, sx - 12, sy - 12, 24, 24) == before_old);
-        ASSERT_TRUE(canvas_region(app, sx + kSlide - 12, sy - 12, 24, 24) == before_new);
-        // The pointer picks the ant where it is DRAWN while it slides: a click on the drawn ant selects it and the cursor over it is the selection cursor; a click where the engine has it, which
-        // the picture shows empty, does not. (The points are ones that no other ant's box holds: the ants stand close together at the hill.)
-        const sim::WorldState world = app.view_sim().get_world_state();
-        const auto in_box = [](const sim::AntSnapshot& a, int32_t x, int32_t y) {
-            const bool combat = a.raw_type == sim::AntType::Combat;
-            return x >= a.px - (combat ? 32 : 20) && x < a.px + (combat ? 26 : 20) && y >= a.py - (combat ? 46 : 32) && y < a.py + 16;
-        };
-        const auto free_of_others = [&](int32_t x, int32_t y) {
-            for (const auto& a : world.ants) {
-                if (a.id != ant && in_box(a, x, y)) return false;
-            }
-            return true;
-        };
-        app.set_on_game_menu([]() {});                                       // (an Esc with nothing selected asks for the settings menu: this test only wants the deselect)
-        const auto deselect = [&]() { app.hud().handle_key_down(SDLK_ESCAPE, app.sim(), app.renderer().camera()); };
-        bool tried = false;
-        const std::pair<int32_t, int32_t> slides[] = {{48, 0}, {-48, 0}, {0, 56}, {0, -56}, {48, 56}, {-48, -56}, {48, -56}, {-48, 56}};
-        for (const auto& slide : slides) {
-            const int32_t drawn_x = wx + slide.first;                                       // a point of the ant's box as it is drawn, and one of its box where the engine has it
-            const int32_t drawn_y = wy + slide.second - 8;
-            const int32_t engine_x = wx;
-            const int32_t engine_y = wy - 8;
-            if (!free_of_others(drawn_x, drawn_y) || !free_of_others(engine_x, engine_y)) continue;
-            tried = true;
-            app.renderer().view_glide().clear();
-            app.renderer().view_glide().add(ant, slide.first, slide.second);
-            app.render_frame();
-            deselect();
-            click(app, SDL_BUTTON_LEFT, sx + slide.first, sy + slide.second - 8);
-            ASSERT_EQ(app.hud().get_selected_ant_id(), ant);                                // picked where it is drawn
-            deselect();
-            motion.x = sx + slide.first;
-            motion.y = sy + slide.second - 8;
-            app.handle_mouse_motion(motion);
-            app.render_frame();
-            ASSERT_TRUE(app.hud().current_cursor() == CursorType::Select);
-            click(app, SDL_BUTTON_LEFT, sx, sy - 8);
-            ASSERT_EQ(app.hud().get_selected_ant_id(), 0u);                                 // ... and not where the engine has it: the picture shows nothing there
-            app.renderer().view_glide().clear();                                            // without a slide the same click picks it where the engine has it
-            app.render_frame();
-            click(app, SDL_BUTTON_LEFT, sx, sy - 8);
-            ASSERT_EQ(app.hud().get_selected_ant_id(), ant);
-            deselect();
-            break;
-        }
-        ASSERT_TRUE(tried);
-        duo.step(1500);
-        ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());                        // (drawing only: the confirmed engines are the same)
-    } TEST_END();
-
-    TEST_CASE("PA10 In The Plain Picture (--others predicted) The Frame Never Draws A Sliding Ant Of Another Team On Ground That The Fog Covers: With Fog Of War An Enemy Ant At The Edge Of The Explored Ground Whose Slide Began Two Tiles Into The Fog Is Drawn With The Part Of The Slide That Stays On Explored Ground (The Same Frame As That Shorter Slide, Nothing Where The Whole Slide Would Put It), And A Slide Over Explored Ground Is Drawn Whole") {
-        // (the plain picture, --others predicted, expires with v0.22.3 at the latest: this test goes with it, AGENTS.md rule 9)
-        Application app;
-        Peer bob;
-        Duo duo{app, bob};
-        ApplicationConfig plain_picture = host_config();
-        plain_picture.others_confirmed = false;                                             // (the plain picture, --others predicted: it is the one in which another player's ant slides at all)
-        plain_picture.glide = true;                                                         // (and the slide is off by default: --glide on)
-        ASSERT_TRUE(begin_match(app, bob, duo, plain_picture, true));
-        ASSERT_TRUE(duo.until([&]() { return app.net()->predicting() && app.sim().current_tick() > 40; }, 20000));
-        ASSERT_TRUE(app.sim().is_fog_of_war_enabled() && app.view_sim().is_fog_of_war_enabled());
-        const auto drawn_enemy = [&]() -> const sim::AntSnapshot* {                          // an ant of Bob's that the picture draws: it stands on ground that the application's team has explored
-            const sim::WorldState& world = app.view_sim().get_world_state();
-            for (const auto& a : world.ants) {
-                if (a.player_id == 1 && a.hp > 0 && health::ant_drawn(world, 0, a)) return &a;
-            }
-            return nullptr;
-        };
-        ASSERT_TRUE(drawn_enemy() == nullptr);                                              // (the two hills are far apart: Bob's ants stand under the fog)
-        // an own ant walks to Bob's hill; the match is stopped at the frame in which the first of Bob's ants comes out of the fog: that ant stands at the edge of the explored ground
-        const std::vector<uint32_t> mine = ants_of(app.sim(), 0);
-        ASSERT_FALSE(mine.empty());
-        int16_t gx = 0;
-        int16_t gy = 0;
-        ASSERT_TRUE(far_goal(app.sim(), 1, gx, gy, 3, 6));
-        sim::Command go;
-        go.type = sim::CommandType::GroupMove;
-        go.issuer = 0;
-        go.tile_x = gx;
-        go.tile_y = gy;
-        go.ants = {mine[0]};
-        ASSERT_EQ(app.net()->submit(go).status, sim::CommandResult::Status::Applied);
-        ASSERT_TRUE(duo.until([&]() { return drawn_enemy() != nullptr; }, 60000));
-        app.net()->freeze();                                                                // (no tick runs between the frames from here)
-        duo.step(400);
-        ASSERT_TRUE(app.net()->predicting());
-        const sim::AntSnapshot* found = drawn_enemy();
-        ASSERT_TRUE(found != nullptr);
-        const sim::AntSnapshot enemy = *found;
-        const sim::WorldState world = app.view_sim().get_world_state();
-        // a slide of two tiles that began on covered ground, and what the model keeps of it (view_glide.hpp: the largest quarter that stays on explored ground)
-        int32_t fog_dx = 0;
-        int32_t fog_dy = 0;
-        int32_t kept_dx = 0;
-        int32_t kept_dy = 0;
-        bool have = false;
-        const std::pair<int32_t, int32_t> two_tiles[] = {{64, 0}, {-64, 0}, {0, 64}, {0, -64}};
-        for (const auto& d : two_tiles) {
-            const int32_t tx = (enemy.px + d.first) / 32;
-            const int32_t ty = (enemy.py + d.second) / 32;
-            if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(world.width) || ty >= static_cast<int32_t>(world.height) || world.is_tile_revealed(tx, ty)) continue;
-            ViewGlide model;
-            model.add(enemy.id, d.first, d.second);
-            const sim::AntSnapshot kept = glided_ant(model, world, 0, enemy);
-            fog_dx = d.first;
-            fog_dy = d.second;
-            kept_dx = kept.px - enemy.px;
-            kept_dy = kept.py - enemy.py;
-            have = true;
-            break;
-        }
-        ASSERT_TRUE(have);                                                                  // (the ant stands within two tiles of the fog)
-        ASSERT_TRUE(kept_dx != fog_dx || kept_dy != fog_dy);                                // (the whole slide would draw it on covered ground: the model cuts it)
-        ASSERT_TRUE(place_camera(app, enemy.px, enemy.py, 0, 0));
-        int32_t sx = 0;
-        int32_t sy = 0;
-        ASSERT_TRUE(app.renderer().camera().world_to_screen(enemy.px, enemy.py, sx, sy));
-        const LayoutRect view = app.layout().view();
-        SDL_MouseMotionEvent motion{};
-        motion.type = SDL_MOUSEMOTION;
-        motion.x = view.x + 30;
-        motion.y = view.y + view.h - 30;
-        app.handle_mouse_motion(motion);                                                   // (the pointer far from the ant)
-        // the frame, with a slide of the enemy ant: the ant and two tiles around it on every side
-        const auto frame_with = [&](int32_t dx, int32_t dy) {
-            app.renderer().view_glide().clear();
-            if (dx != 0 || dy != 0) app.renderer().view_glide().add(enemy.id, dx, dy);
-            app.render_frame();
-            return canvas_region(app, sx - 96, sy - 96, 192, 192);
-        };
-        const auto fog_spot = [&]() { return canvas_region(app, sx + fog_dx - 12, sy + fog_dy - 20, 24, 24); };      // (where the whole slide would draw the ant: its body stands above its position)
-        const std::vector<uint8_t> plain = frame_with(0, 0);
-        const std::vector<uint8_t> plain_spot = fog_spot();
-        ASSERT_FALSE(plain.empty() || plain_spot.empty());
-        ASSERT_TRUE(frame_with(0, 0) == plain);                                             // (a frame drawn again is the same frame)
-        const std::vector<uint8_t> slid = frame_with(fog_dx, fog_dy);                       // the slide that began two tiles into the fog ...
-        ASSERT_TRUE(fog_spot() == plain_spot);                                              // ... draws nothing where the fog covers the ground
-        ASSERT_TRUE(slid == frame_with(kept_dx, kept_dy));                                  // ... and is the frame of the part that stays on explored ground (none of it: the plain frame)
-        if (kept_dx == 0 && kept_dy == 0) ASSERT_TRUE(slid == plain);
-        // the same slide of an own ant is drawn whole (the player sees his own ants wherever they are), and so is an enemy's slide over explored ground
-        const sim::AntSnapshot* own = ant_in(app.view_sim(), mine[0]);
-        ASSERT_TRUE(own != nullptr);
-        ViewGlide whole;
-        whole.add(own->id, fog_dx, fog_dy);
-        ASSERT_EQ(glided_ant(whole, world, 0, *own).px, own->px + fog_dx);
-        ASSERT_EQ(glided_ant(whole, world, 0, *own).py, own->py + fog_dy);
-        const int32_t back_tx = (enemy.px - fog_dx / 2) / 32;
-        const int32_t back_ty = (enemy.py - fog_dy / 2) / 32;
-        if (world.is_tile_revealed(back_tx, back_ty)) {                                     // (a tile towards the application's ant: explored)
-            const std::vector<uint8_t> back = frame_with(-fog_dx / 2, -fog_dy / 2);
-            ASSERT_TRUE(back != plain);                                                     // the ant is drawn a tile from where the engine has it
-            ViewGlide over;
-            over.add(enemy.id, -fog_dx / 2, -fog_dy / 2);
-            ASSERT_EQ(glided_ant(over, world, 0, enemy).px, enemy.px - fog_dx / 2);
-            ASSERT_EQ(glided_ant(over, world, 0, enemy).py, enemy.py - fog_dy / 2);
-        }
-        app.renderer().view_glide().clear();
-        duo.step(1500);
-        ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());                        // (drawing only: the confirmed engines are the same)
-        ASSERT_FALSE(app.net()->desynced() || bob.net.desynced());
-    } TEST_END();
-
-    TEST_CASE("PA12 Others = Confirmed (The Default) Draws The Other Player's Ants From The Confirmed Engine And The Player's Own From The Predicted One: With Bob's Ant Walking And The Two Engines A Lead Apart, The World Of The Frame Has Bob's Ant Where The Confirmed Engine Has It, Alice's Ants Where The Predicted Engine Has Them, The Frame Shows Bob's Ant At The Confirmed Engine's Place (The Frame Of The Confirmed Engine Alone Is The Same There, The Plain Predicted Frame Is Not), And --others predicted Draws Everything From The Predicted Engine As It Did") {
+    TEST_CASE("PA12 The Picture Draws The Other Player's Ants From The Confirmed Engine And The Player's Own From The Predicted One: With Bob's Ant Walking And The Two Engines A Lead Apart, The World Of The Frame Has Bob's Ant Where The Confirmed Engine Has It, Alice's Ants Where The Predicted Engine Has Them, The Frame Shows Bob's Ant At The Confirmed Engine's Place (The Frame Of The Confirmed Engine Alone Is The Same There), And The Pointer Reads The World That Is Drawn") {
         Application app;
         Peer bob;
         Duo duo{app, bob};
@@ -866,14 +651,8 @@ int main(int argc, char* argv[]) {
         app.net()->freeze();                                                               // (no tick between the frames: they are one frame of one pair of engines)
         duo.step(400);
         ASSERT_TRUE(app.net()->predicting() && apart());
-        // the default: the world is made of both engines (Bob's ant is behind the predicted engine's)
+        // the picture is made of both engines (Bob's ant is behind the predicted engine's)
         ASSERT_TRUE(app.others_view_active());
-        // the plain picture (--others predicted): the world of the frame is the shown engine's own, nothing is made
-        app.set_others_confirmed(false);
-        ASSERT_FALSE(app.others_view_active());
-        const uint64_t made_before_plain = app.others_worlds_made();
-        ASSERT_TRUE(&app.shown_world() == &app.view_sim().get_world_state());
-        ASSERT_EQ(app.others_worlds_made(), made_before_plain);
         const sim::AntSnapshot p0 = *ant_in(app.view_sim(), walker);
         const sim::AntSnapshot c0 = *ant_in(app.sim(), walker);
         ASSERT_TRUE(place_camera(app, c0.px, c0.py, 110, 90));
@@ -890,12 +669,6 @@ int main(int argc, char* argv[]) {
         motion.x = view.x + 30;
         motion.y = view.y + view.h - 30;
         app.handle_mouse_motion(motion);                                                   // (the pointer far from the ant, nothing selected: the interface is the same in every frame)
-        app.render_frame();
-        const std::vector<uint8_t> plain_predicted = canvas_region(app, rx, ry, rw, rh);
-        ASSERT_FALSE(plain_predicted.empty());
-        // the mode on: the world is made of both engines
-        app.set_others_confirmed(true);
-        ASSERT_TRUE(app.others_view_active());
         size_t ahead = 0;
         ASSERT_TRUE(picture_is_made_of_both(app, 0, ahead));
         ASSERT_TRUE(ahead >= 1);                                                           // (the test is not empty: the predicted engine has Bob's ant ahead, and the picture does not)
@@ -909,11 +682,11 @@ int main(int argc, char* argv[]) {
         ASSERT_EQ(app.others_worlds_made(), made);
         app.render_frame();
         const std::vector<uint8_t> on = canvas_region(app, rx, ry, rw, rh);
-        ASSERT_TRUE(on != plain_predicted);                                                // the frame is not the predicted engine's where Bob's ant walks ...
+        ASSERT_FALSE(on.empty());
         app.render_frame();
         ASSERT_TRUE(canvas_region(app, rx, ry, rw, rh) == on);                             // (a frame drawn again is the same frame)
         // the pointer reads the world that is drawn: with an own ant selected, the cursor at the edge of the box that the predicted engine has Bob's ant in, away from the box of the ant as it is drawn,
-        // is the plain move cursor in this picture (nothing is drawn there) and the attack cursor in the plain one
+        // is the plain move cursor (nothing is drawn there)
         const std::vector<uint32_t> alice = ants_of(app.sim(), 0);
         ASSERT_FALSE(alice.empty());
         app.hud().select_ant(alice[0]);
@@ -926,10 +699,12 @@ int main(int argc, char* argv[]) {
         app.handle_mouse_motion(edge);
         app.render_frame();
         ASSERT_TRUE(app.hud().current_cursor() == CursorType::Move);
-        app.set_others_confirmed(false);
-        app.render_frame();
-        ASSERT_TRUE(app.hud().current_cursor() == CursorType::Attack);
-        app.set_others_confirmed(true);
+        const int32_t edge_wx = p0.px + (std::abs(away_x) >= std::abs(away_y) ? (away_x > 0 ? 19 : -20) : 0);        // (the same point in the world: the predicted engine's ant is under it, and the picture's is not)
+        const int32_t edge_wy = p0.py + (std::abs(away_x) >= std::abs(away_y) ? 0 : (away_y > 0 ? 15 : -32));
+        const sim::AntSnapshot* under = app.hud().pick_ant_at(app.view_sim().get_world_state(), edge_wx, edge_wy);
+        ASSERT_TRUE(under != nullptr && under->id == walker);
+        under = app.hud().pick_ant_at(app.shown_world(), edge_wx, edge_wy);
+        ASSERT_TRUE(under == nullptr || under->id != walker);
         app.set_on_game_menu([]() {});                                       // (an Esc with nothing selected asks for the settings menu: this test only wants the deselect)
         app.hud().handle_key_down(SDLK_ESCAPE, app.sim(), app.renderer().camera());        // (deselected, and the pointer back where it rested: the same interface as in the frames before)
         app.handle_mouse_motion(motion);
@@ -945,13 +720,12 @@ int main(int argc, char* argv[]) {
         app.render_frame();
         ASSERT_TRUE(canvas_region(app, rx, ry, rw, rh) == on);
         ASSERT_EQ(app.others_worlds_made(), made);
-        app.set_others_confirmed(false);
         duo.step(1500);
         ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());                       // (drawing only: the confirmed engines are the same)
         ASSERT_FALSE(app.net()->desynced() || bob.net.desynced());
     } TEST_END();
 
-    TEST_CASE("PA17 The Player's Own Ants Are Drawn As They Are Today In Both Pictures, Pixel For Pixel: With An Own Ant Walking (The Two Engines Have It Apart, A Lead Of Walking) The Frame Of Others = Confirmed Has It Where The Predicted Engine Has It, The Plain Frame Is The Same There, And It Is Not Where The Confirmed Engine Has It") {
+    TEST_CASE("PA17 The Player's Own Ants Are Drawn From The Predicted Engine: With An Own Ant Walking (The Two Engines Have It Apart, A Lead Of Walking) The World Of The Frame Has It Where The Predicted Engine Has It And Not Where The Confirmed Engine Has It, And Without The Prediction The Same Place Of The Frame Shows It Where The Confirmed Engine Has It") {
         Application app;
         Peer bob;
         Duo duo{app, bob};
@@ -980,20 +754,15 @@ int main(int argc, char* argv[]) {
         app.handle_mouse_motion(motion);
         app.set_on_game_menu([]() {});                                       // (an Esc with nothing selected asks for the settings menu: this test only wants the deselect)
         app.hud().handle_key_down(SDLK_ESCAPE, app.sim(), app.renderer().camera());        // (nothing selected: the interface is the same in every frame)
-        app.set_others_confirmed(false);
-        app.render_frame();
-        const std::vector<uint8_t> plain = canvas_region(app, rx, ry, rw, rh);
-        app.set_others_confirmed(true);
         app.render_frame();
         const std::vector<uint8_t> on = canvas_region(app, rx, ry, rw, rh);
-        ASSERT_FALSE(plain.empty());
-        ASSERT_TRUE(on == plain);                                                          // the own ant is drawn where the predicted engine has it, in both
+        ASSERT_FALSE(on.empty());
         const sim::WorldState& world = app.shown_world();
         ASSERT_TRUE(same_ant(*ant_of_world(world, walker), p) && !same_ant(*ant_of_world(world, walker), c));
         app.net()->set_prediction_enabled(false);                                          // and without the prediction the same place of the frame shows the ant where the confirmed engine has it
         app.pump_network(0.0f);
         app.render_frame();
-        ASSERT_TRUE(canvas_region(app, rx, ry, rw, rh) != plain);
+        ASSERT_TRUE(canvas_region(app, rx, ry, rw, rh) != on);
         duo.step(1500);
         ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());
     } TEST_END();
@@ -1004,7 +773,6 @@ int main(int argc, char* argv[]) {
             Peer bob;
             Duo duo{app, bob};
             ApplicationConfig cfg = host_config();
-            cfg.others_confirmed = true;
             ASSERT_TRUE(begin_match(app, bob, duo, cfg, fog));
             ASSERT_TRUE(duo.until([&]() { return app.net()->predicting() && app.sim().current_tick() > 40; }, 20000));
             ASSERT_TRUE(app.others_view_active());
@@ -1055,108 +823,11 @@ int main(int argc, char* argv[]) {
         }
     } TEST_END();
 
-    TEST_CASE("PA14 No Other Player's Ant Ever Slides In The Mode Of Others = Confirmed: A Turn Of Bob's That Moves His Ant In The Predicted Engine Slides It In The Plain Picture And Not In This One (It Is Drawn Where The Confirmed Engine Has It, Never Corrected), While The Player's Own Ants Slide When The Prediction Stops Or Begins As They Did; Both Pictures Are Drawn From The Same Match") {
-        size_t slid_plain = 0;
-        for (const bool others : {false, true}) {
-            Application app;
-            Peer bob;
-            Duo duo{app, bob};
-            ApplicationConfig cfg = host_config();
-            cfg.others_confirmed = others;
-            cfg.glide = true;                                                              // (the slide is off by default: this case is about which ants it carries when it is asked for, --glide on)
-            ASSERT_TRUE(begin_match(app, bob, duo, cfg));
-            ASSERT_TRUE(duo.until([&]() { return app.net()->predicting() && app.sim().current_tick() > 40; }, 20000));
-            const std::vector<uint32_t> bobs = ants_of(app.sim(), 1);
-            ASSERT_FALSE(bobs.empty());
-            const sim::AntSnapshot* start = ant_in(app.sim(), bobs[0]);
-            ASSERT_TRUE(start != nullptr);
-            ASSERT_TRUE(place_camera(app, start->px, start->py, 0, 0));
-            size_t slid_bobs = 0;
-            shaped::SlideCause cause;                                                      // (the one slide that an ant of Bob's can have is the hop of his own ant's snap: the engine moves it in the same frame)
-            uint64_t elapsed = 0;
-            std::mt19937 rng(5);
-            while (elapsed < 12000) {
-                if (elapsed % 400 == 0) {                                                  // Bob steers a walking ant: a turn that the predicted engine did not have, so that it is rebuilt and moves his ant
-                    sim::Command c;
-                    c.type = sim::CommandType::GroupMove;
-                    c.issuer = 1;
-                    c.tile_x = static_cast<int16_t>(start->tile_x - 6 + static_cast<int>(rng() % 5u));
-                    c.tile_y = static_cast<int16_t>(start->tile_y + 2 + static_cast<int>(rng() % 6u));
-                    c.ants.assign(1u, bobs[rng() % std::min<size_t>(bobs.size(), 4u)]);
-                    bob.net.submit(c);
-                }
-                duo.step(10);
-                elapsed += 10;
-                if (elapsed % 30 != 0) continue;
-                app.render_frame();                                                        // (the frame is where the shifts of a rebuild are taken up)
-                for (const uint32_t id : bobs) {
-                    int32_t dx = 0, dy = 0;
-                    const bool slid = app.renderer().view_glide().offset_of(id, dx, dy);
-                    if (slid) ++slid_bobs;
-                    const sim::AntSnapshot* drawn = nullptr;
-                    for (const sim::AntSnapshot& a : app.shown_world().ants) {
-                        if (a.id == id) drawn = &a;
-                    }
-                    ASSERT_TRUE(drawn != nullptr);
-                    bool began = false;
-                    const bool unexplained = cause.unexplained(*drawn, dx, dy, slid, began);
-                    if (others) {
-                        ASSERT_FALSE(unexplained);                                         // not one frame of one ant of Bob's slides, but by the hop of its own snap: no correction is ever drawn
-                    }
-                }
-            }
-            if (!others) slid_plain = slid_bobs;
-            if (others) {
-                // the player's own ants slide when the prediction stops, as they do in the plain picture; Bob's still do not (they are where they were drawn: the confirmed engine's)
-                const std::vector<uint32_t> mine = ants_of(app.sim(), 0);
-                ASSERT_FALSE(mine.empty());
-                app.renderer().view_glide().clear();
-                const std::vector<uint32_t> own_ants = mine;
-                const sim::AntSnapshot* p = ant_in(app.view_sim(), own_ants[0]);
-                ASSERT_TRUE(p != nullptr);
-                sim::Command walk;                                                         // the player's own ant walks, so that the two engines have it apart
-                walk.type = sim::CommandType::GroupMove;
-                walk.issuer = 0;
-                int16_t gx = 0, gy = 0;
-                ASSERT_TRUE(far_goal(app.sim(), 0, gx, gy));
-                walk.tile_x = gx;
-                walk.tile_y = gy;
-                walk.ants = own_ants;
-                app.net()->submit(walk);
-                duo.step(900);
-                app.render_frame();
-                app.renderer().view_glide().clear();
-                app.set_page_hidden(true);                                                  // the prediction is suspended: the screen goes from the predicted engine back to the confirmed one, and the own ants are moved by the lead
-                app.pump_network(0.0f);
-                ASSERT_FALSE(app.net()->predicting());
-                ASSERT_TRUE(app.net()->prediction() != nullptr);
-                app.render_frame();
-                size_t own_slid = 0;
-                size_t bob_slid = 0;
-                for (const uint32_t id : own_ants) {
-                    int32_t dx = 0, dy = 0;
-                    own_slid += app.renderer().view_glide().offset_of(id, dx, dy) ? 1u : 0u;
-                }
-                for (const uint32_t id : bobs) {
-                    int32_t dx = 0, dy = 0;
-                    bob_slid += app.renderer().view_glide().offset_of(id, dx, dy) ? 1u : 0u;
-                }
-                ASSERT_TRUE(own_slid >= 1);                                                // the player's own ant is carried to where the confirmed engine has it ...
-                ASSERT_EQ(bob_slid, 0u);                                                   // ... and Bob's ants, which the picture drew from the confirmed engine all the time, did not move at all
-            }
-            app.net()->freeze();
-            duo.step(1500);
-            ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());
-        }
-        ASSERT_TRUE(slid_plain >= 3);                                                      // (the plain picture does slide Bob's ants when his turns arrive: the test is not empty)
-    } TEST_END();
-
-    TEST_CASE("PA15 With Fog Of War Nothing Of Another Player Is Drawn Earlier Than The Confirmed Engine Has It Where The Player Can See: An Ant Of Bob's That Walks Into The Ground That Alice Has Explored Is Drawn By The Plain Picture (The Predicted Engine Has It There A Lead Sooner) And Not Yet By This One, Which Waits For The Confirmed Engine; The Pointer Finds Nothing Where Nothing Is Drawn, And An Attack Aimed At The Predicted Tile Is Only Aimed There When The Picture Would Draw The Ant There") {
+    TEST_CASE("PA15 With Fog Of War Nothing Of Another Player Is Drawn Earlier Than The Confirmed Engine Has It Where The Player Can See: An Ant Of Bob's That Walks Into The Ground That Alice Has Explored Is There In The Predicted Engine A Lead Sooner And Is Not Yet Drawn, The Picture Waits For The Confirmed Engine; The Pointer Finds Nothing Where Nothing Is Drawn, And An Attack Aimed At The Predicted Tile Is Only Aimed There When The Picture Would Draw The Ant There") {
         Application app;
         Peer bob;
         Duo duo{app, bob};
         ApplicationConfig cfg = host_config();
-        cfg.others_confirmed = true;
         ASSERT_TRUE(begin_match(app, bob, duo, cfg, true));
         ASSERT_TRUE(duo.until([&]() { return app.net()->predicting() && app.sim().current_tick() > 40; }, 20000));
         ASSERT_TRUE(app.sim().is_fog_of_war_enabled());
@@ -1185,7 +856,7 @@ int main(int argc, char* argv[]) {
         app.net()->freeze();                                                               // (no tick between the frames from here)
         const sim::AntSnapshot p = *ant_in(app.view_sim(), walker);
         const sim::AntSnapshot c = *ant_in(app.sim(), walker);
-        // the plain picture would draw the ant; this one does not (the ant of the world that is drawn stands on ground that is covered)
+        // the predicted engine has the ant on explored ground and the picture does not draw it (the ant of the world that is drawn stands on ground that is covered)
         const sim::WorldState& world = app.shown_world();
         const sim::AntSnapshot* in_world = ant_of_world(world, walker);
         ASSERT_TRUE(in_world != nullptr && same_ant(*in_world, c));
@@ -1193,8 +864,8 @@ int main(int argc, char* argv[]) {
         ASSERT_TRUE(health::ant_drawn(app.view_sim().get_world_state(), 0, p));
         ASSERT_FALSE(world.is_tile_revealed(c.tile_x, c.tile_y));
         ASSERT_TRUE(world.is_tile_revealed(p.tile_x, p.tile_y));                             // (the veil is the confirmed engine's in both: the predicted tile is explored)
-        // nothing is there for the pointer: with an own ant selected the cursor over the ant (the picture draws nothing there) is the plain move cursor, where the plain picture shows the ant under the attack
-        // cursor at the place that the predicted engine has it
+        // nothing is there for the pointer: with an own ant selected the cursor over the ant (the picture draws nothing there) is the plain move cursor, where the predicted engine's world has the ant under the attack
+        // cursor at the place that it has it
         const std::vector<uint32_t> alice = ants_of(app.sim(), 0);
         ASSERT_FALSE(alice.empty());
         app.hud().select_ant(alice[0]);
@@ -1212,51 +883,8 @@ int main(int argc, char* argv[]) {
         ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());
     } TEST_END();
 
-    TEST_CASE("PA16 The Switch: Others = Confirmed Is On Unless The Command Line Says --others predicted (The Last Word Wins, A Value That Is No Choice Is Refused With The Reason), It Does Nothing Without The Prediction (Told Not To, Or In A Game Of One Machine), And Off It Changes Nothing: The Frame, The HUD And The Glide Are The Plain Ones, No World Is Made And The Match Ends In The Same State") {
-        // (the plain picture, --others predicted, expires with v0.22.3 at the latest: this test goes with it, AGENTS.md rule 9)
-        std::vector<std::string> args;
-        std::vector<char*> st;
-        const auto parse = [&](std::vector<std::string> a) {
-            args = std::move(a);
-            st.clear();
-            for (std::string& x : args) st.push_back(x.data());
-            st.push_back(nullptr);
-            return Application::parse_arguments(static_cast<int>(args.size()), st.data());
-        };
-        ApplicationConfig c = parse({"ants"});
-        ASSERT_TRUE(c.others_confirmed && c.startup_error.empty());         // on by default: the command line said nothing
-        c = parse({"ants", "--others", "confirmed"});
-        ASSERT_TRUE(c.others_confirmed && c.startup_error.empty());
-        c = parse({"ants", "--others", "predicted"});
-        ASSERT_TRUE(!c.others_confirmed && c.startup_error.empty());
-        c = parse({"ants", "--others", "maybe"});
-        ASSERT_EQ(c.startup_error, std::string("--others needs confirmed or predicted"));
-        c = parse({"ants", "--others"});
-        ASSERT_EQ(c.startup_error, std::string("--others needs confirmed or predicted"));
-        c = parse({"ants", "--others", "predicted", "--others", "confirmed"});
-        ASSERT_TRUE(c.others_confirmed);                                                   // the last one wins
-        c = parse({"ants", "--others", "confirmed", "--others", "predicted", "--no-prediction"});
-        ASSERT_TRUE(!c.others_confirmed && !c.prediction);                                 // (the two switches are independent: the picture is the plain one, and there is no prediction to draw)
-        // --others predicted: a whole match is the plain picture, the HUD is not told of another world, no world is made, and Bob's ants slide as before
-        {
-            ApplicationConfig cfg = host_config();
-            cfg.others_confirmed = false;
-            Application app;
-            Peer bob;
-            Duo duo{app, bob};
-            ASSERT_TRUE(predicting_match(app, bob, duo, cfg));
-            ASSERT_FALSE(app.others_view_active());
-            for (int i = 0; i < 40; ++i) {
-                duo.step(50);
-                ASSERT_TRUE(&app.shown_world() == &app.view_sim().get_world_state());
-                app.render_frame();
-            }
-            ASSERT_EQ(app.others_worlds_made(), 0u);
-            app.net()->freeze();
-            duo.step(1500);
-            ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());
-        }
-        // the default: a match that predicts is drawn from both engines, and nothing but the picture differs (the confirmed engines end alike)
+    TEST_CASE("PA16 A Match That Predicts Is Drawn From Both Engines, And Nothing But The Picture Differs (The Confirmed Engines End Alike); Without The Prediction (Told Not To) No World Is Made And The Picture Is The Confirmed Engine Alone") {
+        // a match that predicts is drawn from both engines, and nothing but the picture differs (the confirmed engines end alike)
         {
             Application app;
             Peer bob;
@@ -1273,7 +901,7 @@ int main(int argc, char* argv[]) {
             duo.step(1500);
             ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());
         }
-        // asked for (the default), with the prediction told off: nothing is made either (the picture is the confirmed engine alone)
+        // with the prediction told off: nothing is made (the picture is the confirmed engine alone)
         {
             ApplicationConfig cfg = host_config();
             cfg.prediction = false;
@@ -1293,130 +921,6 @@ int main(int argc, char* argv[]) {
             duo.step(1500);
             ASSERT_TRUE(app.sim().state_hash() == bob.sim.state_hash());
         }
-    } TEST_END();
-
-    TEST_CASE("PA19 The Glide Is Off By Default (--glide on Asks For It, The Last Word Wins, A Value That Is No Switch Is Refused With The Reason): A Match That Has An Own Ant Re-Ordered Every 250 To 450 ms And Bob's Ants Steered Draws Every Ant Exactly Where The Shown Engine Has It In Every Frame, Nothing Slides And Nothing Is Held, Not Even When The Prediction Stops; With The Switch On The Same Match Slides The Own Ant That The Stop Moves") {
-        // (the glide expires with v0.23.4 at the latest: the switch, this case and the glide cases that ask for it go together, AGENTS.md rule 9)
-        std::vector<std::string> args;
-        std::vector<char*> st;
-        const auto parse = [&](std::vector<std::string> a) {
-            args = std::move(a);
-            st.clear();
-            for (std::string& x : args) st.push_back(x.data());
-            st.push_back(nullptr);
-            return Application::parse_arguments(static_cast<int>(args.size()), st.data());
-        };
-        ApplicationConfig c = parse({"ants"});
-        ASSERT_TRUE(!c.glide && c.startup_error.empty());                                  // off by default: the command line said nothing
-        c = parse({"ants", "--glide", "on"});
-        ASSERT_TRUE(c.glide && c.startup_error.empty());
-        c = parse({"ants", "--glide", "off"});
-        ASSERT_TRUE(!c.glide && c.startup_error.empty());
-        c = parse({"ants", "--glide", "maybe"});
-        ASSERT_EQ(c.startup_error, std::string("--glide needs on or off"));
-        c = parse({"ants", "--glide"});
-        ASSERT_EQ(c.startup_error, std::string("--glide needs on or off"));
-        c = parse({"ants", "--glide", "on", "--glide", "off"});
-        ASSERT_TRUE(!c.glide);                                                             // the last one wins
-        c = parse({"ants", "--glide", "on", "--others", "predicted", "--no-prediction"});
-        ASSERT_TRUE(c.glide && !c.others_confirmed && !c.prediction);                      // (independent of the other two switches)
-        // the same match with the switch off (the default) and on: Alice re-orders one ant every 250 to 450 ms, Bob steers an ant now and then, every frame is drawn
-        struct Played {
-            uint64_t frames{0};
-            uint64_t frames_with_a_slide{0};          // frames in which the glide model holds anything
-            uint64_t ants_off_the_engine{0};          // ants (frames x ants) that are not drawn exactly where the shown world has them
-            uint64_t own_slid_at_stop{0};
-            bool glide_asked{false};
-            bool model_enabled{false};
-        };
-        const auto play = [&](bool asked) {
-            Played out;
-            ApplicationConfig cfg = host_config();
-            if (asked) cfg.glide = true;                                                   // (otherwise the default: nothing is said)
-            Application app;
-            Peer bob;
-            Duo duo{app, bob};
-            if (!begin_match(app, bob, duo, cfg)) return out;
-            if (!duo.until([&]() { return app.net()->predicting() && app.sim().current_tick() > 40; }, 20000)) return out;
-            out.glide_asked = app.glide();
-            out.model_enabled = app.renderer().view_glide().enabled();
-            const std::vector<uint32_t> mine = ants_of(app.sim(), 0);
-            const std::vector<uint32_t> bobs = ants_of(app.sim(), 1);
-            const sim::AntSnapshot* start = mine.empty() ? nullptr : ant_in(app.sim(), mine[0]);
-            if (start == nullptr || bobs.empty()) return out;
-            const sim::AntSnapshot origin = *start;
-            if (!place_camera(app, origin.px, origin.py, 0, 0)) return out;
-            std::mt19937 rng(11);
-            uint64_t elapsed = 0;
-            uint64_t next_order = 0;
-            while (elapsed < 8000) {
-                if (elapsed >= next_order) {                                               // a quick re-order of the same ant: a goal on this side and then on that
-                    next_order = elapsed + 250 + rng() % 201u;
-                    sim::Command go;
-                    go.type = sim::CommandType::GroupMove;
-                    go.issuer = 0;
-                    go.tile_x = static_cast<int16_t>(origin.tile_x - 5 + static_cast<int>(rng() % 11u));
-                    go.tile_y = static_cast<int16_t>(origin.tile_y + 2 + static_cast<int>(rng() % 6u));
-                    go.ants = {mine[0]};
-                    app.net()->submit(go);
-                }
-                if (elapsed % 500 == 0) {
-                    sim::Command c2;
-                    c2.type = sim::CommandType::GroupMove;
-                    c2.issuer = 1;
-                    c2.tile_x = static_cast<int16_t>(origin.tile_x - 6 + static_cast<int>(rng() % 5u));
-                    c2.tile_y = static_cast<int16_t>(origin.tile_y + 2 + static_cast<int>(rng() % 6u));
-                    c2.ants.assign(1u, bobs[rng() % std::min<size_t>(bobs.size(), 4u)]);
-                    bob.net.submit(c2);
-                }
-                duo.step(10);
-                elapsed += 10;
-                if (elapsed % 30 != 0) continue;
-                app.render_frame();
-                ++out.frames;
-                const sim::WorldState& world = app.shown_world();
-                if (app.renderer().view_glide().size() != 0) ++out.frames_with_a_slide;
-                for (const sim::AntSnapshot& a : world.ants) {
-                    const sim::AntSnapshot drawn = glided_ant(app.renderer().view_glide(), world, 0, a);
-                    if (drawn.px != a.px || drawn.py != a.py) ++out.ants_off_the_engine;
-                }
-            }
-            // the own ants walk (the two engines have them apart by the lead), then the prediction stops (a hidden page): the screen goes back to the confirmed engine and the own ants stand a lead elsewhere. A glide
-            // carries them there, a jump does not
-            sim::Command walk;
-            walk.type = sim::CommandType::GroupMove;
-            walk.issuer = 0;
-            int16_t gx = 0, gy = 0;
-            if (!far_goal(app.sim(), 0, gx, gy)) return out;
-            walk.tile_x = gx;
-            walk.tile_y = gy;
-            walk.ants = mine;
-            app.net()->submit(walk);
-            duo.step(900);
-            app.render_frame();
-            app.renderer().view_glide().clear();
-            app.set_page_hidden(true);
-            app.pump_network(0.0f);
-            if (app.net()->predicting()) return out;
-            app.render_frame();
-            for (const uint32_t id : mine) {
-                int32_t dx = 0, dy = 0;
-                out.own_slid_at_stop += app.renderer().view_glide().offset_of(id, dx, dy) ? 1u : 0u;
-            }
-            app.net()->freeze();
-            duo.step(1500);
-            if (app.sim().state_hash() != bob.sim.state_hash()) out.frames = 0;           // (drawing only: the confirmed engines end alike, or the run counts for nothing)
-            return out;
-        };
-        const Played plain = play(false);
-        ASSERT_TRUE(plain.frames >= 200);
-        ASSERT_FALSE(plain.glide_asked || plain.model_enabled);
-        ASSERT_EQ(plain.frames_with_a_slide, 0u);                                          // nothing slides and nothing is held, in any frame
-        ASSERT_EQ(plain.ants_off_the_engine, 0u);                                          // every ant is drawn exactly where the shown engine has it
-        ASSERT_EQ(plain.own_slid_at_stop, 0u);                                             // ... the change of engine when the prediction stops is a change, not a slide
-        const Played asked = play(true);
-        ASSERT_TRUE(asked.frames >= 200 && asked.glide_asked && asked.model_enabled);
-        ASSERT_TRUE(asked.own_slid_at_stop >= 1);                                          // (with the switch on the same match does slide: the case is not empty)
     } TEST_END();
 
     TEST_CASE("PA18 The World Of Both Engines Is Let Go Of When A Match Ends And When A Match Begins, So That No Match Is Ever Shown The One Before's World For A Moment Whatever Its Stamp: It Stands, Shared By Every Ask Of A Moment, Until The Match Is Over (Or, For A New Match, Begins), And The Next Ask Makes It Again") {

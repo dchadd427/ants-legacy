@@ -253,4 +253,70 @@ void run_countdown_look_tests() {
         app.hud().set_command_sink(app.net());
         bob.net.freeze();
     } TEST_END();
+
+    TEST_CASE("N5.106 Protocol 31, The Round Trip Of Every Person: In A Room Of Four (Three People And A Computer Player) The Countdown Card's Rows And The List Of Connections Have A Number For Every Person, From The Server's Own Pings, And None For The Computer Player; Two People Have It Too") {
+        for (const bool with_bot : {true, false}) {
+            Server srv;
+            ASSERT_TRUE(srv.listener != nullptr);
+            server::RoomSpec spec;
+            spec.code = with_bot ? "CDN-8" : "CDN-9";
+            spec.map = "TINY.LVL";
+            spec.players = with_bot ? 4 : 2;
+            spec.has_seed = true;
+            spec.seed = 4242;
+            spec.countdown_s = net::kMatchCountdownSeconds;
+            if (with_bot) spec.bots = {ai::BotSpec{3, "standard", ai::Level::Medium}};
+            ASSERT_TRUE(srv.mgr.create_room(spec, srv.now).ok);
+            Peer bob;
+            Peer cy;
+            ASSERT_TRUE(bob.net.join("127.0.0.1", srv.port(), "Bob", 255, spec.code));
+            if (with_bot) ASSERT_TRUE(cy.net.join("127.0.0.1", srv.port(), "Cy", 255, spec.code));
+            ApplicationConfig cfg = headless_config();
+            cfg.net_role = ApplicationConfig::NetRole::Join;
+            cfg.net_address = "127.0.0.1";
+            cfg.net_port = srv.port();
+            cfg.net_room = spec.code;
+            cfg.player_name = "Ana";
+            Application app;
+            ASSERT_TRUE(app.init(cfg));
+            Hall hall{srv, &app, with_bot ? std::vector<Peer*>{&bob, &cy} : std::vector<Peer*>{&bob}};
+            ASSERT_TRUE(hall.until([&]() { return app.state() == AppState::Playing && app.hud().is_match_countdown_active(); }, 15000));
+            const auto numbers = [&](const std::array<CountdownSeat, 4>& seats_read) {
+                size_t with_number = 0;
+                for (const CountdownSeat& who : seats_read) with_number += who.plays && !who.computer && who.shows_ping && who.ping_ms >= 0 ? 1u : 0u;
+                return with_number;
+            };
+            const size_t people = with_bot ? 3u : 2u;
+            ASSERT_TRUE(hall.until([&]() { return numbers(app.connection_seats()) == people && numbers(app.hud().countdown_seats()) == people; }, 6000));       // the server's Pings, and its Pings message, come once a second
+            for (const CountdownSeat& who : app.hud().countdown_seats()) {                               // the card's rows are the same: a person has a number, the computer player has none and no word "server"
+                if (who.plays) ASSERT_TRUE(who.computer ? (!who.shows_ping && who.ping_ms < 0) : (who.shows_ping && who.ping_ms >= 0 && who.ping_ms < 999));
+            }
+            const std::array<CountdownSeat, 4> seats = app.connection_seats();
+            for (uint8_t seat = 0; seat < 4; ++seat) {
+                if (!seats[seat].plays) continue;
+                if (seats[seat].computer) {
+                    ASSERT_TRUE(!seats[seat].shows_ping && seats[seat].ping_ms < 0);                    // (the computer player keeps its marker and has no number)
+                } else {
+                    ASSERT_TRUE(seats[seat].shows_ping && seats[seat].ping_ms >= 0 && seats[seat].ping_ms < 999);
+                }
+            }
+            const std::vector<ConnectionRow> rows = connection_rows(seats, app.net()->my_seat());      // the list of connections reads the same seats
+            size_t with_words = 0;
+            for (const ConnectionRow& row : rows) {
+                if (row.tag == "server") {
+                    ASSERT_TRUE(row.ping.find("ms") != std::string::npos && row.ping != "-- ms");
+                    ++with_words;
+                } else {
+                    ASSERT_TRUE(row.tag.compare(0, 3, "bot") == 0 && row.ping.empty());
+                }
+            }
+            ASSERT_EQ(with_words, people);
+            ASSERT_EQ(rows.size(), with_bot ? 4u : 2u);
+            for (uint8_t seat = 0; seat < 4; ++seat) {                                                  // (NetGame says the same: another person's number, from the server; the player's own is the corner's own ping, a computer player's none)
+                const int32_t ms = app.net()->peer_rtt_ms(seat);
+                if (!seats[seat].plays || seats[seat].computer || seat == app.net()->my_seat()) ASSERT_EQ(ms, -1);
+                else ASSERT_TRUE(ms >= 0 && ms < 999);
+            }
+        }
+    } TEST_END();
 }

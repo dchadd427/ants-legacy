@@ -18,7 +18,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DISCORD = "https://discord.gg/WaWrXQnKPj"                                             # (the Discord button of the site bar)
-GITHUB = "https://github.com/dchadd427/ants-cross-platform"
+GITHUB = "https://github.com/dchadd427/ants"
 DB_IP = "https://db-ip.com/"                                                          # (the credit of the country list: IP to Country Lite, CC BY 4.0)
 LEGAL_URL = "https://beta.playants.org/legal.html"
 
@@ -126,7 +126,7 @@ class TheLegalPage(unittest.TestCase):
             "a protocol-relative image": ('<div class="pt">', '<img src="//cdn.example/logo.png"><div class="pt">', "//cdn.example/logo.png"),
             "an image of another site": ('<div class="pt">', '<img src="https://cdn.example/logo.png"><div class="pt">', "https://cdn.example/logo.png"),
             "a plain http address": ('<link rel="icon" type="image/png" href="/favicon.png?v=9ea2152a">', '<link rel="icon" type="image/png" href="http://cdn.example/f.png">', "http://cdn.example/f.png"),
-            "an address that only starts like the repository's": ('href="https://github.com/dchadd427/ants-cross-platform/issues"', 'href="https://github.com/dchadd427/ants-cross-platform.evil.example/issues"', "ants-cross-platform.evil.example"),
+            "an address that only starts like the repository's": ('href="https://github.com/dchadd427/ants/issues"', 'href="https://github.com/dchadd427/ants.evil.example/issues"', "ants.evil.example"),
             "an @import of a quoted address": ("main { margin: 26px 0 32px; }", '@import "https://cdn.example/x.css";\nmain { margin: 26px 0 32px; }', "@import"),
             "an @import url()": ("main { margin: 26px 0 32px; }", "@import url(//cdn.example/x.css);\nmain { margin: 26px 0 32px; }", "@import"),
             "a url() in the page's own rules": ("main { margin: 26px 0 32px; }", 'main { margin: 26px 0 32px; background: url("/front/clay.png"); }', "url("),
@@ -156,16 +156,7 @@ class TheLegalPage(unittest.TestCase):
         text = self.main[:start] + self.main[self.main.index("</section>", start) + len("</section>"):]
         start = text.index('<section class="panel" id="counting">')               # (the panel of the counter of the visits says what is counted, kept and for how long: its own test below)
         text = text[:start] + text[text.index("</section>", start) + len("</section>"):]
-        start = text.index('<section class="panel" id="channels">')              # (the panel of the players' channels, protocol 26, says who can see an address and that the relay's log is short-lived: its own test below)
-        return plain(text[:start] + text[text.index("</section>", start) + len("</section>"):])
-
-    def test_the_panel_of_the_channels_says_who_can_see_an_address_and_that_off_is_the_default(self):
-        start = self.main.index('<section class="panel" id="channels">')
-        panel = plain(self.main[start:self.main.index("</section>", start)])
-        for words in ("relay", "no player's address reaches another player", "Direct connection", "can see your IP address", "turn it off again", "at any time", "short-lived"):
-            self.assertIn(words, panel)
-        for word in ("STUN", "TURN", "WebRTC", "ICE"):
-            self.assertNotIn(word, panel, "the page speaks plainly")
+        return plain(text)
 
     def test_it_is_short_and_says_nothing_of_what_the_site_stores_or_for_how_long_apart_from_the_panel_of_the_chat(self):
         text = self.without_the_chat_panel()

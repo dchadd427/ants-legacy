@@ -1,5 +1,5 @@
 {
- "note": "Mutants of the limits per address (docs/ADDRESS_LIMITS.md, 'The tests') for tools/mutate.py (docs/TESTING.md): each breaks one rule of the limits (a window, the address that a connection counts under, the trust in a proxy's header, the rooms an address may make and hold, the answers to codes that are tried, the relay credentials, the lobbies of a crowded address, the control interface's numbers, the program's options) and the case of tests/test_server/test_address_limits.cpp that is named in 'expect' must notice. Run from the checkout with a configured build folder: python3 tools/mutate.py tests/data/address_limits_mutants.json --keep-going --jobs 1 --timeout 900.",
+ "note": "Mutants of the limits per address (docs/ADDRESS_LIMITS.md, 'The tests') for tools/mutate.py (docs/TESTING.md): each breaks one rule of the limits (a window, the address that a connection counts under, the trust in a proxy's header, the rooms an address may make and hold, the answers to codes that are tried, the lobbies of a crowded address, the control interface's numbers, the program's options) and the case of tests/test_server/test_address_limits.cpp that is named in 'expect' must notice. Run from the checkout with a configured build folder: python3 tools/mutate.py tests/data/address_limits_mutants.json --keep-going --jobs 1 --timeout 900.",
  "baseline": {
   "build": "test_address_limits ants_server",
   "test": "./build/tests/test_server/test_address_limits"
@@ -100,33 +100,6 @@
    "file": "src/ants_server/address_limits.cpp",
    "old": "const size_t before = s.wrong.count(now_ms, kMinuteMs);",
    "new": "const size_t before = s.wrong.count(now_ms, kHourMs);",
-   "build": "test_address_limits",
-   "test": "env ANTS_TEST_FILTER=S3.350 ./build/tests/test_server/test_address_limits",
-   "expect": "S3.350"
-  },
-  {
-   "id": "relay_window_a_minute",
-   "file": "src/ants_server/address_limits.cpp",
-   "old": "if (s.relay.count(now_ms, kHourMs) >= limits_.relay_per_hour) {",
-   "new": "if (s.relay.count(now_ms, kMinuteMs) >= limits_.relay_per_hour) {",
-   "build": "test_address_limits",
-   "test": "env ANTS_TEST_FILTER=S3.350 ./build/tests/test_server/test_address_limits",
-   "expect": "S3.350"
-  },
-  {
-   "id": "relay_not_noted",
-   "file": "src/ants_server/address_limits.cpp",
-   "old": "s.relay.add(now_ms, limits_.relay_per_hour);",
-   "new": "(void)now_ms;",
-   "build": "test_address_limits",
-   "test": "env ANTS_TEST_FILTER=S3.350 ./build/tests/test_server/test_address_limits",
-   "expect": "S3.350"
-  },
-  {
-   "id": "relay_limit_off_by_one",
-   "file": "src/ants_server/address_limits.cpp",
-   "old": "if (s.relay.count(now_ms, kHourMs) >= limits_.relay_per_hour) {",
-   "new": "if (s.relay.count(now_ms, kHourMs) > limits_.relay_per_hour) {",
    "build": "test_address_limits",
    "test": "env ANTS_TEST_FILTER=S3.350 ./build/tests/test_server/test_address_limits",
    "expect": "S3.350"
@@ -276,33 +249,6 @@
    "expect": "S3.355"
   },
   {
-   "id": "relay_budget_not_given_to_rooms",
-   "file": "src/ants_server/room_manager.cpp",
-   "old": "room->set_relay_gate([this](const std::string& address) { return guard_.take_relay(address_identity(address), now_hint_); });",
-   "new": "(void)0;",
-   "build": "test_address_limits",
-   "test": "env ANTS_TEST_FILTER=S3.358 ./build/tests/test_server/test_address_limits",
-   "expect": "S3.358"
-  },
-  {
-   "id": "relay_budget_clock_stands_still",
-   "file": "src/ants_server/room_manager.cpp",
-   "old": "return guard_.take_relay(address_identity(address), now_hint_); });",
-   "new": "return guard_.take_relay(address_identity(address), 0); });",
-   "build": "test_address_limits",
-   "test": "env ANTS_TEST_FILTER=S3.358 ./build/tests/test_server/test_address_limits",
-   "expect": "S3.358"
-  },
-  {
-   "id": "manager_clock_not_kept",
-   "file": "src/ants_server/room_manager.cpp",
-   "old": "    now_hint_ = now_ms;\n",
-   "new": "",
-   "build": "test_address_limits",
-   "test": "env ANTS_TEST_FILTER=S3.358 ./build/tests/test_server/test_address_limits",
-   "expect": "S3.358"
-  },
-  {
    "id": "limits_not_given_to_the_guard",
    "file": "include/ants_server/room_manager.hpp",
    "old": "void set_address_limits(const AddressLimits& limits) { guard_.set_limits(limits); limits_.address = limits; }",
@@ -409,24 +355,6 @@
    "build": "test_address_limits",
    "test": "env ANTS_TEST_FILTER=S3.359 ./build/tests/test_server/test_address_limits",
    "expect": "S3.359"
-  },
-  {
-   "id": "relay_gate_has_no_seat_address",
-   "file": "include/ants_net/lobby.hpp",
-   "old": "return seat < sim::MAX_PLAYERS ? guests_[seat].address : kNone;",
-   "new": "return seat > sim::MAX_PLAYERS ? guests_[seat].address : kNone;",
-   "build": "test_address_limits",
-   "test": "env ANTS_TEST_FILTER=S3.358 ./build/tests/test_server/test_address_limits",
-   "expect": "S3.358"
-  },
-  {
-   "id": "session_asks_no_budget",
-   "file": "src/ants_net/session.cpp",
-   "old": "if (cfg_.random_bytes(raw, sizeof(raw)) && (!cfg_.relay_take || cfg_.relay_take(player))) {",
-   "new": "if (cfg_.random_bytes(raw, sizeof(raw))) {",
-   "build": "test_address_limits",
-   "test": "env ANTS_TEST_FILTER=S3.358 ./build/tests/test_server/test_address_limits",
-   "expect": "S3.358"
   },
   {
    "id": "program_door_counts_the_connection",

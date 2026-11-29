@@ -943,7 +943,7 @@ void run_protocol13_tests() {
 
     TEST_CASE("N2.101 Protocol 14 And 15, The Message: SeatMove Is The Type 31, Two Different Seats 0 .. 3 And The Guard (A 32-Bit Number That Is Never 0, Little Endian), Seven Bytes And Nothing Else; Every Other Pair Of Seats, A Guard Of 0, Every Truncation, Every Extra Byte And Every Other Type Is Refused, A Refused Message Leaves Its Target Alone, The Layout Of Protocol 14 Is Refused, And No Other Message Is Taken For It; The Guard Is The Seating Hash: The State And The Name Of Each Seat, Nothing Else Of The Room Message") {
         ASSERT_EQ(kProtocolVersion, ants_test::kPinnedProtocol);
-        ASSERT_TRUE(static_cast<int>(MsgType::SeatMove) == 31 && static_cast<int>(MsgType::Last) == 42);
+        ASSERT_TRUE(static_cast<int>(MsgType::SeatMove) == 31 && static_cast<int>(MsgType::Last) == 43);
         // the layout, byte by byte: the type, the seat of the player that moves, the seat that it takes, the guard
         ASSERT_TRUE(encode(SeatMoveMsg{0, 1, 0x04030201u}) == (std::vector<uint8_t>{31, 0, 1, 1, 2, 3, 4}));
         ASSERT_TRUE(encode(SeatMoveMsg{3, 2, 0xFFFFFFFFu}) == (std::vector<uint8_t>{31, 3, 2, 255, 255, 255, 255}));
@@ -1839,7 +1839,7 @@ void run_protocol16_tests() {
     } TEST_END();
 
     TEST_CASE("N2.108 Protocol 16, The Name: NameMsg Is The Type 33, A Length Byte And A Name Of 1 .. 32 Printable Characters (0x20 .. 0x7E) That Neither Starts Nor Ends With A Space; Every Other Name, Every Truncation, Every Extra Byte And Every Other Type Is Refused And Leaves Its Target Alone; The Encoder Cuts A Longer Name To 32 Characters And Drops The Characters That Do Not Travel") {
-        ASSERT_TRUE(static_cast<int>(MsgType::Name) == 33 && static_cast<int>(MsgType::Last) == static_cast<int>(MsgType::OrderAck) && kMaxNameChars == 32);
+        ASSERT_TRUE(static_cast<int>(MsgType::Name) == 33 && static_cast<int>(MsgType::Last) == static_cast<int>(MsgType::Pings) && kMaxNameChars == 32);
         // the layout, byte by byte
         const std::vector<uint8_t> want = {33, 3, 'A', 'n', 'n', 0};                                   // (protocol 29: the length of the pass, none, comes last)
         {
@@ -1958,7 +1958,7 @@ void run_protocol16_tests() {
     } TEST_END();
 
     TEST_CASE("N2.110 Protocol 16, The Removal: RemoveMsg Is The Type 34, A Seat 0 .. 3 And The Guard (A 32-Bit Number That Is Never 0, Little Endian), Six Bytes And Nothing Else; Every Other Seat, A Guard Of 0, Every Truncation, Every Extra Byte And Every Other Type Is Refused And Leaves Its Target Alone") {
-        ASSERT_TRUE(static_cast<int>(MsgType::Remove) == 34 && static_cast<int>(MsgType::Last) == static_cast<int>(MsgType::OrderAck) && static_cast<int>(MsgType::Name) == 33);
+        ASSERT_TRUE(static_cast<int>(MsgType::Remove) == 34 && static_cast<int>(MsgType::Last) == static_cast<int>(MsgType::Pings) && static_cast<int>(MsgType::Name) == 33);
         // the layout, byte by byte: the type, the seat of the person who goes, the guard (little endian)
         ASSERT_TRUE(encode(RemoveMsg{2, 0x04030201u}) == (std::vector<uint8_t>{34, 2, 1, 2, 3, 4}));
         ASSERT_TRUE(encode(RemoveMsg{0, 0xFFFFFFFFu}) == (std::vector<uint8_t>{34, 0, 255, 255, 255, 255}));
@@ -2246,12 +2246,12 @@ void run_protocol16_tests() {
 
     TEST_CASE("N2.113 Protocol 22, The Visibility: VisibilityMsg Is The Type 35 And One Byte, 0 (Private) Or 1 (Public), Two Bytes And Nothing Else; Every Other Value, Every Truncation, Every Extra Byte And Every Other Type Byte Is Refused; MsgType::Last Is 35; The Room's Flag kRoomPublic (8) Is A Lobby Room's: The Decoder Refuses It In Any Other Room And Every Flag Byte Outside The Four Rule Bits; The Protocol Number Is 22") {
         ASSERT_EQ(kProtocolVersion, ants_test::kPinnedProtocol);
-        ASSERT_TRUE(static_cast<int>(MsgType::Visibility) == 35 && static_cast<int>(MsgType::Last) == 42 && static_cast<int>(MsgType::Remove) == 34 && kRoomPublic == 8);
+        ASSERT_TRUE(static_cast<int>(MsgType::Visibility) == 35 && static_cast<int>(MsgType::Last) == 43 && static_cast<int>(MsgType::Remove) == 34 && kRoomPublic == 8);
         // the layout, byte by byte: the type and the choice
         ASSERT_TRUE(encode(VisibilityMsg{true}) == (std::vector<uint8_t>{35, 1}));
         ASSERT_TRUE(encode(VisibilityMsg{false}) == (std::vector<uint8_t>{35, 0}));
         ASSERT_EQ(peek_type(encode(VisibilityMsg{true})), MsgType::Visibility);
-        ASSERT_EQ(peek_type(std::vector<uint8_t>{43, 0}), MsgType::None);                                         // (nothing above the last type is a message)
+        ASSERT_EQ(peek_type(std::vector<uint8_t>{44, 0}), MsgType::None);                                         // (nothing above the last type is a message)
         for (const bool choice : {false, true}) {
             VisibilityMsg got;
             got.is_public = !choice;
@@ -2327,7 +2327,7 @@ void run_protocol16_tests() {
     } TEST_END();
     TEST_CASE("N2.114 Protocol 27, Ready Up: ReadyMsg Is The Type 41 And One Byte, 0 Or 1, Two Bytes And Nothing Else (Every Other Value, Truncation, Extra Byte And Type Byte Is Refused); The Room Message Ends With The Ready Mask, A Byte That The Decoder Takes Only For A Lobby Room's Person Who Is A Page And Does Not Lead; The Seating Guard Does Not See It") {
         ASSERT_EQ(kProtocolVersion, ants_test::kPinnedProtocol);
-        ASSERT_TRUE(static_cast<int>(MsgType::Ready) == 41 && static_cast<int>(MsgType::Last) == 42 && static_cast<int>(MsgType::Signal) == 40);
+        ASSERT_TRUE(static_cast<int>(MsgType::Ready) == 41 && static_cast<int>(MsgType::Last) == 43);
         ASSERT_TRUE(encode(ReadyMsg{true}) == (std::vector<uint8_t>{41, 1}));
         ASSERT_TRUE(encode(ReadyMsg{false}) == (std::vector<uint8_t>{41, 0}));
         ASSERT_EQ(peek_type(encode(ReadyMsg{true})), MsgType::Ready);
@@ -2484,7 +2484,7 @@ void run_protocol16_tests() {
 
     TEST_CASE("N2.116 Protocol 30, The Tick Of An Order: A Command Message Is The Type 4, The Command (8 + 4 n Bytes), The Turn That It Asks For (u32) And The Sender's Number For It (u32), Nothing Else; The Layout Of Protocol 29 (No Tail) And Every Truncation, Extra Byte And Wrong Type Is No Command Message; OrderAck Is The Type 42, The Number (Never 0) And The First Open Turn, Nine Bytes And Nothing Else; MsgType::Last Is 42") {
         ASSERT_EQ(kProtocolVersion, ants_test::kPinnedProtocol);
-        ASSERT_TRUE(static_cast<int>(MsgType::OrderAck) == 42 && static_cast<int>(MsgType::Last) == 42 && static_cast<int>(MsgType::Command) == 4);
+        ASSERT_TRUE(static_cast<int>(MsgType::OrderAck) == 42 && static_cast<int>(MsgType::Last) == 43 && static_cast<int>(MsgType::Command) == 4);
         CommandMsg m;
         m.command = cmd(CommandType::GroupMove, 2, 255, 0x0102, 0x0304, {0x11223344u});
         m.turn = 0xA1B2C3D4u;
@@ -2533,6 +2533,33 @@ void run_protocol16_tests() {
         std::vector<uint8_t> ack_wrong = ack_bytes;
         ack_wrong[0] = static_cast<uint8_t>(MsgType::Lag);
         ASSERT_FALSE(decode(ack_wrong, ack_got));
-        ASSERT_EQ(peek_type(std::vector<uint8_t>{43, 0}), MsgType::None);                                   // (nothing above the last type is a message)
+        ASSERT_EQ(peek_type(std::vector<uint8_t>{44, 0}), MsgType::None);                                   // (nothing above the last type is a message)
+    } TEST_END();
+
+    TEST_CASE("N2.117 Protocol 31, The Pings: PingsMsg Is The Type 43 And Four u16, The Round Trip Of Each Seat To The Host In Ms (0xFFFF For None), Nine Bytes And Nothing Else; Every Truncation, A Tail And Another Type Is Refused") {
+        ASSERT_TRUE(kProtocolVersion >= 31 && static_cast<int>(MsgType::Pings) == 43 && static_cast<int>(MsgType::Last) == 43 && kRttUnknown == 0xFFFF);
+        PingsMsg pings;
+        ASSERT_TRUE(pings.rtt_ms[0] == kRttUnknown && pings.rtt_ms[1] == kRttUnknown && pings.rtt_ms[2] == kRttUnknown && pings.rtt_ms[3] == kRttUnknown);       // (a message that says nothing says none)
+        pings.rtt_ms = {{38, 0x0102, kRttUnknown, 999}};
+        const std::vector<uint8_t> bytes = encode(pings);
+        ASSERT_TRUE(bytes == (std::vector<uint8_t>{43, 38, 0, 2, 1, 0xFF, 0xFF, 0xE7, 3}));
+        ASSERT_EQ(peek_type(bytes), MsgType::Pings);
+        PingsMsg got;
+        ASSERT_TRUE(decode(bytes, got) && got.rtt_ms == pings.rtt_ms);
+        for (size_t cut = 0; cut < bytes.size(); ++cut) ASSERT_FALSE(decode(std::vector<uint8_t>(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(cut)), got));
+        std::vector<uint8_t> longer = bytes;
+        longer.push_back(0);
+        ASSERT_FALSE(decode(longer, got));
+        std::vector<uint8_t> wrong = bytes;
+        wrong[0] = static_cast<uint8_t>(MsgType::OrderAck);
+        ASSERT_FALSE(decode(wrong, got));
+        Lcg noise(31);
+        for (int round = 0; round < 2000; ++round) {                                                      // (any nine bytes that begin with the type are a Pings: every u16 is a number or none)
+            std::vector<uint8_t> random(9);
+            for (uint8_t& b : random) b = static_cast<uint8_t>(noise.below(256));
+            random[0] = 43;
+            ASSERT_TRUE(decode(random, got));
+            ASSERT_EQ(encode(got), random);
+        }
     } TEST_END();
 }

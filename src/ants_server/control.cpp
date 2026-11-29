@@ -695,7 +695,6 @@ JsonValue address_refusals_json(const AddressRefusals& r) {
     o.set("rooms_open", JsonValue::make_int(static_cast<int64_t>(r.rooms_open)));
     o.set("wrong_codes_slowed", JsonValue::make_int(static_cast<int64_t>(r.wrong_codes_slowed)));
     o.set("wrong_codes_dropped", JsonValue::make_int(static_cast<int64_t>(r.wrong_codes_dropped)));
-    o.set("relay", JsonValue::make_int(static_cast<int64_t>(r.relay)));
     o.set("idle_closed", JsonValue::make_int(static_cast<int64_t>(r.idle_closed)));
     return o;
 }

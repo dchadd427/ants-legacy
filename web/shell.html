@@ -1163,7 +1163,7 @@
 
     <div class="toast" id="toast" role="status" hidden></div>
 
-    <script src="local_time.js"></script><script src="site_hooks.js" data-page="play"></script><script src="game_bar.js"></script><script src="update_notice.js" data-window="no"></script><script src="rejoin_key.js"></script><script src="shapes.js"></script><script src="shape_picker.js"></script><script src="replay_page.js"></script><script src="map_files.js"></script><script src="countdown_button.js"></script><script src="alert_core.js"></script><script src="hud_fullscreen.js"></script><script src="wake_lock.js"></script><script src="p2p.js"></script><script src="touch_keys.js"></script><script src="front/name_letters.js"></script><script src="front/lobby_net.js"></script><script src="front/player_name.js"></script><script src="front/rematch.js"></script><script src="front/test_game.js"></script>
+    <script src="local_time.js"></script><script src="site_hooks.js" data-page="play"></script><script src="game_bar.js"></script><script src="update_notice.js" data-window="no"></script><script src="rejoin_key.js"></script><script src="shapes.js"></script><script src="shape_picker.js"></script><script src="replay_page.js"></script><script src="map_files.js"></script><script src="countdown_button.js"></script><script src="alert_core.js"></script><script src="hud_fullscreen.js"></script><script src="wake_lock.js"></script><script src="touch_keys.js"></script><script src="front/name_letters.js"></script><script src="front/lobby_net.js"></script><script src="front/player_name.js"></script><script src="front/rematch.js"></script><script src="front/test_game.js"></script>
     <script>
         var ANTS_BUILD_VER = '@@BUILD_TIMESTAMP@@';
         if (!ANTS_BUILD_VER || ANTS_BUILD_VER.indexOf('@') !== -1) {
@@ -1455,8 +1455,6 @@
                         if (roomLeaderStart) out.args.push('--room-leader-start');
                     }
                     if (platform) out.args.push('--platform', platform);
-                    if (q.get('p2p') === 'off') out.args.push('--no-p2p');                 // (protocol 26: ?p2p=off opens no data channel to the other players)
-                    else if (window.AntsP2p && window.AntsP2p.directSetting()) out.args.push('--direct', 'on');       // the choice that the player made in the room (off: nothing is said, and every channel goes through the relay)
                     if (seat && /^[0-3]$/.test(seat)) out.args.push('--seat', seat);
                     if (fill) out.args.push('--fill-bots', fill);
                     if (teams) out.args.push('--teams', teams);
@@ -1818,23 +1816,6 @@
             };
             var PN = window.AntsPlayerName, own = !asks && ANTS_OWN_NAME;      // (a script of front/ that did not come: the person is a guest, and the card still works)
             return makeNameGate(asks, ANTS_ARGS, ui, asks || own ? (PN ? PN.forWindow(window, nameCheck, { later: setTimeout, cancel: clearTimeout, random: Math.random }) : { ready: function (fn) { fn('Guest', 'guest', false, ''); } }) : null, own);
-        })();
-
-        // ?prediction=off in the address switches off the prediction of the player's own orders in a match of the network (the game's --no-prediction; net::Prediction is on by default), to find out whether a
-        // trouble is the prediction's. ?others=predicted gives the earlier picture, in which the other players' ants are the predicted engine's too (the game's --others predicted; expires with v0.22.3 at the latest, AGENTS.md rule 9; by default they are the confirmed
-        // engine's, never corrected: docs/NETWORK_PORT.md, "Drawing the other players' ants from the confirmed engine"). ?glide=on gives back the slide and the hold of the ants that were drawn before every ant was drawn where
-        // the engine has it (the game's --glide on; off by default; expires with v0.23.4 at the latest, AGENTS.md rule 9; docs/NETWORK_PORT.md, "Switches and the readout"). Nothing else of the address reaches the game through it.
-        (function () {
-            var wanted = null, others = null, glide = null;
-            try {
-                var query = new URLSearchParams(window.location.search);
-                wanted = query.get('prediction');
-                others = query.get('others');
-                glide = query.get('glide');
-            } catch (e) { /* no address to read */ }
-            if (wanted === 'off') ANTS_ARGS.push('--no-prediction');
-            if (others === 'predicted') ANTS_ARGS.push('--others', 'predicted');
-            if (glide === 'on') ANTS_ARGS.push('--glide', 'on');
         })();
 
         // ANTS_REPORT_BEGIN (tests/scripts/test_web_seam.py runs this function with and without the site's hook)

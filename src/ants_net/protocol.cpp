@@ -183,6 +183,7 @@ std::string platform_text(uint8_t platform) {
 MsgType peek_type(const uint8_t* data, size_t size) noexcept {
     if (data == nullptr || size == 0) return MsgType::None;
     const uint8_t t = data[0];
+    if (t >= kRemovedTypeFirst && t <= kRemovedTypeLast) return MsgType::None;          // (the hints and the channels of protocols 26 - 30: gone, and the numbers are not used again)
     return (t >= static_cast<uint8_t>(MsgType::Hello) && t <= static_cast<uint8_t>(MsgType::Last)) ? static_cast<MsgType>(t) : MsgType::None;
 }
 
@@ -1047,6 +1048,24 @@ bool decode(const uint8_t* data, size_t size, OrderAckMsg& out) {
     m.seq = r->u32();
     m.open_turn = r->u32();
     if (!r->done() || m.seq == 0) return false;
+    out = m;
+    return true;
+}
+
+std::vector<uint8_t> encode(const PingsMsg& m) {
+    std::vector<uint8_t> out;
+    ByteWriter w(out);
+    w.u8(static_cast<uint8_t>(MsgType::Pings));
+    for (const uint16_t ms : m.rtt_ms) w.u16(ms);
+    return out;
+}
+bool decode(const uint8_t* data, size_t size, PingsMsg& out) {
+    ByteReader storage(nullptr, 0);
+    ByteReader* r = nullptr;
+    if (!open(data, size, MsgType::Pings, r, storage)) return false;
+    PingsMsg m;
+    for (uint16_t& ms : m.rtt_ms) ms = r->u16();
+    if (!r->done()) return false;
     out = m;
     return true;
 }

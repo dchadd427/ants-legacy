@@ -320,8 +320,8 @@ class TheFrontPageMarkup(PageCase):
         nav = nav[:nav.index("</nav>")]
         self.assertEqual(re.findall(r">(How it works|Matches|Sprites and sounds|What’s new|GitHub|Feedback|Legal)</(?:a|button)>", nav),
                          ["How it works", "Matches", "Sprites and sounds", "What’s new", "GitHub", "Feedback", "Legal"])
-        for needle in ('href="/matches" id="watch-link"', 'href="/asset_catalog/"', 'href="/changelog"', 'href="https://github.com/dchadd427/ants-cross-platform"',
-                       'href="https://github.com/dchadd427/ants-cross-platform/issues"', 'href="/legal"'):
+        for needle in ('href="/matches" id="watch-link"', 'href="/asset_catalog/"', 'href="/changelog"', 'href="https://github.com/dchadd427/ants"',
+                       'href="https://github.com/dchadd427/ants/issues"', 'href="/legal"'):
             self.assertIn(needle, nav, needle)
         self.assertIn('id="game-version"', self.page)
         self.assertIn('id="game-build-id"', self.page)
@@ -364,7 +364,7 @@ class TheFrontPageMarkup(PageCase):
         anchors = re.findall(r"<a [^>]*>", self.page)
         blank = [a for a in anchors if 'target="_blank"' in a]
         hrefs = sorted(set(re.search(r'href="([^"]*)"', a).group(1) for a in blank))
-        self.assertEqual(hrefs, ["/asset_catalog/", "/changelog", "/legal", "https://discord.gg/WaWrXQnKPj", "https://github.com/dchadd427/ants-cross-platform", "https://github.com/dchadd427/ants-cross-platform/issues", "https://www.buymeacoffee.com/dchadd"])       # (the last is the owner's Buy Me a Coffee button, the one link that leaves for another site)
+        self.assertEqual(hrefs, ["/asset_catalog/", "/changelog", "/legal", "https://discord.gg/WaWrXQnKPj", "https://github.com/dchadd427/ants", "https://github.com/dchadd427/ants/issues", "https://www.buymeacoffee.com/dchadd"])       # (the last is the owner's Buy Me a Coffee button, the one link that leaves for another site)
         self.assertEqual(len(re.findall(r"window\.open\(", self.page)), 0, "the front page opens no window of its own")
 
     def test_start_goes_to_this_tab(self):
@@ -512,7 +512,7 @@ class TheGamePage(PageCase):
         join = self.page[self.page.index("function joinArguments(search, secure, host) {"):]
         join = join[:join.index("return out;", join.index("if (join && "))]                                     # (the first "return out;" is the one of an address that cannot be read)
         self.assertEqual(re.findall(r"out\.args\.push\('(--[a-z-]+)'", join),
-                         ["--join-url", "--room", "--room-map", "--room-seats", "--room-teams", "--room-leader-start", "--platform", "--direct", "--seat", "--fill-bots", "--teams", "--start-when", "--name"])
+                         ["--join-url", "--room", "--room-map", "--room-seats", "--room-teams", "--room-leader-start", "--platform", "--seat", "--fill-bots", "--teams", "--start-when", "--name"])
         self.assertIn("var roomTeams = antsTeamsArg(q.get('roomteams'));", join)
         self.assertIn("var platform = antsPlatformArg(q.get('platform'));", join)
         self.assertNotIn("navigator", join)                                                                    # (the page does not look for the platform: it is the address's word or none)
@@ -588,7 +588,7 @@ class TheDocuments(unittest.TestCase):
         rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines()[2:]]
         self.assertEqual([(row[0], row[2]) for row in rows], [("`roommap`", "`--room-map <key>`"), ("`roomseats`", "`--room-seats <n>`"), ("`roomteams`", "`--room-teams <A+B>`"),
                                                               ("`roomleaderstart`", "`--room-leader-start`"), ("`platform`", "`--platform <word>`")])
-        self.assertIn("`--join-url`, `--room`, `--room-map`, `--room-seats`, `--room-teams`, `--room-leader-start`, `--platform`, `--direct`, `--seat`, `--fill-bots`, `--teams`, `--start-when`, `--name`, then the page's own `--aspect`", page)
+        self.assertIn("`--join-url`, `--room`, `--room-map`, `--room-seats`, `--room-teams`, `--room-leader-start`, `--platform`, `--seat`, `--fill-bots`, `--teams`, `--start-when`, `--name`, then the page's own `--aspect`", page)
         for stale in ("`demo-<map>-4p-", "a word of the room's code", "demo-treasure-4p-", "is a word of the code itself", "a word of the code itself"):                 # (the old codes named the map, the seats and the teams)
             self.assertNotIn(stale, page, stale)
 

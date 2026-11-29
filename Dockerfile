@@ -147,7 +147,7 @@ RUN cp /src/web/lobby.html /src/lobby.html && \
 # Build the changelog page (CHANGELOG.md -> changelog.html; no dependencies) after the compile layers so that editing the changelog does not rebuild the game, and with it the data file of the update notice
 # (whats_new.json: the live version and the lines that the changelog wrote for players, docs/SITE_NAV.md "The update notice"; the build stops when a line of those names the operator's side)
 COPY CHANGELOG.md /src/changelog/CHANGELOG.md
-COPY tools/changelog_to_html.py /src/changelog/changelog_to_html.py
+COPY tools/changelog_to_html.py export/public_changelog.py /src/changelog/
 RUN cd /src/changelog && \
     GAME_VERSION="v$(head -n 1 /src/VERSION | tr -d '[:space:]')" && \
     BUILD_ID="$(cat /src/build_id.txt)" && \
@@ -297,9 +297,6 @@ COPY web/wake_lock.js /usr/share/nginx/html/wake_lock.js
 
 # Every date and time that a page shows, in the visitor's own time zone on a 12-hour clock (docs/PLAY_IN_BROWSER.md "Dates and times"; local_time.js)
 COPY web/local_time.js /usr/share/nginx/html/local_time.js
-
-# The data channels to the other players of a match (docs/P2P_HINTS.md): the game's hints travel between the browsers through the operator's relay (p2p.js, called by the game's wasm_rtc.cpp)
-COPY web/p2p.js /usr/share/nginx/html/p2p.js
 
 # The touch buttons for the game's hotkeys (docs/TOUCH.md "The hotkey buttons"): the game page makes them on a touch screen during a match (touch_keys.js, touch_keys.css)
 COPY web/touch_keys.js /usr/share/nginx/html/touch_keys.js

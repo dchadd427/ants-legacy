@@ -1,5 +1,5 @@
-/* The Rules sheet of the Room (front/room_sheet.js): a card in the middle of the page (a sheet from the bottom on a phone) with one row for each rule: who can join (web/home/games.js), Fog of War (front/room_fog.js), Direct connection
-   (front/lobby_direct.js), and the note about recordings. A row is its name and its control side by side, and one line of what it does under them; a guest sees the rows read-only. The colors are the page's own tokens (:root of web/lobby.html). */
+/* The Rules sheet of the Room (front/room_sheet.js): a card in the middle of the page (a sheet from the bottom on a phone) with one row for each rule: who can join (web/home/games.js), Fog of War (front/room_fog.js; its switch is drawn here too), and the note about
+   recordings. A row is its name and its control side by side, and one line of what it does under them; a guest sees the rows read-only. The colors are the page's own tokens (:root of web/lobby.html). */
 .rs-back { position: fixed; inset: 0; z-index: 62; display: grid; place-items: center; padding: 12px; background: rgba(3, 6, 5, .62); }
 .rs-back[hidden] { display: none; }
 .rs { width: 440px; max-width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; color: var(--cream); background: var(--inset);
@@ -15,11 +15,22 @@
 .rs-rule > b { font-weight: 500; font-size: 17px; }
 .rs-rule .dr-row { display: contents; }
 .rs-rule .dr-label { font-size: 17px; }
+.dr-label { font-size: 17px; color: var(--cream); }
+.dr-switch { position: relative; flex: 0 0 auto; width: 52px; min-width: 52px; height: 30px; padding: 0; cursor: pointer; background: #06100d; border: 2px solid var(--frame); border-radius: 6px; }
+.dr-switch:disabled { cursor: default; opacity: .6; }
+.dr-knob { position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; background: #8a9a95; border-radius: 3px; }
+.is-on .dr-switch { background: #123a2a; border-color: #44e08a; }
+.is-on .dr-knob { left: 26px; background: #44e08a; }
+.dr-switch:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .rs-rule p { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 17px; color: var(--muted); }
-.rs-rule .dr-note { grid-column: 1 / -1; margin-top: 6px; }
 .room-notice { margin: 0; padding-top: 10px; font-size: 12px; line-height: 16px; color: #7f9c92; border-top: 1px solid #16302a; }
 .rs > .btn { align-self: flex-end; min-width: 110px; }
 body.joining .rs-back { display: none; }
+@media (max-width: 700px), (max-height: 500px) {
+    .dr-switch { width: 60px; min-width: 60px; height: 36px; }
+    .dr-knob { top: 4px; left: 4px; width: 24px; height: 24px; }
+    .is-on .dr-knob { left: 28px; }
+}
 @media (max-width: 700px) {
     .rs-back { place-items: end stretch; padding: 0; }
     .rs { width: auto; max-height: 92%; padding: 14px 16px 20px; border-radius: 12px 12px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }

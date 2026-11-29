@@ -9,7 +9,7 @@ Every option of the game program `ants`, and the environment variables that it a
 
 ## How the options are read
 
-- **Refused.** A wrong or missing value for `--aspect`, `--zoom`, `--hud-art`, `--show-ping`, `--show-fps`, `--prediction`, `--window-size`, `--server`, `--fill-bots`, `--bot`, `--teams`, `--game-mode`, `--room-map`, `--room-seats`, `--room-teams` or `--platform`, a `--bot` that cannot play, `--alone` together with `--bot`, `--game-mode` together with `--replay`, `--join`, `--join-url`, `--room` or a `--room-*` option, and `--start-menu` together with an option that starts a match or a room or with `--alone` stop the game at the start. It prints `[Application]` and the reason on stderr, then `Failed to initialize Ants Application`, opens no window and exits with status 1. Only the first problem is reported.
+- **Refused.** A wrong or missing value for `--aspect`, `--zoom`, `--hud-art`, `--show-ping`, `--show-fps`, `--window-size`, `--server`, `--fill-bots`, `--bot`, `--teams`, `--game-mode`, `--room-map`, `--room-seats`, `--room-teams` or `--platform`, a `--bot` that cannot play, `--alone` together with `--bot`, `--game-mode` together with `--replay`, `--join`, `--join-url`, `--room` or a `--room-*` option, and `--start-menu` together with an option that starts a match or a room or with `--alone` stop the game at the start. It prints `[Application]` and the reason on stderr, then `Failed to initialize Ants Application`, opens no window and exits with status 1. Only the first problem is reported.
 - **Ignored without a word.** An argument that the game does not know (there is no `--help`), an option that needs a value when it is the last word, and a value that does not fit for `--room` (not a valid code), `--seat` (a number that is not 0 to 3; a word counts as 0), `--start-when` (not 1 to 4), `--grid` (not `CxR`), `--window-pos` (not `X,Y`), and a team that is not 0 to 3 in `-N` and `--team-name` (a word counts as 0 for `--team-name`).
 - **Not checked.** A word where a whole number is needed (`--seed abc`, and the same for `--frames`, `--select-ant`, `--select-base`, `--player`, `--port`, `--lan-port` and the port of `--join HOST:abc`) gets no message: the program aborts with an uncaught C++ exception (`std::invalid_argument`, exit status 134). A number with too many digits does the same (`std::out_of_range`), also for `--host N`. With `--lan-list` a word for `--lan-port` counts as 0, and the system picks the port.
 - **Looked for first.** `--version` and `--lan-list` are found before any other option is read. They need no window and no assets (native builds).
@@ -125,26 +125,12 @@ How network play works (a room on the local network, a server's room, bots): [`M
 - On macOS the Dock and the menu bar stay away from a fullscreen game. SDL's own fullscreen (`--fullscreen`, Alt+Enter) asks the system to hide them, and the game asks the same for a fullscreen Space that the green button or Cmd+Ctrl+F makes, and gives them back when it leaves.
 - The version stays in the bottom right corner of the canvas, and so do the frame rate and its graph while Show FPS is on ([the corner](VIEW_AND_HUD.md#the-corner)).
 
-## Audio, prediction and settings
+## Audio and settings
 
 | Option | Argument | Default | Meaning |
 |---|---|---|---|
 | `--audio-focus` | none | off | A window without the input focus is silent and holds its music (for several games on one machine): the piece goes on where it left off when the window has the focus again. Without this option the original's rule applies: leaving the program closes the music, and coming back starts a new random piece ([`GAME_REVERSE_ENGINEERING.md`](GAME_REVERSE_ENGINEERING.md) section 5.24). |
-| `--prediction`, `--no-prediction` | `on` or `off` | `on` | Whether a match of the network shows your own orders at once. `--no-prediction` is `--prediction off`. |
-| `--others` | `confirmed` or `predicted` | `confirmed` | With the prediction on, which engine draws the other players' ants: `confirmed` (the default) the confirmed engine, a moment behind your own ants and never corrected; `predicted` the predicted engine too, as before, to find out whether a trouble is the picture's (kept for comparison in real matches only: **retire in v0.22.3 at the latest**, [AGENTS.md](../AGENTS.md) rule 9). Anything else, or no value, is refused with "--others needs confirmed or predicted". The web page's `?others=predicted` gives the game `--others predicted`. [`NETWORK_PORT.md`](NETWORK_PORT.md#prediction-of-ones-own-orders-predictionhpp-cue_routerhpp-netgame-applicationview_sim) has what each engine draws, the clicks and the fairness. |
-| `--glide` | `on` or `off` | `off` | Whether the picture slides and holds the ants that a correction or the engine's own snap of a re-order moved: `off` (the default) draws every ant exactly where the engine has it; `on` gives the slide of earlier versions, to compare (**retire in v0.23.4 at the latest**, [AGENTS.md](../AGENTS.md) rule 9). Anything else, or no value, is refused with "--glide needs on or off". The web page's `?glide=on` gives the game `--glide on`. [`NETWORK_PORT.md`](NETWORK_PORT.md#prediction-of-ones-own-orders-predictionhpp-cue_routerhpp-netgame-applicationview_sim) has the rest. |
-| `--direct` | `on` or `off` | `off` | The browser build only ([`P2P_HINTS.md`](P2P_HINTS.md)): whether this player allows a direct connection to the other players who allow it too (they then see each other's IP address). Off: every channel goes through the operator's relay and no player's address reaches another. The page passes `--direct on` when the Room's switch is on. |
-| `--no-p2p` | | | The browser build opens no data channel to the other players of a match, and the game takes no hint from a channel or from the server: the picture waits for the sealed turns, as before protocol 26 (the page's `?p2p=off`). |
 | `--settings` | `FILE` | the per-user application folder | Keep the remembered options in this file: see "Settings" in [`CONTROLS.md`](CONTROLS.md). A headless run keeps its settings in memory only, unless this names a file. |
-
-### `--prediction` in detail
-
-- `--prediction` takes `on`, `yes`, `true` or `1`, and `off`, `no`, `false` or `0`, in any case. Anything else, or no value, is refused with "--prediction needs on or off".
-- It is on by default, and nothing but the command line (and the web page's address) says otherwise: the settings file has no key for it.
-- On, an order is also run on a second engine and the screen shows that engine a few ticks ahead of the confirmed match. The confirmed simulation, the network, the hashes and the rules are untouched, and no other machine can tell.
-- A game of one machine never predicts (it has no delay). A hidden web page, a pause, a catch-up, a host change and the "Get ready" dialog switch it off by themselves, and so does a prediction whose work takes too long: it stays off for a while and then begins again.
-- The web page's `?prediction=off` gives the game `--no-prediction`.
-- How it works: [`NETWORK_PORT.md`](NETWORK_PORT.md#prediction-of-ones-own-orders-predictionhpp-cue_routerhpp-netgame-applicationview_sim).
 
 ## Testing, headless and screenshots
 

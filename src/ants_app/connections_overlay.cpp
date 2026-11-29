@@ -66,7 +66,7 @@ void draw_connections(IRenderer& renderer, const ConnectionsLayout& l, const std
         y += l.row_pitch;
     }
     renderer.draw_text("you: to the server", l.square_x, l.note_y, dim, FontSize::Px12);
-    renderer.draw_text("others: to them, relay or direct", l.square_x, l.note_y + 14, dim, FontSize::Px12);
+    renderer.draw_text("others: to the server too", l.square_x, l.note_y + 14, dim, FontSize::Px12);
 }
 
 }  // namespace ants::app

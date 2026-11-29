@@ -19,14 +19,6 @@
 // Other players' commands are not predicted (their ants go on with what the engine knows). Predicted: group moves, group special orders, group attacks and Stop. NOT predicted, because they
 // wait for the confirmation: Hatch (a new ant would need an id that only the confirmed stream gives), the alliance commands, Quit (and Drop, which only the sequencer makes).
 //
-// HINTS (docs/P2P_HINTS.md). Another player's order is learned from its sealed turn, a round trip's worth late. A HINT is the same order sent ahead of its turn, by the other player's machine (a
-// direct channel between the two browsers) or, for a computer player, by the server (the moment the bot decides it): hint() puts it into the predicted engine at the tick it names, so that the ants it
-// concerns are moved by less when the turn arrives. The hint is a guess and the sealed turn is the truth: the confirmed engine, the turns, the hashes and the record never see a hint, and a hint that
-// the sealed turn does not confirm is dropped. The matching rule (the one place it is written): a sealed command of another seat takes the OLDEST hint of that seat that is equal to it; the hints of the
-// same seat before it were not sealed (the server refused them): dropped. A hint is applied at its tick (never behind a turn in hand); when that tick's turn comes without it, it moves ONCE to the next
-// tick (a late order is most often one tick late, as for one's own orders), and when that turn comes without it either, it is dropped; one that no turn has carried for pending_timeout_ticks is
-// dropped. A hint that comes after its sealed turn (the direct path is slower than the server's) is ignored. Only the kinds that predicts() names are hinted, and only by a seat that is not this one.
-//
 // THE TICK OF AN ORDER (protocol 30). An order is sent with the tick that this screen applies it at (plan_order(): the display tick, never behind a turn in hand), and the host seals it into exactly that turn when the turn is still
 // open, else into the first open one (the order came late: the correction below). The host answers every such order with the first turn that was open when it arrived (OrderAck, on_order_ack()), and the lead learns from those
 // answers how many ticks an order needs: the longest of the last ones. So an order is sealed where the screen put it unless the link did something that the lead has not seen yet; nothing is corrected then.
@@ -116,10 +108,6 @@ public:
         uint32_t first_seq{1};
         // Ticks that the display stands beyond the lag. 0: an order is put where the host runs it, so nothing is corrected while the lag holds. 1: a tick more room for a jitter that the lag has not seen yet.
         uint32_t lead_bias_ticks{0};
-        // Hints (see above). A hint whose tick is more than this many ticks behind the next turn that is expected is older than any order that is not sealed yet: it is late. At most `max_hints` wait at a
-        // time (a peer that floods hints cannot make the prediction rebuild without end: the budget and the cool-down count its work too).
-        uint32_t hint_max_age_ticks{12};
-        size_t max_hints{64};
     };
 
     /// What the prediction did (for the tests and the measurements; nothing here is state)
@@ -144,17 +132,6 @@ public:
         uint64_t advance_ns_max{0};
         uint64_t over_budget{0};                  // strikes: rebuilds or runs of predicted ticks that cost more than Config::budget_ns
         uint64_t cooldowns{0};                    // cool-downs started (the strikes reached Config::budget_strikes)
-        // Hints (hint()): what became of the orders that other seats sent ahead of their turns
-        uint64_t hints_received{0};               // every call
-        uint64_t hints_accepted{0};               // put into the predicted engine
-        uint64_t hints_refused{0};                // the prediction was off, an own seat, a kind that is not predicted, or too many waiting
-        uint64_t hints_duplicate{0};              // a copy that was seen already (a channel sends each hint more than once)
-        uint64_t hints_late{0};                   // came after the sealed turn that carries the order
-        uint64_t hints_confirmed{0};              // matched by a sealed command at the tick where the hint stood: nothing to correct
-        uint64_t hints_confirmed_moved{0};        // matched by a sealed command at another tick than the one where the hint stood (one correction)
-        uint64_t hints_dropped{0};                // not confirmed: the turn came without it twice, the server did not seal it before an older one of the seat, or it timed out
-        uint64_t rebuilds_hint{0};                // rebuilds because of a hint (it arrived behind the display tick, or a turn did not confirm it)
-        // The hints of this seat's own orders (last_order_tick()): they name the tick that the order is stamped with, which the host seals it into when it is still open
         uint64_t order_acks{0};                   // the host's answers to the orders (OrderAck) that matched an order of this prediction
         uint64_t order_acks_late{0};              // ... that said that the stamp was no longer open: the order is sealed in the first open turn, behind the tick that the screen put it at (one correction)
         // Corrections (measure_corrections only): what a rebuild changed in the picture, compared at the display tick before and after
@@ -163,13 +140,6 @@ public:
         uint64_t ants_moved{0};                   // ants that stood elsewhere, over all corrections
         uint32_t max_move_px{0};                  // the largest distance that an ant was moved, in pixels (the larger of the two axes)
         uint64_t move_px_total{0};                // the sum of the distances that the moved ants were moved, in pixels (the larger of the two axes of each): over ants_moved, the usual size of a correction
-    };
-
-    /// An ant that a rebuild moved: the picture showed it at the engine's position plus (dx, dy) at the tick that was shown, before the rebuild (pixels)
-    struct Shift {
-        uint32_t ant{0};
-        int32_t dx{0};
-        int32_t dy{0};
     };
 
     /// A cue or a line of news that the predicted engine made at `tick` (the tick that produced it); `generation` counts the rebuilds. `replay` is true for what a rebuild's REPLAY made: a tick
@@ -232,13 +202,6 @@ public:
     /// learns from it (Config::learn_lead). An answer that matches no order (the prediction began again since, or it was answered before) is ignored. An order whose stamp is behind `open_turn` is late: the host seals it
     /// in `open_turn`, and the turn that carries it will correct the prediction.
     void on_order_ack(uint32_t seq, uint64_t open_turn);
-    /// What became of a hint
-    enum class HintVerdict : uint8_t { Accepted, Refused, Duplicate, Late };
-    /// Another seat's order, ahead of its turn: `command` (its issuer is the sender), the sender's own number for it (`seq`, 1, 2, 3 ... : a copy of a hint that was seen is a Duplicate) and the turn that the
-    /// sender asked the server to seal it in (`tick`: last_order_tick() of the sender, the stamp of its order). Applied to the predicted engine at once when the display tick is not past it, else the engine is rebuilt with it; see HINTS at the top for the matching rule.
-    HintVerdict hint(const sim::Command& command, uint32_t seq, uint64_t tick);
-    /// The hints that no turn has confirmed or dropped yet
-    size_t pending_hints() const noexcept { return hints_.size(); }
     /// A live turn has been queued by the runner. Compared with what the prediction assumed for that tick; the player's own orders in it leave the waiting list.
     void on_turn(const TurnMsg& turn);
     /// The confirmed engine has executed one more tick: the predicted engine runs one more (to the display tick). The first call after the prediction was off begins it.
@@ -270,10 +233,6 @@ public:
     /// The cues and news that the predicted ticks made since the last call (each tick that the engine ran, once per run: see PredictedAudio::generation). Nothing is kept while off.
     std::vector<PredictedAudio> take_audio();
     std::vector<PredictedNews> take_news();
-    /// The ants that the picture has to move since the last call, each with how far it was shown from where the engine that is shown NOW has it: the ants that a rebuild moved (what several
-    /// rebuilds moved an ant by is added up), and every ant when the prediction begins (the screen goes from the confirmed engine to the predicted one, `lead` ticks ahead) or stops (back to the
-    /// confirmed one). The application draws them sliding (ants_app/view_glide.hpp). What a stop left is forgotten when nobody takes it within a tick
-    std::vector<Shift> take_shifts();
 
     /// Which commands are predicted (the kinds that move or stop one's own ants)
     static bool predicts(sim::CommandType type) noexcept;
@@ -301,29 +260,8 @@ private:
         uint64_t stamp{0};                        // the tick that it was stamped with
     };
 
-    struct Foreign {
-        sim::Command command;
-        uint32_t seq{0};
-        uint64_t tick{0};                         // where the predicted engine applies it (the hint's own tick, never behind a turn in hand; one tick on after a turn came without it)
-        uint64_t born{0};                         // the confirmed tick when it was accepted (a hint that no turn carries is told by the time since THEN)
-        uint32_t misses{0};
-    };
-    // The numbers of the hints of one seat that were seen (a window of 64: the copies of a hint are the same number)
-    struct SeqWindow {
-        bool any{false};
-        uint32_t highest{0};
-        uint64_t bits{0};
-        bool take(uint32_t seq) noexcept;
-    };
-    // A command of another seat that a live turn carried and no hint had announced: a hint for it that comes later is late
-    struct SealedSeen {
-        sim::Command command;
-        uint64_t turn{0};
-        bool matched{false};
-    };
-    /// The commands that the predicted engine applies at `tick` when no turn is in hand for it: the own orders waiting for it and the hints at it, in the order of a turn (by seat, each seat's in the order sent)
+    /// The commands that the predicted engine applies at `tick` when no turn is in hand for it: the own orders waiting for it, in the order of a turn (by seat, each seat's in the order sent)
     std::vector<sim::Command> commands_without_turn(uint64_t tick, uint64_t next_receive, uint64_t target) const;
-    bool take_hint_for(const sim::Command& cmd, uint64_t turn, bool& wrong);
     void begin(uint64_t confirmed_tick);
     void stop();
     /// A copy of the confirmed engine run to `target_display` with the turns in hand and the waiting orders (`is_start`: the prediction begins, nothing is corrected)
@@ -339,9 +277,6 @@ private:
     void note_cost(uint64_t ns);
     void start_cooldown(uint64_t tick);
     void drop_lost_orders(uint64_t confirmed_tick);
-    void add_shift(uint32_t ant, int32_t dx, int32_t dy);
-    /// Every ant that `shown` has elsewhere than `now`: it slides from there (the screen changes from one engine to the other)
-    void shift_all(const std::vector<sim::AntSnapshot>& shown, const std::vector<sim::AntSnapshot>& now);
     uint64_t confirmed_tick() const noexcept { return confirmed_->current_tick(); }
 
     const sim::SimulationEngine* confirmed_;
@@ -361,10 +296,6 @@ private:
     uint64_t base_tick_{0};                       // the tick that assumed_.front() is about: the confirmed engine's tick
     std::deque<std::vector<sim::Command>> assumed_;      // [tick - base_tick_]: the commands applied at that tick, for every tick from the confirmed one to the display tick
     std::deque<Pending> pending_;
-    std::vector<Foreign> hints_;                   // sorted by (seat, seq)
-    std::vector<SealedSeen> sealed_seen_;
-    std::array<SeqWindow, sim::MAX_PLAYERS> seen_;
-    bool stale_hint_{false};                       // a hint is why it went stale (the statistics)
     uint64_t last_order_tick_{0};
     uint32_t last_order_seq_{0};
     uint32_t next_seq_{1};                        // the number of the next order (never reset, not by a suspension and not by a new prediction in the same match: an answer to an order of a prediction that was off since matches no order of the next one)
@@ -381,12 +312,10 @@ private:
     std::deque<std::pair<uint32_t, uint64_t>> lags_;      // (lag in ticks, the confirmed tick at which it was seen) of the last orders that came back in a turn
     uint32_t lead_high_ticks_{0};
     uint32_t lead_fall_wait_{0};                  // ticks until the lead may fall by another tick
-    uint64_t stopped_at_{0};                      // the confirmed tick at which the prediction stopped: its shifts are about the picture of that moment
     uint32_t generation_{0};
     bool measure_corrections_{false};
     std::vector<PredictedAudio> audio_;
     std::vector<PredictedNews> news_;
-    std::vector<Shift> shifts_;
     Stats stats_;
 };
 
