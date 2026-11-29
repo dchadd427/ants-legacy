@@ -774,7 +774,7 @@ elif args[0] == "run":
             print("%s\t%s" % (name, hashlib.sha256(data).hexdigest()))
         sys.exit(0)
     sys.stdin.read()
-    if "setarch" in args:
+    if any("setarch" in a for a in args):
         with open(os.path.join(state, "calls.log")) as f:
             earlier = sum(1 for line in f if "setarch" in line) - 1
         with open(os.path.join(state, which + ".relink")) as f:
@@ -873,9 +873,25 @@ class TheScript(unittest.TestCase):
         self.assertEqual(calls.count(" -t ants-image-diff-"), 6)
         self.assertEqual(calls.count("\nrun "), 7, "two listings of the link's inputs, two listings of the link outputs of the builder stage and three deterministic links (the base, the new one and the new one again)")
         self.assertEqual(calls.count("\ncp "), 12, "the six linked files of each web image")
-        self.assertEqual(calls.count("setarch x86_64 -R sh -s"), 3)
+        self.assertEqual(calls.count("sh -c exec setarch \"$(uname -m)\" -R sh -s"), 3, "the machine that setarch names is the image's own: a link on an arm64 runner is no x86-64 one")
+        self.assertNotIn("x86_64", calls)
         self.assertEqual(calls.count("--security-opt seccomp=unconfined -e BINARYEN_CORES=1 -e EMCC_CFLAGS=-Wl,--threads=1"), 3, "the recipe of the deterministic link, in the check only")
         self.assertEqual(calls.count("\nimage rm -f "), 1, "the images are removed at the end")
+
+    def test_the_images_carry_the_tag_of_the_ci_run_and_its_job_when_there_is_one_and_the_process_number_when_there_is_not(self):
+        done = self.run_script(RUN_TAG="123-1-image_files")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        calls = open(os.path.join(self.state, "calls.log"), encoding="utf-8").read()
+        self.assertEqual(calls.count(" -t ants-image-diff-123-1-image_files-"), 6)
+        self.assertEqual(len(re.findall(r" -t ants-image-diff-(?!123-1-image_files-)", calls)), 0)
+        removed = [l for l in calls.splitlines() if l.startswith("image rm -f ")][0]
+        for name in ("web-base", "web-new", "server-base", "server-new", "web-builder-base", "web-builder-new"):
+            self.assertIn("ants-image-diff-123-1-image_files-" + name, removed)
+        self.setUp()
+        local = self.run_script(RUN_TAG="")
+        self.assertEqual(local.returncode, 0, local.stdout + local.stderr)
+        calls = open(os.path.join(self.state, "calls.log"), encoding="utf-8").read()
+        self.assertRegex(calls, r" -t ants-image-diff-\d+-web-base")
 
     def test_a_changed_byte_fails_and_names_the_file(self):
         self.write_images(new_files={"usr/local/bin/ants_server": (b"binarz", 0o755, 0)})
@@ -1174,10 +1190,15 @@ class TheCiJob(unittest.TestCase):
         self.assertNotIn("|| :", code)
         self.assertNotIn("set +e", code)
         self.assertNotIn("exit 0", code)
-        self.assertNotRegex(code, r"(?m)^\s+if: .*(always|failure|cancelled)\(\)")
-        runs = [l for l in self.code() if l.strip().startswith("run:")]
-        self.assertEqual(len(runs), 2, runs)
-        self.assertIn("        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose", self.code())
+        lines = self.code()
+        compare = lines.index("        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose")
+        always = [i for i, l in enumerate(lines) if re.match(r"^\s+if: .*(always|failure|cancelled)\(\)", l)]
+        self.assertEqual(len(always), 2, "the two steps that clean up (the images and containers of the run, the build cache) run whatever happened: no other step does")
+        self.assertTrue(all(i > compare for i in always), "the comparison is not behind a status function, and what runs whatever happened comes after it")
+        for l in lines[compare + 1:]:
+            self.assertNotIn("image_files_diff", l, "after the comparison there is only the removal of what it made")
+        runs = [l for l in lines if l.strip().startswith("run:")]
+        self.assertEqual(len(runs), 4, runs)
 
     def test_it_is_not_a_required_check_and_has_a_time_limit(self):
         self.assertIn("name: Image files unchanged by a Dockerfile change", self.job)

@@ -3,12 +3,14 @@
 
 It is run here against a stand-in `docker` that records what it was asked and answers from a few files, so that no Docker, no network and no GitHub is needed. What is held: the registration token
 (a secret of the person who types it) goes to one throwaway container through the environment and nowhere else (not an argument, not a file, not the log, not the containers that stay); a
-runner that is registered starts again, and an update replaces its container, without a token; a count, a missing Docker and a running job are refused or told; and the containers have what the
-workflow's jobs need (the labels, the Docker socket, a work volume and a state volume of their own, the restart policy).
+runner that is registered starts again, and an update replaces its container, without a token; a count, a missing Docker and a running job are refused or told; the containers have what the
+workflow's jobs need (the labels, the Docker socket, a work volume and a state volume of their own, the restart policy); the image is the one that tools/private/runner/Dockerfile pins by digest;
+`doctor` finds a folder that Docker Desktop shares with the containers, and too little memory; and `prune` cuts the build caches.
 
 Nothing here is public: the exported tree has neither the script nor this test.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,18 +22,28 @@ SCRIPT = os.path.join(REPO, "tools", "private", "runner_mac.sh")
 TOKEN = "AAAA-not-a-real-token-BBBB"
 
 # A stand-in for docker. `calls` has one line for each call (its arguments); the other files are what the script may ask about: `registered-K` (the state volume of runner K holds a
-# registration), `containers` (one name a line), `busy-NAME` (a job is running in it), `down` (Docker Desktop is not running).
+# registration), `containers` (one name a line), `busy-NAME` (a job is running in it), `down` (Docker Desktop is not running), `shared` (the folders that Docker Desktop shares, one a line: a mount of
+# another one is refused as Docker Desktop refuses it), `broken` (a mount fails for another reason), `memory` (the bytes of memory that Docker Desktop has).
 FAKE_DOCKER = r"""#!/usr/bin/env bash
 echo "$*" >> "$FAKE_DIR/calls"
 case "$1" in
     info)
         [ ! -e "$FAKE_DIR/down" ] || exit 1
-        [ $# -eq 1 ] || echo "Docker Desktop: 10 processors and 8319438848 bytes of memory"
+        case "$*" in
+            *MemTotal}}) cat "$FAKE_DIR/memory" 2>/dev/null || echo 17179869184 ;;
+            "info") ;;
+            *) echo "Docker Desktop: 10 processors and 8319438848 bytes of memory" ;;
+        esac
         ;;
     pull) ;;
     run)
         all="$*"
         case " $all " in
+            *" --entrypoint true "*)
+                [ ! -e "$FAKE_DIR/broken" ] || { echo "docker: Error response from daemon: something else is wrong." >&2; exit 125; }
+                path="${all#*-v }"; path="${path%%:/x*}"
+                grep -qx -- "$path" "$FAKE_DIR/shared" 2>/dev/null || { echo "docker: Error response from daemon: mounts denied: The path $path is not shared from the host and is not known to Docker." >&2; exit 125; }
+                ;;
             *" --entrypoint test "*)
                 k="${all#*ants-ci-state-}"; k="${k%%:*}"
                 [ -e "$FAKE_DIR/registered-$k" ] || exit 1
@@ -60,7 +72,7 @@ case "$1" in
     rm)
         for name in "$@"; do grep -vx -- "$name" "$FAKE_DIR/containers" > "$FAKE_DIR/containers.new" 2>/dev/null; mv "$FAKE_DIR/containers.new" "$FAKE_DIR/containers" 2>/dev/null; done
         ;;
-    start|stop|volume) ;;
+    start|stop|volume|exec|builder|system) ;;
     *) echo "the stand-in docker does not know: $*" >&2; exit 99 ;;
 esac
 exit 0
@@ -119,8 +131,8 @@ class TheRunnerScript(unittest.TestCase):
         with open(SCRIPT, encoding="utf-8") as f:
             self.assertIn("set -euo pipefail", f.read())
 
-    def test_a_token_in_the_argument_registers_the_runners_through_the_environment_and_the_containers_that_stay_have_none(self):
-        done = self.run_script("start", TOKEN)
+    def test_a_token_from_the_standard_input_registers_the_runners_through_the_environment_and_the_containers_that_stay_have_none(self):
+        done = self.run_script("start", stdin=TOKEN + "\n")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.events(), ["register: the token came in the environment"] * 2)
         launches = [c for c in self.calls() if c.startswith("run -d ")]
@@ -137,16 +149,27 @@ class TheRunnerScript(unittest.TestCase):
             self.assertNotIn("RUNNER_TOKEN=", line)
         self.assert_no_token_anywhere(done)
 
-    def test_without_a_token_the_script_asks_for_it_and_takes_it_from_the_keyboard_only(self):
-        done = self.run_script("start", "--count", "1", stdin=TOKEN + "\n")
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("Registration token", done.stderr)
+    def test_a_token_is_never_an_argument_it_is_asked_for_with_nothing_shown_and_taken_from_the_input(self):
+        """An argument stays in the shell's history and in the list of processes: a token in the command line is refused before anything starts, and the script says how to give it."""
+        done = self.run_script("start", TOKEN)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("never an argument", done.stderr)
+        self.assertEqual([c for c in self.calls() if c.startswith("run ") or c.startswith("pull ")], [])
+        self.assert_no_token_anywhere(done)
+        for args in (("start", "--count", "1", TOKEN), ("start", "--token", TOKEN), ("start", "--token=" + TOKEN)):
+            refused = self.run_script(*args)
+            self.assertNotEqual(refused.returncode, 0, args)
+            self.assert_no_token_anywhere(refused)
+        asked = self.run_script("start", "--count", "1", stdin=TOKEN + "\n")
+        self.assertEqual(asked.returncode, 0, asked.stdout + asked.stderr)
+        self.assertIn("Registration token", asked.stderr)
+        self.assertIn("nothing is shown as you type", asked.stderr)
         self.assertEqual(self.events(), ["register: the token came in the environment"])
         self.assertEqual(len([c for c in self.calls() if c.startswith("run -d ")]), 1)
-        self.assert_no_token_anywhere(done)
+        self.assert_no_token_anywhere(asked)
 
     def test_a_registered_runner_starts_again_and_a_missing_container_is_made_again_without_a_token(self):
-        self.assertEqual(self.run_script("start", TOKEN).returncode, 0)
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
         os.remove(os.path.join(self.fake, "calls"))
         os.remove(os.path.join(self.fake, "events"))
         again = self.run_script("start")                                                  # (no token, no keyboard: it must not ask)
@@ -169,32 +192,34 @@ class TheRunnerScript(unittest.TestCase):
 
     def test_the_count_is_from_one_to_four_and_docker_must_be_running(self):
         for count in ("0", "5", "x"):
-            done = self.run_script("start", "--count", count, TOKEN)
+            done = self.run_script("start", "--count", count, stdin=TOKEN + "\n")
             self.assertNotEqual(done.returncode, 0, count)
             self.assertIn("--count", done.stderr)
         self.assertEqual([c for c in self.calls() if c.startswith("run ")], [])
         self.touch("down")
-        done = self.run_script("start", TOKEN)
+        done = self.run_script("start", stdin=TOKEN + "\n")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("Docker Desktop is not running", done.stderr)
         self.assertEqual([c for c in self.calls() if c.startswith("run ")], [])
 
     @unittest.skipUnless(sys.platform == "darwin" and os.path.exists("/bin/bash"), "the Mac's own bash (3.2) is the one that the script must run under")
     def test_it_runs_under_the_bash_that_macos_ships(self):
-        done = self.run_script("start", "--count", "1", TOKEN, bash="/bin/bash")
+        done = self.run_script("start", "--count", "1", stdin=TOKEN + "\n", bash="/bin/bash")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.run_script("status", bash="/bin/bash").returncode, 0)
+        self.assertEqual(self.run_script("doctor", bash="/bin/bash").returncode, 0)
+        self.assertEqual(self.run_script("prune", bash="/bin/bash").returncode, 0)
         self.assertEqual(self.run_script("stop", "--remove", bash="/bin/bash").returncode, 0)
 
     def test_the_platform_is_the_macs_own_unless_it_is_asked_for(self):
-        self.assertEqual(self.run_script("start", "--count", "1", TOKEN).returncode, 0)
+        self.assertEqual(self.run_script("start", "--count", "1", stdin=TOKEN + "\n").returncode, 0)
         self.assertFalse([c for c in self.calls() if "--platform" in c])
         self.setUp()
-        self.assertEqual(self.run_script("start", "--count", "1", TOKEN, env={"ANTS_RUNNER_PLATFORM": "linux/amd64"}).returncode, 0)
+        self.assertEqual(self.run_script("start", "--count", "1", stdin=TOKEN + "\n", env={"ANTS_RUNNER_PLATFORM": "linux/amd64"}).returncode, 0)
         self.assertTrue([c for c in self.calls() if c.startswith("run -d ") and "--platform linux/amd64" in c])
 
     def test_an_update_replaces_the_containers_without_a_token_and_waits_for_a_job(self):
-        self.assertEqual(self.run_script("start", TOKEN).returncode, 0)
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
         os.remove(os.path.join(self.fake, "calls"))
         self.touch("busy-ants-ci-runner-2")
         refused = self.run_script("update")
@@ -209,7 +234,7 @@ class TheRunnerScript(unittest.TestCase):
         self.assert_no_token_anywhere(refused, forced)
 
     def test_stop_keeps_the_runners_and_remove_deletes_them_with_their_volumes(self):
-        self.assertEqual(self.run_script("start", TOKEN).returncode, 0)
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
         os.remove(os.path.join(self.fake, "calls"))
         self.assertEqual(self.run_script("stop").returncode, 0)
         self.assertEqual([c for c in self.calls() if c.startswith("stop ")], ["stop ants-ci-runner-1", "stop ants-ci-runner-2"])
@@ -220,13 +245,78 @@ class TheRunnerScript(unittest.TestCase):
         self.assertIn("rm -f ants-ci-runner-1", self.calls())
 
     def test_status_says_which_runner_has_a_job(self):
-        self.assertEqual(self.run_script("start", TOKEN).returncode, 0)
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
         self.touch("busy-ants-ci-runner-1")
         done = self.run_script("status")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("ants-ci-runner-1: running, since 2026-01-01T00:00:00Z; RUNNING A JOB", done.stdout)
         self.assertIn("ants-ci-runner-2: running, since 2026-01-01T00:00:00Z\n", done.stdout)
         self.assertEqual(self.run_script("status").returncode, 0)
+
+    def test_the_image_is_the_one_that_the_dockerfile_of_the_runner_pins_by_digest_and_every_container_starts_from_it(self):
+        with open(os.path.join(REPO, "tools", "private", "runner", "Dockerfile"), encoding="utf-8") as f:
+            pinned = re.search(r"(?m)^FROM (\S+)$", f.read()).group(1)
+        self.assertRegex(pinned, r"^[a-z0-9._/-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$")
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
+        pulls = [c for c in self.calls() if c.startswith("pull ")]
+        self.assertEqual(pulls, ["pull " + pinned])
+        launches = [c for c in self.calls() if c.startswith("run -d ")]
+        self.assertEqual(len(launches), 2)
+        for line in launches:
+            self.assertTrue(line.endswith(" " + pinned), line)
+        self.assertEqual(self.run_script("update").returncode, 0)
+        self.assertIn("pull " + pinned, self.calls())
+        other = self.run_script("update", env={"ANTS_RUNNER_IMAGE": "example/runner:test"})
+        self.assertEqual(other.returncode, 0, other.stdout + other.stderr)
+        self.assertIn("pull example/runner:test", self.calls())
+
+    def test_doctor_warns_of_every_folder_that_docker_desktop_shares_and_passes_when_it_shares_none(self):
+        clean = self.run_script("doctor")
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+        for path in ("/Users", "/Volumes", "/private", "/tmp", "/var/folders"):
+            self.assertIn("ok: %s is not shared" % path, clean.stdout)
+        mounts = [c for c in self.calls() if c.startswith("run ") and "--entrypoint true" in c]
+        self.assertEqual(len(mounts), 5)
+        for line in mounts:
+            self.assertIn(":/x:ro", line)                                                 # (a folder is tried read only, by a container that does nothing)
+        self.touch("shared", "/Users\n")
+        shared = self.run_script("doctor")
+        self.assertEqual(shared.returncode, 1, shared.stdout + shared.stderr)
+        self.assertIn("WARNING: /Users is shared with Docker Desktop", shared.stdout)
+        self.assertIn("ok: /Volumes is not shared", shared.stdout)
+        self.assertIn("File sharing", shared.stderr)
+        self.touch("shared", "/Users\n/tmp\n/var/folders\n")
+        many = self.run_script("doctor")
+        self.assertEqual(many.returncode, 1)
+        self.assertEqual(many.stdout.count("WARNING: "), 3)
+
+    def test_doctor_does_not_call_a_folder_unshared_when_the_mount_failed_for_another_reason_and_checks_the_memory(self):
+        self.touch("broken")
+        unsure = self.run_script("doctor")
+        self.assertEqual(unsure.returncode, 1)
+        self.assertEqual(unsure.stdout.count("could not tell whether"), 5)
+        self.assertNotIn("is not shared", unsure.stdout)
+        os.remove(os.path.join(self.fake, "broken"))
+        self.touch("memory", "8319438848\n")
+        small = self.run_script("doctor")
+        self.assertEqual(small.returncode, 1, small.stdout + small.stderr)
+        self.assertIn("12 GB or more", small.stdout)
+        self.touch("memory", "12884901888\n")
+        self.assertEqual(self.run_script("doctor").returncode, 0)
+
+    def test_prune_cuts_the_cache_of_each_runners_builder_and_of_dockers_own_and_a_runner_without_a_builder_is_no_error(self):
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
+        os.remove(os.path.join(self.fake, "calls"))
+        done = self.run_script("prune")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        calls = self.calls()
+        for k in (1, 2):
+            self.assertIn("exec ants-ci-runner-%d docker buildx prune --builder ants-builder-ants-mac-%d --max-used-space 20gb -f" % (k, k), calls)
+        self.assertIn("builder prune --max-used-space 20gb -f", calls)
+        self.assertIn("system df", calls)
+        os.remove(os.path.join(self.fake, "calls"))
+        self.assertEqual(self.run_script("prune", env={"ANTS_RUNNER_CACHE_CAP": "5gb"}).returncode, 0)
+        self.assertIn("builder prune --max-used-space 5gb -f", self.calls())
 
     def test_no_command_and_an_unknown_command_are_refused_with_the_usage(self):
         none = self.run_script()

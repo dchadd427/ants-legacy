@@ -163,6 +163,8 @@ class TheRoutesRun(unittest.TestCase):
         import map_pages_rig                                                               # the map pages of the real library, made by the tool that the image's build runs (docs/MAP_PAGES.md)
         moved = os.path.join(cls.tmp, "ants-map-pages")
         map_pages_rig.put_pages(html, moved)
+        web_log = os.path.join(cls.tmp, "web-log.sh")                                      # (a copy: nothing of the repository's own folder is mounted, only the temporary folder of the test; docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac")
+        shutil.copyfile(os.path.join(REPO, "docker", "web-log.sh"), web_log)
         conf = os.path.join(cls.tmp, "default.conf")
         text = read(CONF)
         if not os.path.exists("/proc/net/if_inet6"):                                       # a kernel without IPv6 cannot listen on [::]: the rest of the file is the one under test
@@ -176,7 +178,7 @@ class TheRoutesRun(unittest.TestCase):
         cls.port = s.getsockname()[1]
         s.close()
         ran = subprocess.run(["docker", "run", "-d", "--rm", "--name", cls.name, "-p", "127.0.0.1:%d:80" % cls.port, "-v", conf + ":/etc/nginx/conf.d/default.conf:ro",
-                              "-v", html + ":/usr/share/nginx/html:ro", "-v", moved + ":/etc/nginx/ants-map-pages:ro", "-v", os.path.join(REPO, "docker", "web-log.sh") + ":/etc/nginx/ants-web-log.sh:ro", IMAGE,
+                              "-v", html + ":/usr/share/nginx/html:ro", "-v", moved + ":/etc/nginx/ants-map-pages:ro", "-v", web_log + ":/etc/nginx/ants-web-log.sh:ro", IMAGE,
                               "sh", "/etc/nginx/ants-web-log.sh", "/docker-entrypoint.sh", "nginx", "-g", "daemon off;"], capture_output=True, text=True)       # (as the image's CMD starts it: the script makes the folder of the logs)
         if ran.returncode != 0:
             cls.why = "the container did not start: " + ran.stderr.strip()[:200]

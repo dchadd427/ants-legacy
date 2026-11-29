@@ -16,7 +16,6 @@ COSTS = {
     "test_web_map_maker_link.TheChecksAreNotVacuous": 6, "test_hub_roles.TheLiveRoles": 30, "test_hub_roles.TheLookup": 6, "test_hub_roles.TheSecrets": 5,
     "test_web_home_cmds.TheChecksAreNotVacuous": 6, "test_hub_powers.TheLiveHub": 45, "test_hub_powers.TheRealProcess": 31, "test_hub_powers.TheFreshCheck": 6,
     "test_hub_powers.TheIdIsLikeAPassword": 5, "test_web_mapmaker_ai.TheChecksAreNotVacuous": 40, "test_web_plays.TheChecksAreNotVacuous": 6, "test_web_likes.TheChecksAreNotVacuous": 7,
-    "test_ci_light_private.ThePagesAndFilesOfTheSite": 6,
 }
 
 SHARDS = {"test_web_home_games.TheChecksAreNotVacuous": 4, "test_web_home_chat.TheChecksAreNotVacuous": 4}

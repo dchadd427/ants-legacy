@@ -2,31 +2,37 @@
 # `runs-on: [self-hosted, linux, ants-mac]` and runs in a container of a runner that tools/private/runner_mac.sh starts on Docker Desktop (what to do, and what to do when it does not run:
 # docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac"). The five-platform workflow (Linux, macOS, two Windows, Web: export/overlay/.github/workflows/ci.yml) is the public
 # repository's, where the platforms are free; a release is copied there and its pull request is checked by that workflow (docs/private/WORKFLOW_DEPLOY.md, "After a release"). What this file
-# runs is what only this repository has: the quick tier, the dry run of the export (which builds the public tree and runs its own quick tier), the tests of the game server and the site by label
-# and by file, the server's script suites, and the images.
+# runs: the quick tier; the dry run of the export (which builds the public tree and runs its own quick tier); the game's own tests on Linux, which the public workflow runs there too (ctest without
+# the `private` label, the tool self-tests and the players' maps, the E2E runner, the start script's suite, the python tests of the public files), so that a change that breaks the game is found in the
+# pull request and not after the release; what only this repository has (the tests of the game server and the site by label and by file, the server's script suites); and the images. The macOS and
+# Windows builds of the private code (the server, the site) run nowhere: the public repository builds the public tree only.
 #
 # What runs when: the quick tier runs for every push to a pull request, a draft or not. The rest runs when the pull request is not a draft (a draft that is marked ready starts it:
-# `ready_for_review`), for a push to `main` or `home-next`, and for a manual run; a draft's other checks are skipped, and a draft cannot be merged. A newer push cancels the run of the older
-# one for the same pull request or branch, so that the Mac has one run of each.
+# `ready_for_review`), for a push to `main` or `home-next`, and for a manual run; a draft's other checks are skipped, and a draft cannot be merged. A pull request that Dependabot opens or
+# updates is treated as a draft (its actor is `dependabot[bot]`): the quick tier only, so that its weekly pull requests do not each take the Mac for an hour; the maintainer who wants the rest turns it
+# into a draft and marks it ready (the actor is then a person). A newer push cancels the run of the older one for the same pull request or branch, so that the Mac has one run of each.
 #
-# The required checks of main here (a branch protection needs a paid plan): "Quick tier", "Export dry run", "Linux (private tests)" and "Web (Docker images)". The first two are single jobs; the last two
-# are small jobs behind which the legs run, as in the public workflow (`linux_tests`; `web_image` and `web_stack`): each passes only when every job behind it passed, and runs whatever the legs did
-# (`if: always()`, as long as the pull request is not a draft), because a job whose needs failed would otherwise be skipped, and a skipped job counts as passing for a required check. There is no job
-# that decides what runs, only the draft test of each job: a path filter would leave a required name waiting for ever, and the cost is held down by the quick tier alone for a draft, the cancelled runs of a
-# pull request that got a newer push, and the compiler cache. The tests that the public repository runs on every platform are not repeated here.
+# The required checks of main here: "Quick tier", "Export dry run", "Linux (private tests)", "Linux (game tests)" and "Web (Docker images)". They are required checks once the plan allows it (the branch
+# protection of a private repository needs a paid plan; until then the person who merges reads them). The first two are single jobs; the last three are small jobs behind which the legs run, as in the public workflow (`linux_tests`; `game_tests`; `web_image` and `web_stack`): each passes only when every job behind it passed, and runs whatever the legs did (`if: always()`, as
+# long as the pull request is not a draft), because a job whose needs failed would otherwise be skipped, and a skipped job counts as passing for a required check. There is no job that decides what runs,
+# only the draft test of each job: a path filter would leave a required name waiting for ever, and the cost is held down by the quick tier alone for a draft, the cancelled runs of a pull request that
+# got a newer push, and the compiler cache. The tests that the public repository runs on macOS and Windows are not repeated here.
 #
-# The runners share the host's Docker (the socket is mounted into them), so every image, container and volume that a job makes carries the number of its run (`RUN_TAG`) and is removed by the last
-# step of the job, and a container is reached by its address on Docker's network, never by a published port (a port is published on the host, not in the runner). Each runner has its own builder
-# (`ants-builder-` and the runner's name).
+# The runners share the host's Docker (the socket is mounted into them), so every image, container and volume that a job makes carries the number of its run and the name of its job (`RUN_TAG`:
+# the legs of one run do not share one) and is removed by a step of the job that names exactly what the job makes, and a container is reached by its address on Docker's network, never by a
+# published port (a port is published on the host, not in the runner). Each runner has its own builder (`ants-builder-` and the runner's name), and the last step of each Docker job cuts the build
+# cache to 20 GB, so that the Mac's disk does not fill up.
+#
+# Every action is pinned by the commit of its release (the release is in the comment after it; Dependabot raises the pair, .github/dependabot.yml).
 #
 # CI does not deploy: the site follows main through the host's own automatic update (docs/private/WORKFLOW_DEPLOY.md, "Deploy"). There is no deploy job here, no secret and no repository variable.
 name: CI
 
 on:
   pull_request:
-    # the default types, `edited` (a pull request that gets another base branch is judged again; so is one whose title or text is edited, which costs a run and is never less checked) and
-    # `ready_for_review` (a draft that is marked ready gets the whole set)
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    # the default types, and `ready_for_review` (a draft that is marked ready gets the whole set). Not `edited`: a new title or text of the pull request would cancel a run that takes an hour, and nothing here
+    # reads the base branch (there are no light checks), so a pull request that gets another base is judged by the run it has
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main, home-next]
   workflow_dispatch:
@@ -60,7 +66,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 400M
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -71,7 +77,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy
 
       - name: Restore the compiler cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .ccache
           key: ccache-quick-${{ runner.os }}-${{ github.sha }}
@@ -85,14 +91,14 @@ jobs:
   export_dry_run:
     name: Export dry run
     runs-on: [self-hosted, linux, ants-mac]
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}
     timeout-minutes: 90
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 400M
       CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -104,7 +110,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy git-filter-repo
 
       - name: Restore the compiler cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .ccache
           key: ccache-export-${{ runner.os }}-${{ github.sha }}
@@ -121,7 +127,7 @@ jobs:
   linux_tests:
     name: Linux tests (${{ matrix.name }})
     runs-on: [self-hosted, linux, ants-mac]
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -149,7 +155,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 400M
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -162,7 +168,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache ninja-build python3-yaml python3-pil python3-numpy
 
       - name: Restore the compiler cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
@@ -207,7 +213,7 @@ jobs:
 
       - name: Keep the test logs of a failed run
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: linux-test-logs-${{ matrix.id }}
           path: build/Testing/Temporary/
@@ -217,7 +223,7 @@ jobs:
   linux:
     name: Linux (private tests)
     needs: [linux_tests]
-    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    if: ${{ always() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')) }}
     runs-on: [self-hosted, linux, ants-mac]
     timeout-minutes: 5
     steps:
@@ -228,16 +234,171 @@ jobs:
           echo "the Linux test jobs: $RESULT"
           [ "$RESULT" = success ] || { echo "a Linux test job failed, was cancelled or did not run: this check fails"; exit 1; }
 
+  # The legs of the required check "Linux (game tests)": what the public repository runs on Linux for every pull request, run here on this tree, so that a change that breaks the game or its tools is found in the pull
+  # request and not in the public repository after the release: ctest without the tests that CMake labels `private` (the legs share it as the public workflow does: test_engine_lookups alone, the next longest tests, all
+  # the others), the tool self-tests with a sweep of Community-Maps, the E2E runner and the start script's suite, and the python tests of the files that the export lists as public, in three slices. What stays out is
+  # what the legs of `linux_tests` run (the private tests): between them, every test runs once. Every leg builds everything: with the compiler cache that is about a minute.
+  game_tests:
+    name: Game tests (${{ matrix.name }})
+    runs-on: [self-hosted, linux, ants-mac]
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: ctest-lookups
+            name: "ctest: test_engine_lookups alone"
+            part: ctest-lookups
+          - id: ctest-long
+            name: "ctest: the next longest tests"
+            part: ctest-long
+          - id: ctest-rest
+            name: "ctest: all the other tests"
+            part: ctest-rest
+          - id: scripts
+            name: "tool self-tests, E2E runner, start script"
+            part: scripts
+          - id: python-1
+            name: "public python tests, slice 1 of 3"
+            part: python
+            slice: 1/3
+          - id: python-2
+            name: "public python tests, slice 2 of 3"
+            part: python
+            slice: 2/3
+          - id: python-3
+            name: "public python tests, slice 3 of 3"
+            part: python
+            slice: 3/3
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 400M
+      # How the legs share ctest (the public workflow's: names of tests, as regular expressions; test_engine_lookups takes the longest, so it runs alone; the next legs take the five tests that take 160 to 290
+      # seconds on GitHub's machines, and every other test: a new test lands there, and a name that matches nothing is an error because of --no-tests=error). `-LE private` leaves the private tests to `linux_tests`.
+      CTEST_ALONE: "^test_engine_lookups$"
+      CTEST_LONG: "^(test_ai|test_ai_part2|test_lockstep|test_ai_worker|test_engine_copy)$"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # python3-yaml: tests/scripts/test_ci_workflow.py reads the public workflow with PyYAML (its checks of the legs are skipped without it, and a test fails on these machines when it is missing)
+      # python3-pil, python3-numpy: the tests of the HUD art, the app icon and the picture files run their real decoders with them (a machine without them skips those tests)
+      - name: Install CMake, SDL2, SDL2_ttf, ccache, Ninja, PyYAML, Pillow, NumPy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache ninja-build python3-yaml python3-pil python3-numpy
+
+      - name: Restore the compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-${{ runner.os }}-
+
+      - name: Configure (Release, warnings are errors)
+        run: |
+          gcc --version | head -1
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build the game, the server and the test programs
+        id: build
+        run: |
+          cmake --build build -- -k 0
+          cmake --build build --target map_sweep bot_arena replay_tool lvl_tool bot_watch gen_food_footprints -- -k 0
+          ccache -s
+
+      - name: Build the E2E runner
+        id: build_e2e
+        if: ${{ matrix.part == 'scripts' }}
+        run: |
+          cmake -S tests/e2e -B build_e2e -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build_e2e
+
+      - name: Test programs (ctest, test_engine_lookups alone)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-lookups' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -R "$CTEST_ALONE"
+
+      - name: Test programs (ctest, the next longest tests)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-long' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -R "$CTEST_LONG"
+
+      - name: Test programs (ctest, all the other tests that are not private)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-rest' }}
+        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -LE private -E "${CTEST_ALONE}|${CTEST_LONG}"
+
+      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool) and the community maps
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts' }}
+        run: |
+          status=0
+          build/map_sweep --selftest || status=1
+          build/map_sweep Community-Maps --ticks 600 --jobs 2 --out build/community_sweep.json > build/community_sweep.log 2>&1 || { grep -q '^Findings$' build/community_sweep.log && sed -n '/^Findings$/,$p' build/community_sweep.log || tail -40 build/community_sweep.log; status=1; }
+          python3 tools/community_maps.py verify Community-Maps build/community_sweep.json || status=1
+          build/bot_arena --selftest || status=1
+          build/replay_tool --selftest || status=1
+          build/lvl_tool --selftest || status=1
+          exit $status
+
+      - name: Opaque-box E2E runner
+        if: ${{ !cancelled() && steps.build_e2e.conclusion == 'success' && matrix.part == 'scripts' }}
+        run: build_e2e/e2e_runner --all
+
+      - name: Script suites (the start script)
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts' }}
+        run: |
+          status=0
+          bash tests/scripts/test_start_game.sh || status=1
+          exit $status
+
+      # The files of the python tests that go to the public repository (export/classify.py --list public) are the ones this leg runs: the others run in the legs of `linux_tests`. Every slice runs the version check
+      # (a second), so that each leg of the python tests ends with the same repository checks.
+      - name: Repository checks (version and changelog consistency, python tests of the tools and the tiers, the public files)
+        if: ${{ !cancelled() && matrix.part == 'python' }}
+        env:
+          SLICE: ${{ matrix.slice }}
+        run: |
+          status=0
+          only=$(python3 export/classify.py --list public | sed -n 's|^tests/scripts/\(test_[A-Za-z0-9_]*\)\.py$|\1|p' | paste -sd, -)
+          python3 tools/check_version_consistency.py || status=1
+          python3 tests/scripts/run_python_tests.py --only "$only" --shard "$SLICE" || status=1
+          exit $status
+
+      - name: Keep the test logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: game-test-logs-${{ matrix.id }}
+          path: build/Testing/Temporary/
+          if-no-files-found: ignore
+
+  # The required check "Linux (game tests)": it passes when every leg of game_tests passed. It runs whatever the legs did (a job whose needs failed would be skipped, and a skipped job counts as passing).
+  game:
+    name: Linux (game tests)
+    needs: [game_tests]
+    if: ${{ always() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')) }}
+    runs-on: [self-hosted, linux, ants-mac]
+    timeout-minutes: 5
+    steps:
+      - name: Did every game test job pass?
+        env:
+          RESULT: ${{ needs.game_tests.result }}
+        run: |
+          echo "the game test jobs: $RESULT"
+          [ "$RESULT" = success ] || { echo "a game test job failed, was cancelled or did not run: this check fails"; exit 1; }
+
   # The leg of the required check "Web (Docker images)" that builds the web image (the beta site's Docker build) and checks it: the job `web` below carries the name.
+  # The time limit is 1.5 times what the leg took on the Mac (cold, with no layer cache, an idle Docker Desktop), rounded up to the minute: the build 249 seconds and the checks 83, 332 in all, with the compiler's image for the Mac's own
+  # processor (Dockerfile: `emsdk-arm64`); the same build under emulation of x86-64 took 666 seconds, which is what a build that took the other image would cost (`docker build --platform linux/amd64`).
   web_image:
     name: Web leg (the web image and its checks)
     runs-on: [self-hosted, linux, ants-mac]
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    timeout-minutes: 90
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}
+    timeout-minutes: 9
     env:
-      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}
+      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -247,7 +408,7 @@ jobs:
       # Dockerfile (ccache) are not part of this cache: they are empty in every run here. The image is the same as `docker build` makes: only layers whose inputs are the same are taken from the cache.
       # The builder image is pinned to a release (the default is a moving tag).
       - name: Restore the Docker layer cache of the web image
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/docker-cache/web
           key: docker-web-${{ hashFiles('Dockerfile', '.dockerignore', 'docker/emsdk_warm.cpp', 'CMakeLists.txt', 'cmake/**', 'include/**', 'src/**') }}
@@ -301,23 +462,32 @@ jobs:
           done
           docker rm -f ants-routes-$RUN_TAG
 
-      # The runner shares the host's Docker with the other runners, so what this run made is removed here, whatever happened before (a cancelled run does not leave a container that answers on a name).
+      # The runner shares the host's Docker with the other runners, so what this run made is removed here, whatever happened before (a cancelled run does not leave a container that answers on a name). The tag
+      # of the run names its job (`RUN_TAG`), and each filter names what this job's own steps make and nothing else: the other leg's containers and images do not match it, and neither do the ones of another run.
       - name: Remove this run's containers and image
         if: ${{ always() }}
         run: |
-          docker ps -aq --filter "name=^ants-.*-${RUN_TAG}\$" | xargs -r docker rm -f
-          docker image ls -q "ants-beta:ci-${RUN_TAG}" | sort -u | xargs -r docker rmi -f
+          docker ps -aq --filter "name=^ants-(lvl-core|routes)-${RUN_TAG}\$" | xargs -r docker rm -f
+          docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-beta:ci-${RUN_TAG}" | xargs -r docker rmi -f
+
+      # The build cache of the runner's builder and of Docker's own grows with every run on a disk that is the Mac's: it is cut to 20 GB, what was used last is kept.
+      - name: Cut the build cache to 20 GB
+        if: ${{ always() }}
+        run: |
+          docker buildx prune --builder "ants-builder-$RUNNER_NAME" --max-used-space 20gb -f
+          docker builder prune --max-used-space 20gb -f
 
   # The other leg of the required check "Web (Docker images)", side by side with the web image: the game server's image, the chat hub's image and the stack files.
+  # The time limit is 1.5 times what the leg took on the Mac (cold, no layer cache, an idle Docker Desktop): the three builds 263 seconds and the checks 7, 270 in all, rounded up to the minute.
   web_stack:
     name: Web leg (the server and hub images, the stack files)
     runs-on: [self-hosted, linux, ants-mac]
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    timeout-minutes: 90
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}
+    timeout-minutes: 7
     env:
-      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}
+      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -327,7 +497,7 @@ jobs:
       # Dockerfile (ccache) are not part of this cache: they are empty in every run here. The image is the same as `docker build` makes: only layers whose inputs are the same are taken from the cache.
       # The builder image is pinned to a release (the default is a moving tag).
       - name: Restore the Docker layer cache of the server image
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /tmp/docker-cache/server
           key: docker-server-${{ hashFiles('Dockerfile.server', '.dockerignore', 'CMakeLists.txt', 'cmake/**', 'include/**', 'src/**', 'third_party/**') }}
@@ -392,19 +562,25 @@ jobs:
         run: |
           docker compose -f docker-compose.stack.yml config --quiet
 
-      # The runner shares the host's Docker with the other runners, so what this run made is removed here, whatever happened before.
+      # The runner shares the host's Docker with the other runners, so what this run made is removed here, whatever happened before (each filter names what this job's own steps make: see the other leg).
       - name: Remove this run's containers, volume and images
         if: ${{ always() }}
         run: |
-          docker ps -aq --filter "name=^ants-.*-${RUN_TAG}\$" | xargs -r docker rm -f
+          docker ps -aq --filter "name=^ants-(hub|img)-check-${RUN_TAG}\$" | xargs -r docker rm -f
           docker volume ls -q --filter "name=^ants-hub-check-${RUN_TAG}-data\$" | xargs -r docker volume rm
-          docker image ls -q --filter "reference=ants-*:ci-${RUN_TAG}" | sort -u | xargs -r docker rmi -f
+          docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-server:ci-${RUN_TAG}" --filter "reference=ants-hub:ci-${RUN_TAG}" --filter "reference=ants-img:ci-${RUN_TAG}" | xargs -r docker rmi -f
+
+      - name: Cut the build cache to 20 GB
+        if: ${{ always() }}
+        run: |
+          docker buildx prune --builder "ants-builder-$RUNNER_NAME" --max-used-space 20gb -f
+          docker builder prune --max-used-space 20gb -f
 
   # The required check "Web (Docker images)": it passes when both legs passed. It runs whatever the legs did. (The two legs always run: nothing of a change makes the image checks unnecessary.)
   web:
     name: Web (Docker images)
     needs: [web_image, web_stack]
-    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    if: ${{ always() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]')) }}
     runs-on: [self-hosted, linux, ants-mac]
     timeout-minutes: 5
     steps:
@@ -425,10 +601,12 @@ jobs:
   image_files:
     name: Image files unchanged by a Dockerfile change
     runs-on: [self-hosted, linux, ants-mac]
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}
     timeout-minutes: 60
+    env:
+      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -455,3 +633,14 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash tools/image_files_diff.sh --base "$PR_BASE_SHA" --diagnose
+
+      # The script removes its images and containers when it ends; a run that was cancelled or killed did not get there. They carry the tag of the run (the script names its images by `RUN_TAG`), so this removes them and nothing else.
+      - name: Remove this run's images and containers
+        if: ${{ always() }}
+        run: |
+          for image in $(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-image-diff-${RUN_TAG}-*"); do docker ps -aq --filter "ancestor=$image"; done | xargs -r docker rm -f
+          docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-image-diff-${RUN_TAG}-*" | xargs -r docker rmi -f
+
+      - name: Cut the build cache to 20 GB
+        if: ${{ always() }}
+        run: docker builder prune --max-used-space 20gb -f

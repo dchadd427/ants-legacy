@@ -2,37 +2,47 @@
 # The CI runner of the work repository, on the maintainer's Mac: a Linux GitHub Actions runner in a Docker container on Docker Desktop (every job of .github/workflows/ci.yml says
 # `runs-on: [self-hosted, linux, ants-mac]`). docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac", is the home of the steps and of what to do when it does not run.
 #
-#   tools/private/runner_mac.sh start [--count N] [TOKEN]   register N runners (default 2) and start their containers. TOKEN is the registration token of the repository
-#                                                           (Settings > Actions > Runners > New self-hosted runner); without it the script asks (nothing is shown as you type)
-#   tools/private/runner_mac.sh update [--force]            pull the newest image and start the containers again from it (they keep their registration: no token)
-#   tools/private/runner_mac.sh stop [--remove]             stop the containers (`start` or Docker Desktop starts them again); --remove deletes them and their volumes
-#   tools/private/runner_mac.sh status                      what runs, what each runner does, and what Docker Desktop gives them
+#   tools/private/runner_mac.sh start [--count N]   register N runners (default 2) and start their containers. The registration token of the repository (Settings > Actions > Runners >
+#                                                   New self-hosted runner) is asked for with nothing shown as you type, or read from the standard input (`pbpaste | tools/private/runner_mac.sh start`);
+#                                                   it is never an argument (an argument stays in the shell's history and in the list of processes)
+#   tools/private/runner_mac.sh update [--force]    start the containers again from the pinned image (they keep their registration: no token)
+#   tools/private/runner_mac.sh stop [--remove]     stop the containers (`start` or Docker Desktop starts them again); --remove deletes them and their volumes
+#   tools/private/runner_mac.sh status              what runs, what each runner does, and what Docker Desktop gives them
+#   tools/private/runner_mac.sh doctor              what Docker Desktop shares with the containers (it must share no folder), and its memory; exit status 1 when something is wrong
+#   tools/private/runner_mac.sh prune               cut the build cache of the runners' builders and of Docker's own to 20 GB each (ANTS_RUNNER_CACHE_CAP), and say what Docker holds
 #
-# Each runner is a container `ants-ci-runner-K` of the image myoung34/github-runner (Ubuntu 24.04, as the jobs' `ubuntu-latest` was; the Docker CLI, buildx and compose are in it) with
-#   - the host's Docker socket (the jobs build and run images on Docker Desktop; no job mounts a folder of its workspace into a container),
+# Each runner is a container `ants-ci-runner-K` of the image that tools/private/runner/Dockerfile pins by tag and digest (myoung34/github-runner: Ubuntu 24.04, as the jobs' `ubuntu-latest` was; the
+# Docker CLI, buildx and compose are in it) with
+#   - the host's Docker socket (the jobs build and run images on Docker Desktop: whoever runs a job runs code with the rights of Docker Desktop's VM and of every folder that it shares, so none is shared:
+#     `doctor`; no job mounts a folder of its workspace into a container),
 #   - a named volume `ants-ci-work-K` for its work folder and one, `ants-ci-state-K`, for its registration, so that a restart or an update needs no token,
 #   - `--restart unless-stopped` (Docker Desktop starts it when it starts), and the labels self-hosted, Linux, the architecture, and ants-mac.
 # The registration token is good for one hour and is used once: it goes to a throwaway container through the environment (never an argument, a file or the log, and `docker run --rm`
 # keeps nothing of it), and the containers that stay have none. The jobs are not ephemeral: the image can only register again after each job with a long-lived personal access token,
 # which this script does not keep. The runners share no work folder, builder or name, and the workflow's images and containers carry the number of their run: two runs do not meet.
 #
-# Settings by environment variable: ANTS_RUNNER_IMAGE (default myoung34/github-runner:ubuntu-noble), ANTS_RUNNER_REPO (the address of this repository), ANTS_RUNNER_PLATFORM (empty:
-# the Mac's own, arm64 on Apple silicon; linux/amd64 runs the x86-64 build under emulation, slower, and what GitHub's own machines were).
+# Settings by environment variable: ANTS_RUNNER_IMAGE (default: the image of tools/private/runner/Dockerfile), ANTS_RUNNER_REPO (the address of this repository), ANTS_RUNNER_PLATFORM (empty:
+# the Mac's own, arm64 on Apple silicon; linux/amd64 runs the x86-64 build under emulation, slower, and what GitHub's own machines were), ANTS_RUNNER_CACHE_CAP (default 20gb).
 set -euo pipefail
 
-IMAGE="${ANTS_RUNNER_IMAGE:-myoung34/github-runner:ubuntu-noble}"
+here="$(cd "$(dirname "$0")" && pwd)"
+IMAGE="${ANTS_RUNNER_IMAGE:-$(sed -n 's/^FROM[[:space:]]\{1,\}\([^[:space:]]\{1,\}\).*/\1/p' "$here/runner/Dockerfile" 2>/dev/null | head -n 1 || true)}"
 REPO_URL="${ANTS_RUNNER_REPO:-https://github.com/dchadd427/ants-server}"
 PLATFORM="${ANTS_RUNNER_PLATFORM:-}"
+CACHE_CAP="${ANTS_RUNNER_CACHE_CAP:-20gb}"
 PREFIX="ants-ci-runner"
 LABELS="ants-mac"                       # (the runner adds self-hosted, Linux and the architecture itself)
+SHARED_BY_DEFAULT="/Users /Volumes /private /tmp /var/folders"     # (the folders that Docker Desktop for Mac shares until it is told not to)
+MIN_MEMORY=12000000000                  # (bytes: what the runners need to compile side by side)
 COUNT=2
 TOKEN=""
 
 die() { echo "runner_mac.sh: $*" >&2; exit 1; }
 
-usage() { sed -n '5,9p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '5,12p' "$0" | sed 's/^# \{0,1\}//'; }
 
 need_docker() {
+    [ -n "$IMAGE" ] || die "no runner image: tools/private/runner/Dockerfile has no FROM line, and ANTS_RUNNER_IMAGE is not set"
     command -v docker >/dev/null 2>&1 || die "docker is not installed: install Docker Desktop first"
     docker info >/dev/null 2>&1 || die "Docker Desktop is not running: open it, wait until it says it is running, and run this again"
 }
@@ -80,27 +90,30 @@ launch() {
         "$IMAGE" >/dev/null
 }
 
+# The token, from the keyboard (nothing is shown as you type) or from the standard input; never from the command line.
+ask_token() {
+    printf 'Registration token (Settings > Actions > Runners > New self-hosted runner; nothing is shown as you type): ' >&2
+    IFS= read -rs TOKEN || TOKEN=""
+    printf '\n' >&2
+    TOKEN="${TOKEN//[[:space:]]/}"
+}
+
 cmd_start() {
-    local token_arg="" k need_token=""
+    local k need_token=""
     while [ $# -gt 0 ]; do
         case "$1" in
             --count) [ $# -ge 2 ] || die "--count needs a number"; COUNT="$2"; shift 2 ;;
-            -*) die "unknown option $1" ;;
-            *) [ -z "$token_arg" ] || die "one token only"; token_arg="$1"; shift ;;
+            -*) die "unknown option ${1%%=*} (and the token is never an argument)" ;;
+            *) die "the token is never an argument (it would stay in the shell's history and in the list of processes): run \`start\` and paste it when asked, or pipe it in: pbpaste | $0 start" ;;
         esac
     done
     case "$COUNT" in [1-4]) ;; *) die "--count is a number from 1 to 4" ;; esac
     need_docker
     docker pull "$IMAGE" >/dev/null
-    TOKEN="$token_arg"
     for k in $(seq 1 "$COUNT"); do
         if ! is_registered "$k" 2>/dev/null; then need_token=1; fi
     done
-    if [ -n "$need_token" ] && [ -z "$TOKEN" ]; then
-        printf 'Registration token (Settings > Actions > Runners > New self-hosted runner; nothing is shown as you type): ' >&2
-        IFS= read -rs TOKEN || TOKEN=""
-        printf '\n' >&2
-    fi
+    if [ -n "$need_token" ]; then ask_token; fi
     [ -z "$need_token" ] || [ -n "$TOKEN" ] || die "no token"
     for k in $(seq 1 "$COUNT"); do
         if [ "$(docker ps -a --filter "name=^${PREFIX}-$k\$" --format '{{.Names}}')" = "${PREFIX}-$k" ]; then
@@ -116,7 +129,7 @@ cmd_start() {
         echo "runner $k: started"
     done
     TOKEN=""
-    echo "Done. Settings > Actions > Runners lists ants-mac-1 and the others as Idle within a minute; \`$0 status\` says what each one does."
+    echo "Done. Settings > Actions > Runners lists ants-mac-1 and the others as Idle within a minute; \`$0 status\` says what each one does, and \`$0 doctor\` what Docker Desktop shares with them."
 }
 
 cmd_update() {
@@ -131,7 +144,7 @@ cmd_update() {
         k="${name#"${PREFIX}-"}"
         docker rm -f "$name" >/dev/null
         launch "$k"
-        echo "$name: started from the newest image"
+        echo "$name: started from the pinned image"
     done
 }
 
@@ -167,6 +180,52 @@ cmd_status() {
     done
 }
 
+# A job has the Docker socket, so it can start a container that mounts any folder that Docker Desktop shares and reads or changes what is in it. Each folder that Docker Desktop for Mac shares until it is told
+# otherwise is tried with a throwaway container that does nothing (`true`, the folder read only): when the mount works the folder is shared.
+cmd_doctor() {
+    local path out bad=0 memory
+    need_docker
+    for path in $SHARED_BY_DEFAULT; do
+        if out="$(docker run --rm --entrypoint true -v "$path:/x:ro" "$IMAGE" 2>&1)"; then
+            echo "WARNING: $path is shared with Docker Desktop: a job can mount it and read or change everything in it"
+            bad=1
+        elif printf '%s' "$out" | grep -qiE 'mounts denied|not shared|not known to docker'; then
+            echo "ok: $path is not shared"
+        else
+            echo "WARNING: could not tell whether $path is shared: $(printf '%s' "$out" | head -n 1)"
+            bad=1
+        fi
+    done
+    if [ "$bad" = 1 ]; then
+        echo "Fix: Docker Desktop > Settings > Resources > File sharing: remove these folders (and share, if anything, only a dedicated empty folder such as ~/ants-runner), then Apply & restart." >&2
+    fi
+    memory="$(docker info --format '{{.MemTotal}}')"
+    if [ "$memory" -lt "$MIN_MEMORY" ]; then
+        echo "WARNING: Docker Desktop has $memory bytes of memory; the runners compile side by side and need 12 GB or more (Settings > Resources > Memory)"
+        bad=1
+    else
+        echo "ok: $memory bytes of memory"
+    fi
+    [ "$bad" = 0 ] || return 1
+    echo "Docker Desktop shares no folder with the runners, and has the memory."
+}
+
+# The same cut that the last step of each Docker job of the workflow makes, for the builders of the runners (each has one of its own, in its container's Docker configuration) and for Docker's own.
+cmd_prune() {
+    local name k
+    need_docker
+    for name in $(names); do
+        k="${name#"${PREFIX}-"}"
+        if docker exec "$name" docker buildx prune --builder "ants-builder-ants-mac-$k" --max-used-space "$CACHE_CAP" -f; then
+            echo "$name: the cache of its builder is at most $CACHE_CAP"
+        else
+            echo "$name: has no builder yet (a job makes it), or it could not be cut" >&2
+        fi
+    done
+    docker builder prune --max-used-space "$CACHE_CAP" -f
+    docker system df
+}
+
 [ $# -ge 1 ] || { usage >&2; exit 2; }
 cmd="$1"
 shift
@@ -175,6 +234,8 @@ case "$cmd" in
     update) cmd_update "$@" ;;
     stop) cmd_stop "$@" ;;
     status) cmd_status "$@" ;;
+    doctor) cmd_doctor "$@" ;;
+    prune) cmd_prune "$@" ;;
     -h|--help|help) usage ;;
-    *) die "unknown command $cmd (start, update, stop, status)" ;;
+    *) die "unknown command $cmd (start, update, stop, status, doctor, prune)" ;;
 esac

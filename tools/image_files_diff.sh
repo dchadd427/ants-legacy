@@ -54,7 +54,8 @@ for need in docker git python3; do
 done
 export DOCKER_BUILDKIT=1
 work="$(mktemp -d)"
-tag="ants-image-diff-$$"
+# the images carry the tag of the CI run and its job when there is one (`RUN_TAG`, set by the job: the runners share one Docker, and a run that was cancelled leaves images that the job's last step finds by the tag), else the number of this process
+tag="ants-image-diff-${RUN_TAG:-$$}"
 containers=""
 cleanup() {
     for c in $containers; do docker rm -f "$c" > /dev/null 2>&1; done
@@ -128,7 +129,7 @@ web_link() {
     for which in base new new2; do
         image="$tag-web-builder-${which%2}"
         echo "== the programs of a deterministic link of the $which builder stage"
-        docker run --rm -i --security-opt seccomp=unconfined -e BINARYEN_CORES=1 -e EMCC_CFLAGS=-Wl,--threads=1 "$image" setarch x86_64 -R sh -s < tools/relink_outputs.sh > "$work/web-relink-$which.txt" \
+        docker run --rm -i --security-opt seccomp=unconfined -e BINARYEN_CORES=1 -e EMCC_CFLAGS=-Wl,--threads=1 "$image" sh -c 'exec setarch "$(uname -m)" -R sh -s' < tools/relink_outputs.sh > "$work/web-relink-$which.txt" \
             || { echo "image_files_diff: the deterministic link of the $which build failed" >&2; return 2; }
     done
     if ! cmp -s "$work/web-relink-new.txt" "$work/web-relink-new2.txt"; then

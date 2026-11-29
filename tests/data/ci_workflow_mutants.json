@@ -828,16 +828,16 @@
   {
    "id": "private_python_slice_runs_the_public_tests_too",
    "file": ".github/workflows/ci.yml",
-   "old": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
-   "new": "run_python_tests.py --shard \"$SLICE\" || status=1",
+   "old": "export/classify.py --list private | sed -n 's|^tests/scripts/\\(test_[A-Za-z0-9_]*\\)\\.py$|\\1|p' | paste -sd, -)\n          python3 tests/scripts/run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
+   "new": "export/classify.py --list private | sed -n 's|^tests/scripts/\\(test_[A-Za-z0-9_]*\\)\\.py$|\\1|p' | paste -sd, -)\n          python3 tests/scripts/run_python_tests.py --shard \"$SLICE\" || status=1",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_python_slices_are_the_test_files_that_stay_private_each_group_once"
+   "expect": "test_the_python_slices_of_the_two_test_jobs_are_the_private_and_the_public_test_files_and_together_every_group_once"
   },
   {
    "id": "private_python_slice_swallows_the_failure",
    "file": ".github/workflows/ci.yml",
-   "old": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
-   "new": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || true",
+   "old": "export/classify.py --list private | sed -n 's|^tests/scripts/\\(test_[A-Za-z0-9_]*\\)\\.py$|\\1|p' | paste -sd, -)\n          python3 tests/scripts/run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
+   "new": "export/classify.py --list private | sed -n 's|^tests/scripts/\\(test_[A-Za-z0-9_]*\\)\\.py$|\\1|p' | paste -sd, -)\n          python3 tests/scripts/run_python_tests.py --only \"$only\" --shard \"$SLICE\" || true",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
@@ -876,8 +876,8 @@
   {
    "id": "private_linux_check_passes_without_a_failure",
    "file": ".github/workflows/ci.yml",
-   "old": "[ \"$RESULT\" = success ] ||",
-   "new": "[ \"$RESULT\" != cancelled ] ||",
+   "old": "echo \"the Linux test jobs: $RESULT\"\n          [ \"$RESULT\" = success ] ||",
+   "new": "echo \"the Linux test jobs: $RESULT\"\n          [ \"$RESULT\" != cancelled ] ||",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
   },
@@ -900,8 +900,8 @@
   {
    "id": "a_draft_gets_the_whole_set",
    "file": ".github/workflows/ci.yml",
-   "old": "    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n    timeout-minutes: 90\n    strategy:",
-   "new": "    timeout-minutes: 90\n    strategy:",
+   "old": "    name: Linux tests (${{ matrix.name }})\n    runs-on: [self-hosted, linux, ants-mac]\n    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}\n",
+   "new": "    name: Linux tests (${{ matrix.name }})\n    runs-on: [self-hosted, linux, ants-mac]\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_a_draft_gets_the_quick_tier_only_and_everything_else_gets_the_whole_set"
   },
@@ -916,8 +916,8 @@
   {
    "id": "a_draft_that_is_marked_ready_starts_no_run",
    "file": ".github/workflows/ci.yml",
-   "old": "types: [opened, synchronize, reopened, edited, ready_for_review]",
-   "new": "types: [opened, synchronize, reopened, edited]",
+   "old": "types: [opened, synchronize, reopened, ready_for_review]",
+   "new": "types: [opened, synchronize, reopened]",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_triggers_and_the_concurrency"
   },
@@ -968,6 +968,198 @@
    "new": "apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_jobs_install_what_the_runners_image_lacks_and_github_s_machines_had"
+  },
+  {
+   "id": "game_python_slice_runs_the_private_tests_too",
+   "file": ".github/workflows/ci.yml",
+   "old": "export/classify.py --list public | sed -n 's|^tests/scripts/\\(test_[A-Za-z0-9_]*\\)\\.py$|\\1|p' | paste -sd, -)\n          python3 tools/check_version_consistency.py || status=1\n          python3 tests/scripts/run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
+   "new": "export/classify.py --list public | sed -n 's|^tests/scripts/\\(test_[A-Za-z0-9_]*\\)\\.py$|\\1|p' | paste -sd, -)\n          python3 tools/check_version_consistency.py || status=1\n          python3 tests/scripts/run_python_tests.py --shard \"$SLICE\" || status=1",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_python_slices_of_the_two_test_jobs_are_the_private_and_the_public_test_files_and_together_every_group_once"
+  },
+  {
+   "id": "game_python_slice_swallows_the_failure",
+   "file": ".github/workflows/ci.yml",
+   "old": "export/classify.py --list public | sed -n 's|^tests/scripts/\\(test_[A-Za-z0-9_]*\\)\\.py$|\\1|p' | paste -sd, -)\n          python3 tools/check_version_consistency.py || status=1\n          python3 tests/scripts/run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
+   "new": "export/classify.py --list public | sed -n 's|^tests/scripts/\\(test_[A-Za-z0-9_]*\\)\\.py$|\\1|p' | paste -sd, -)\n          python3 tools/check_version_consistency.py || status=1\n          python3 tests/scripts/run_python_tests.py --only \"$only\" --shard \"$SLICE\" || true",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+  },
+  {
+   "id": "game_version_check_swallows_the_failure",
+   "file": ".github/workflows/ci.yml",
+   "old": "python3 tools/check_version_consistency.py || status=1",
+   "new": "python3 tools/check_version_consistency.py || echo failed",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+  },
+  {
+   "id": "game_check_passes_without_a_failure",
+   "file": ".github/workflows/ci.yml",
+   "old": "echo \"the game test jobs: $RESULT\"\n          [ \"$RESULT\" = success ] ||",
+   "new": "echo \"the game test jobs: $RESULT\"\n          [ \"$RESULT\" != cancelled ] ||",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
+  },
+  {
+   "id": "game_check_waits_for_the_other_legs",
+   "file": ".github/workflows/ci.yml",
+   "old": "    needs: [game_tests]\n",
+   "new": "    needs: [linux_tests]\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_checks_of_the_legs_the_names_and_the_small_jobs"
+  },
+  {
+   "id": "game_check_has_another_name",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Linux (game tests)\n",
+   "new": "    name: Linux (game test)\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_it_has_the_names_of_the_private_checks_and_no_job_that_decides_what_runs"
+  },
+  {
+   "id": "a_draft_gets_the_game_tests",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Game tests (${{ matrix.name }})\n    runs-on: [self-hosted, linux, ants-mac]\n    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}\n",
+   "new": "    name: Game tests (${{ matrix.name }})\n    runs-on: [self-hosted, linux, ants-mac]\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_a_draft_gets_the_quick_tier_only_and_everything_else_gets_the_whole_set"
+  },
+  {
+   "id": "dependabot_gets_the_private_legs",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Linux tests (${{ matrix.name }})\n    runs-on: [self-hosted, linux, ants-mac]\n    if: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.actor != 'dependabot[bot]') }}\n",
+   "new": "    name: Linux tests (${{ matrix.name }})\n    runs-on: [self-hosted, linux, ants-mac]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_a_draft_gets_the_quick_tier_only_and_everything_else_gets_the_whole_set"
+  },
+  {
+   "id": "an_edited_pull_request_starts_a_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "types: [opened, synchronize, reopened, ready_for_review]",
+   "new": "types: [opened, synchronize, reopened, edited, ready_for_review]",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_triggers_and_the_concurrency"
+  },
+  {
+   "id": "the_game_legs_run_the_private_tests_too",
+   "file": ".github/workflows/ci.yml",
+   "old": "-LE private -E \"${CTEST_ALONE}|${CTEST_LONG}\"",
+   "new": "-E \"${CTEST_ALONE}|${CTEST_LONG}\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_game_legs_run_what_the_public_workflow_runs_on_linux_except_what_the_private_legs_run"
+  },
+  {
+   "id": "a_game_python_slice_is_missing",
+   "file": ".github/workflows/ci.yml",
+   "old": "          - id: python-3\n            name: \"public python tests, slice 3 of 3\"\n            part: python\n            slice: 3/3\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_game_legs_run_what_the_public_workflow_runs_on_linux_except_what_the_private_legs_run"
+  },
+  {
+   "id": "an_action_is_pinned_to_a_tag",
+   "file": ".github/workflows/ci.yml",
+   "old": "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\n        with:\n          name: game-test-logs",
+   "new": "uses: actions/upload-artifact@v7\n        with:\n          name: game-test-logs",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_action_is_pinned_to_the_commit_of_a_release_that_the_comment_after_it_names"
+  },
+  {
+   "id": "an_action_has_no_release_comment",
+   "file": ".github/workflows/ci.yml",
+   "old": "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\n        with:\n          name: game-test-logs",
+   "new": "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: game-test-logs",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_action_is_pinned_to_the_commit_of_a_release_that_the_comment_after_it_names"
+  },
+  {
+   "id": "the_stack_leg_shares_the_tag_of_the_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "    timeout-minutes: 7\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}",
+   "new": "    timeout-minutes: 7\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_stack_cleanup_takes_the_containers_of_every_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "name=^ants-(hub|img)-check-${RUN_TAG}\\$\"",
+   "new": "name=^ants-(hub|img)-check-\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_web_image_cleanup_takes_the_containers_of_every_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "name=^ants-(lvl-core|routes)-${RUN_TAG}\\$\"",
+   "new": "name=^ants-(lvl-core|routes)-\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_web_image_cleanup_takes_every_container_of_the_machine",
+   "file": ".github/workflows/ci.yml",
+   "old": "name=^ants-(lvl-core|routes)-${RUN_TAG}\\$\"",
+   "new": "name=^ants-\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_stack_cleanup_takes_the_images_of_every_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "--filter \"reference=ants-hub:ci-${RUN_TAG}\"",
+   "new": "--filter \"reference=ants-hub:ci-*\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_stack_cleanup_leaves_the_volume",
+   "file": ".github/workflows/ci.yml",
+   "old": "docker volume ls -q --filter \"name=^ants-hub-check-${RUN_TAG}-data\\$\" | xargs -r docker volume rm\n",
+   "new": "docker volume ls -q --filter \"name=^ants-hub-check-${RUN_TAG}-dat\\$\" | xargs -r docker volume rm\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_image_check_cleanup_takes_the_images_of_every_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "--filter \"reference=ants-image-diff-${RUN_TAG}-*\" | xargs -r docker rmi -f",
+   "new": "--filter \"reference=ants-image-diff-*\" | xargs -r docker rmi -f",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_image_check_has_no_tag_of_its_own",
+   "file": ".github/workflows/ci.yml",
+   "old": "    timeout-minutes: 60\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}",
+   "new": "    timeout-minutes: 60\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-web_image",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_legs_of_one_run_and_the_runs_of_one_leg_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_cache_of_the_image_check_is_not_cut_to_a_size",
+   "file": ".github/workflows/ci.yml",
+   "old": "run: docker builder prune --max-used-space 20gb -f",
+   "new": "run: docker builder prune -f",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_last_step_of_each_docker_job_cuts_the_build_cache_to_a_size_whatever_happened"
+  },
+  {
+   "id": "a_web_leg_keeps_a_flag_that_was_renamed",
+   "file": ".github/workflows/ci.yml",
+   "old": "docker buildx prune --builder \"ants-builder-$RUNNER_NAME\" --max-used-space 20gb -f\n          docker builder prune --max-used-space 20gb -f\n\n  # The required check",
+   "new": "docker buildx prune --builder \"ants-builder-$RUNNER_NAME\" --keep-storage 20gb -f\n          docker builder prune --max-used-space 20gb -f\n\n  # The required check",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_last_step_of_each_docker_job_cuts_the_build_cache_to_a_size_whatever_happened"
+  },
+  {
+   "id": "the_web_leg_may_run_for_ever",
+   "file": ".github/workflows/ci.yml",
+   "old": "    timeout-minutes: 9\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}",
+   "new": "    timeout-minutes: 90\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_job_has_a_time_limit_and_the_matrices_do_not_stop_at_the_first_failure"
   }
  ]
 }
