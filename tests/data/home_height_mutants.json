@@ -1,5 +1,5 @@
 {
- "note": "Mutants of the front page's height guard and of the screen numbers of /?vp (web/home/home.js: fitHeight, heightGuard, readout; web/home/vp.js; docs/HOME_SCREEN.md 'The page's height') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'), against tests/scripts/web_home_height_check.js (the rule and the guard in a small fake window).",
+ "note": "Mutants of the front page's height guard (web/home/home.js: fitHeight, heightGuard; docs/HOME_SCREEN.md 'The page's height') for tools/mutate.py (docs/TESTING.md, 'Mutation checks'), against tests/scripts/web_home_height_check.js (the rule and the guard in a small fake window).",
  "baseline": {
   "test": "node tests/scripts/web_home_height_check.js"
  },
@@ -75,41 +75,6 @@
    "test": "node tests/scripts/web_home_height_check.js"
   },
   {
-   "id": "the_readout_is_shown_without_vp",
-   "file": "web/home/home.js",
-   "old": "if (!/[?&]vp(&|=|$)/.test((win.location && win.location.search) || '')) return false;",
-   "new": "if (false) return false;",
-   "test": "node tests/scripts/web_home_height_check.js"
-  },
-  {
-   "id": "the_readout_is_shown_for_any_word_that_starts_with_vp",
-   "file": "web/home/home.js",
-   "old": "/[?&]vp(&|=|$)/",
-   "new": "/[?&]vp/",
-   "test": "node tests/scripts/web_home_height_check.js"
-  },
-  {
-   "id": "the_readout_leaves_out_the_visual_viewport",
-   "file": "web/home/vp.js",
-   "old": "'visual viewport ' + (v ? v.width + ' x ' + v.height + ', top ' + v.offsetTop + ', scale ' + v.scale : 'none'),",
-   "new": "'visual viewport none',",
-   "test": "node tests/scripts/web_home_height_check.js"
-  },
-  {
-   "id": "the_readout_leaves_out_the_safe_areas",
-   "file": "web/home/vp.js",
-   "old": "'safe top ' + probe.t + ', right ' + probe.r + ', bottom ' + probe.b + ', left ' + probe.l,",
-   "new": "'safe top ' + probe.t,",
-   "test": "node tests/scripts/web_home_height_check.js"
-  },
-  {
-   "id": "the_readout_does_not_say_which_height_is_which",
-   "file": "web/home/vp.js",
-   "old": "'vh ' + probe.vh + ', dvh ' + probe.dvh + ', svh ' + probe.svh + ', lvh ' + probe.lvh",
-   "new": "'vh ' + probe.vh + ', dvh ' + probe.vh + ', svh ' + probe.vh + ', lvh ' + probe.vh",
-   "test": "node tests/scripts/web_home_height_check.js"
-  },
-  {
    "id": "a_pinch_counts_in_innerheight",
    "file": "web/home/home.js",
    "old": "all = [one ? m.inner : 0, m.client,",
@@ -134,27 +99,6 @@
    "id": "no_look_after_a_field_lets_go",
    "file": "web/home/home.js",
    "old": "doc.addEventListener('focusout', function () { setTimeout(fit, 350); });",
-   "new": "",
-   "test": "node tests/scripts/web_home_height_check.js"
-  },
-  {
-   "id": "the_readout_also_reads_the_hash",
-   "file": "web/home/home.js",
-   "old": "(win.location && win.location.search) || ''",
-   "new": "((win.location && win.location.search) || '') + ((win.location && win.location.hash) || '').replace('#', '?')",
-   "test": "node tests/scripts/web_home_height_check.js"
-  },
-  {
-   "id": "the_readout_pattern_has_no_start",
-   "file": "web/home/home.js",
-   "old": "/[?&]vp(&|=|$)/",
-   "new": "/vp(&|=|$)/",
-   "test": "node tests/scripts/web_home_height_check.js"
-  },
-  {
-   "id": "the_readout_leaves_out_the_outer_size",
-   "file": "web/home/vp.js",
-   "old": "'outer ' + w.outerWidth + ' x ' + w.outerHeight, ",
    "new": "",
    "test": "node tests/scripts/web_home_height_check.js"
   }

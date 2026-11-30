@@ -71,7 +71,7 @@ MAP = {
     "test_web_home_cmds.TheChecksAreNotVacuous": home("test_web_home_cmds", "home_cmds", "tests/data/*.json", "docs/HOME_CHAT.md"),
     "test_web_home_games.TheChecksAreNotVacuous": home("test_web_home_games", "home_games", "tests/scripts/web_lobby_rules_check.js", "tests/data/home_games_thumbs.json",
                                                        "Community-Maps/previews.json"),
-    "test_web_home_height.TheChecksAreNotVacuous": ("tests/scripts/test_web_home_height.py", "tests/data/home_height*mutants.json", "web/home/home.js", "web/home/vp.js",
+    "test_web_home_height.TheChecksAreNotVacuous": ("tests/scripts/test_web_home_height.py", "tests/data/home_height*mutants.json", "web/home/home.js",
                                                     "tests/scripts/web_home_height_check.js") + SIZES,
     "test_web_home_images.TheChecksAreNotVacuous": home("test_web_home_images", "home_images", "tests/data/*.json"),
     "test_web_home_messages.TheChecksAreNotVacuous": home("test_web_home_messages", "home_messages", "tests/data/*.json"),

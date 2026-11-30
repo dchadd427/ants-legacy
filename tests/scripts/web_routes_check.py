@@ -18,7 +18,7 @@ the game page has the stage (id="game-stage"; the build writes it with or withou
 /matches, /match, their stylesheet and the code that they and the game page in replay mode (play?replay=<file>) share; /matches.html and /match.html
                                       (and the old /watch.html, to /matches) go to the clean address with the query (a 301); /live-now, /live-now/ and /live.html go to / with no query (a 301); /live is the game server's list, not a page
 /robots.txt, /sitemap.xml, /sitemap-library.xml   the files for search engines (docs/private/BUILD_AND_RUN_DOCKER.md "Search engines and share cards"): files with their own types, revalidated; an address that only starts like one is a 404 with the page
-/manifest.webmanifest, /app/icon-192.png, /favicon.png, /favicon.ico  the web app's manifest (revalidated), an icon and the browser-tab icon (with or without ?v=): files, not the game page; /?vp is the front page and /home/vp.js its script of numbers
+/manifest.webmanifest, /app/icon-192.png, /favicon.png, /favicon.ico  the web app's manifest (revalidated), an icon and the browser-tab icon (with or without ?v=): files, not the game page
 /changelog, /legal, /mapmaker,        the other pages of the site: each is its own page with the pages' headers (the map maker has its own policy) and links /front/classic.css (not the map maker);
 /asset_catalog/                         the .html address of each (not changelog.html, legal.html, matches.html: they answer 200, as before; and /asset_catalog/index.html, to /asset_catalog/) is a 301 to the clean one with the query, a slash after the clean one goes to it; /catalog, /viewer and /asset_catalog go to the catalog;
                                         /admin.html, /404.html and /50x.html are plain 404s (no page has a .html address of its own)
@@ -159,10 +159,6 @@ def main():
     for path in ("/favicon.png?v=0", "/favicon.png", "/favicon.ico?v=0"):
         status, headers, names, body = get(path)
         check(status == 200 and not GAME.search(body) and not LOBBY.search(body) and (body[1:4] == "PNG" if ".png" in path else True), "%s is the browser-tab icon, with or without ?v= (%s, %s)" % (path, status, headers.get("content-type")))
-    status, headers, names, body = get("/?vp")
-    check(status == 200 and headers.get("content-type", "").split(";")[0] == "text/html" and bool(LOBBY.search(body)) and not GAME.search(body), "/?vp is the front page (the box of numbers is made by its script) (%s, %s)" % (status, headers.get("content-type")))
-    status, headers, names, body = get("/home/vp.js")
-    check(status == 200 and "javascript" in headers.get("content-type", "") and "AntsHomeVp" in body and not GAME.search(body), "/home/vp.js is the script of the box of numbers, not the page that an unknown address gets (%s, %s)" % (status, headers.get("content-type")))
     for path in ("/changelog", "/legal", "/asset_catalog/"):
         status, headers, names, body = get(path)
         page_headers(path, status, headers, names)
