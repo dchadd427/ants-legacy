@@ -11,7 +11,7 @@
 //   --seeds A..B      the engine and controller seeds: "3", "1..8", "1,4,9..12" (default 1)
 //   --seat N=SPEC     a bot on seat N (0 green, 1 red, 2 blue, 3 black); SPEC is KIND, KIND:LEVEL, LEVEL, KIND:LEVEL:STYLE or LEVEL:STYLE: KIND idle, worker, standard (or one of the
 //                     bench bots of tools/bench_aggressor.hpp, which are not bots of the game: aggressor, aggressor2 (a double-thief opening), rusher (the contested middle first),
-//                     saboteur, gang (harvests, raids and fights as a group), gang2 (the same, every free ant in the group), turtle (shuts itself in: walls, bombs, its own piles only), aggr1 .. aggr9 (an aggressor with that many strikers)); LEVEL easy, medium, hard; STYLE aggressive, economic, raider, defensive or random (a standard
+//                     saboteur, gang (harvests, raids and fights as a group), gang2 (the same, every free ant in the group), human2 (the lone opponent of the 2-versus-1 bench, docs/BOT_DUEL.md), turtle (shuts itself in: walls, bombs, its own piles only), aggr1 .. aggr9 (an aggressor with that many strikers)); LEVEL easy, medium, hard; STYLE aggressive, economic, raider, defensive or random (a standard
 //                     bot's style: Hard plays aggressive or raider only; none: it draws its own per match). KIND may be `standard+K=V,K=V`, a standard bot with its own tuning of
 //                     the keys of apply_tune (the tournaments' ablations).
 //                     Repeat it for every seat that plays. Default: four standard bots at medium level. A seat that is not named has no hill and no ants. idle stands still; worker harvests (B3, the frozen yardstick); standard is the standard bot (B4-1: the worker's economy plus the tactics of its level).
@@ -75,6 +75,7 @@
 #include "bot_arena_internal.hpp"
 #include "bot_arena_replay_file.hpp"
 #include "bot_arena_tune.hpp"
+#include "duel_report.hpp"
 #include "library_guard.hpp"
 #include "ants_sim/sim_engine.hpp"
 #include "ants_test_paths.hpp"
@@ -223,7 +224,7 @@ void print_usage(std::FILE* to) {
         "  --map NAMES        shipped maps by name (TINY SMALL MEDIUM GAUNTLET TREASURE ISLANDS, or 'shipped') or .LVL paths, comma separated (default TINY)\n"
         "  --seeds A..B       \"3\", \"1..8\" or \"1,4,9..12\" (default 1)\n"
         "  --seat N=SPEC      a bot on seat N (0 to 3); SPEC is KIND, KIND:LEVEL, LEVEL, KIND:LEVEL:STYLE or LEVEL:STYLE (kinds idle worker standard and the bench bots aggressor aggressor2\n"
-        "                     saboteur rusher gang gang2 turtle aggr1 .. aggr9; levels easy medium hard; styles aggressive economic raider defensive random, standard bots only: Hard plays aggressive or raider).\n"
+        "                     saboteur rusher gang gang2 human2 turtle aggr1 .. aggr9; levels easy medium hard; styles aggressive economic raider defensive random, standard bots only: Hard plays aggressive or raider).\n"
         "                     KIND may be standard+K=V,K=V: a standard bot with its own tuning (see --tune). Default: four standard bots at medium level. %s.\n"
         "  --game-mode M      highest-score (the original's game, default) or 187 (no food, the kills are the score)\n"
         "  --teams A+B        seats A and B start as a team and the other two as the other team (digits 0 to 3, like the game's --teams; default: free for all)\n"
@@ -236,6 +237,8 @@ void print_usage(std::FILE* to) {
         "  --replay-check     replay the applied commands into a fresh engine without any bot: same hash at every 20th tick and at the end\n"
         "  --stuck-detail     after every match one STUCK line for each of the first stuck spans (when, seat, ant, place, state, order, what it holds): see docs/BOT_UNSTUCK.md\n"
         "  --swimmer-trace    one SWT line per seat after every match (Swimmers, score, idle ants, power-ups taken) and one SWL line (power-ups left on the ground): see the top of tools/bot_arena.cpp\n"
+        "  --duel             after the run one DUEL line per seat and match (attack runs and who answered them, seconds walled in, bombs, raid points both ways) and the means of each seat and, for a seat\n"
+        "                     against a pair (--teams), the margin of the pair: docs/BOT_DUEL.md (--quiet leaves the lines of the matches out)\n"
         "  --save-replays DIR keep every match that was played as a replay file (.antsrep) in DIR, named as the game server names its own (ants-MAP-DATE-TIMEZ.antsrep; docs/REPLAYS.md): the\n"
         "                     players are \"Bot (Level)\". Pointed at the replay folder of a game server, the matches show in the site's list of matches (Matches) like any other\n"
         "  --threads N        matches at the same time (default 1)\n"
@@ -392,6 +395,7 @@ bool parse_args(const std::vector<std::string>& a, Options& o, std::string& err)
         else if (s == "--replay-check") o.replay_check = true;
         else if (s == "--swimmer-trace") o.swimmer_trace = true;
         else if (s == "--stuck-detail") o.stuck_detail = true;
+        else if (s == "--duel") o.duel = true;
         else if (s == "--save-replays") {
             if (!value("--save-replays", v)) return false;
             if (v.empty()) { err = "--save-replays needs a folder"; return false; }
@@ -661,7 +665,7 @@ ai::ArenaSpec spec_of(const Options& o, const LoadedMap& m, const Job& j, bool r
     s.game_mode = o.game_mode;
     s.teams = o.teams;
     s.record = record;
-    s.extra_kinds = {"aggressor", "aggressor2", "saboteur", "rusher", "gang", "gang2", "turtle", "aggr1", "aggr2", "aggr3", "aggr4", "aggr5", "aggr6", "aggr7", "aggr8", "aggr9"};
+    s.extra_kinds = {"aggressor", "aggressor2", "saboteur", "rusher", "gang", "gang2", "human2", "turtle", "aggr1", "aggr2", "aggr3", "aggr4", "aggr5", "aggr6", "aggr7", "aggr8", "aggr9"};
     for (const ai::BotSpec& b : j.bots) {
         if (b.kind.rfind("standard+", 0) == 0) s.extra_kinds.push_back(b.kind);
     }
@@ -832,6 +836,24 @@ void print_swimmer_trace(const LoadedMap& m, const Job& job, const SwimmerTrace&
     std::fprintf(g_out, "%s\n", line.c_str());
 }
 
+// --duel: the tallies of the matches (duel_tally.hpp), printed when the run is over
+struct DuelSink {
+    std::mutex lock;
+    ants::watch::DuelSummary summary;
+};
+DuelSink* g_duel_sink = nullptr;
+
+void add_duel(const Options& o, const LoadedMap& m, const Job& job, const ai::ArenaResult& result, ants::watch::DuelTally& tally) {
+    tally.finish();
+    ants::watch::DuelSummary::Match match;
+    for (const ai::ArenaSeatResult& s : result.seats) match.rows.push_back(ants::watch::duel_row(s, tally.seat(s.spec.seat)));
+    if (o.teams.set) {
+        for (uint8_t seat = 0; seat < sim::MAX_PLAYERS; ++seat) match.side_of[seat] = seat == o.teams.a || seat == o.teams.b ? 0 : 1;
+    }
+    std::lock_guard<std::mutex> guard(g_duel_sink->lock);
+    g_duel_sink->summary.add(fmt("%s seed=%010u rot=%u job=%zu", m.name.c_str(), job.seed, job.rotation, job.map), std::move(match));
+}
+
 // --stuck-detail: the spans of the stuck tally (ArenaResult::stuck), one line each
 void print_stuck_detail(const LoadedMap& m, const Job& job, const ai::ArenaResult& result) {
     static const char* const kType[] = {"Worker", "Bomber", "Fire", "Thief", "Combat", "Swimmer"};
@@ -856,9 +878,17 @@ MatchReport run_job(const Options& o, const std::vector<LoadedMap>& maps, const 
     ai::ArenaSpec spec = spec_of(o, m, job, o.replay_check || g_replay_sink != nullptr);
     spec.factory = factory ? factory : o.ally_pairs ? ally_pairs_factory(job) : o.ally_standard ? ally_factory(job) : std::function<std::unique_ptr<ai::Bot>(const ai::BotSpec&)>(arena_factory);
     SwimmerTrace trace;
-    if (o.swimmer_trace) spec.on_tick = [&trace](const sim::SimulationEngine& sim) { trace.look(sim); };
+    ants::watch::DuelTally duel;
+    const bool duelling = o.duel && g_duel_sink != nullptr;
+    if (o.swimmer_trace || duelling) {
+        spec.on_tick = [&o, &trace, &duel, duelling](const sim::SimulationEngine& sim) {
+            if (o.swimmer_trace) trace.look(sim);
+            if (duelling) duel.tick(sim);
+        };
+    }
     r.result = ai::play_match(spec);
     if (o.swimmer_trace && r.result.error.empty()) print_swimmer_trace(m, job, trace, r.result);
+    if (duelling && r.result.error.empty()) add_duel(o, m, job, r.result, duel);
     if (o.stuck_detail && r.result.error.empty()) print_stuck_detail(m, job, r.result);
     r.plays = 1;
     if (r.result.error.empty() && o.replay_check) {
@@ -1266,6 +1296,9 @@ int run_tool(const Options& o, const std::function<std::unique_ptr<ai::Bot>(cons
         g_replay_sink = &sink;
     }
     struct SinkOff { ~SinkOff() { g_replay_sink = nullptr; } } sink_off;
+    DuelSink duels;
+    if (o.duel) g_duel_sink = &duels;
+    struct DuelOff { ~DuelOff() { g_duel_sink = nullptr; } } duel_off;
     std::string kinds;
     for (const ai::BotSpec& s : o.seats) kinds += (kinds.empty() ? "" : ", ") + std::to_string(static_cast<unsigned>(s.seat)) + "=" + spec_text(s);
     std::fprintf(g_out, "bot_arena: %zu match(es): maps %zu, seeds %s, %zu arrangement(s) of [%s], ticks %s, latency %u%s%s\n", jobs.size(), maps.size(), seeds_text(o.seeds).c_str(),
@@ -1285,6 +1318,7 @@ int run_tool(const Options& o, const std::function<std::unique_ptr<ai::Bot>(cons
     const double seconds = std::chrono::duration<double>(Clock::now() - started).count();
     std::fprintf(g_out, "bot_arena: %zu match(es), %llu ticks, %.2f s%s\n", reports.size(), static_cast<unsigned long long>(ticks), seconds, failures == 0 ? ", every check passed" : "");
     if (failures != 0) std::fprintf(g_out, "bot_arena: %zu match(es) FAILED (not played, replay or repeat differs)\n", failures);
+    for (const std::string& line : duels.summary.lines(!o.quiet)) std::fprintf(g_out, "%s\n", line.c_str());
     if (g_replay_sink != nullptr) {
         std::fprintf(g_out, "bot_arena: %zu replay(s) saved in %s\n", sink.saved.size(), o.save_replays.c_str());
         if (!o.quiet) {

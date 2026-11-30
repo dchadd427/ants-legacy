@@ -756,6 +756,39 @@ void selftest_tool(SelfTest& t) {
     }
     t.check(fields_ok, "every field of the report equals the match it describes (scores, counts, hash, replay)");
     t.check(played.seats.size() == 3 && played.seats[0].score > 0 && played.seats[0].banked == static_cast<uint32_t>(played.seats[0].score) && played.seats[2].score == 0, "(and the harvesting seats really scored, so the fields above are not all zero)");
+    // --duel: the lines of every seat, the means and, for a pair of seats against a lone one, the margin of the pair; the match is the same with and without it
+    {
+        Options flag;
+        std::string why;
+        t.check(parse_args({"--duel"}, flag, why) && flag.duel && !Options{}.duel, "--duel is read, and off by default");
+        Options duel = o;
+        duel.out = "";
+        duel.quiet = false;
+        duel.replay_check = false;
+        duel.duel = true;
+        duel.teams = sim::StartTeams{true, 0, 2};                       // the harvester at seat 0 and the idle seat 2 against the lone seat 1
+        const ToolRun run = run_tool_quietly(duel, dir, factory);
+        Options same = duel;
+        same.duel = false;
+        const ToolRun without = run_tool_quietly(same, dir, factory);
+        const auto number = [](const std::string& text, const std::string& start, const std::string& key) {
+            const size_t line = text.find(start);
+            if (line == std::string::npos) return -1e9;
+            const size_t end = text.find('\n', line);
+            const size_t at = text.find(" " + key + "=", line);
+            return at == std::string::npos || at > end ? -1e9 : std::atof(text.c_str() + at + key.size() + 2);
+        };
+        const double a = number(run.out, "DUEL mean seat 0", "score");
+        const double lone = number(run.out, "DUEL mean seat 1", "score");
+        const double c = number(run.out, "DUEL mean seat 2", "score");
+        t.check(run.code == 0 && a > 0 && number(run.out, "DUEL sides", "pair_margin") == a + c - lone && run.out.find("DUEL TINY seed=") != std::string::npos,
+                "--duel: a line for each seat of the match, their means, and the margin of the pair over the lone seat");
+        const auto hash_of = [](const std::string& text) {
+            const size_t at = text.find("hash ");
+            return at == std::string::npos ? std::string("none") : text.substr(at, 21);
+        };
+        t.check(without.code == 0 && without.out.find("DUEL") == std::string::npos && hash_of(run.out) == hash_of(without.out) && hash_of(run.out) != "none", "... and the match is the one that runs without it");
+    }
     // --save-replays: the match is kept as a replay of the server's kind (the site's list shows it), and the file plays back to the match's own hash
     {
         Options saving = o;

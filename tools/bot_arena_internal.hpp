@@ -37,6 +37,7 @@ struct Options {
     bool stuck_detail{false};                      // --stuck-detail: after every match one line for each of the first stuck spans (docs/BOT_UNSTUCK.md): when, which ant, where, what it was told
     sim::GameMode game_mode{sim::GameMode::HighestScore};   // --game-mode: the rules of every match of the run
     sim::StartTeams teams{};                       // --teams A+B: the pair of seats that starts as a team, the other two too when both play (the rooms' and the game's own way); free for all by default
+    bool duel{false};                              // --duel: the 2-versus-1 tallies of every match and their means (duel_report.hpp)
     std::string save_replays;                      // a folder: every match is kept there as a replay (named like the game server's own, so that a server's list shows them)
     unsigned threads{1};
     std::string out;

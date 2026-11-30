@@ -247,6 +247,7 @@ void run_powerstand_tests();
 void run_fightplan_tests();
 void run_strip_tests();
 void run_gang2_tests();
+void run_human2_tests();
 void run_group_tests();
 void run_hit_tests();
 void run_homemines_tests();

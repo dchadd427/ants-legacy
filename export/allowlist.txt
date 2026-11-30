@@ -444,6 +444,7 @@ tools/bot_*
 tools/check_*
 tools/ci_light.sh
 tools/community_maps.py
+tools/duel_*
 tools/dump_table4.py
 tools/extract_movement_tables.py
 tools/gen_bot_names.py

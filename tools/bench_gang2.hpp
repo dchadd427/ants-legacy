@@ -93,6 +93,24 @@ public:
     uint32_t raid_orders() const noexcept { return raid_orders_; }
     uint32_t strike_orders() const noexcept { return strike_orders_; }
     uint32_t home_orders() const noexcept { return home_orders_; }
+    // The tile of a victim's mound that a raid is clicked on: its entrance, or when an ant stands on that (or dies on it) another tile of the mound that no ant stands on, because the cursor shows
+    // the target cursor only where no ant is under the pointer; (-1, -1) when the whole mound is covered
+    static sim::TileCoord raid_click(const BotView& view, const HillInfo& hill) {
+        const auto occupied = [&](sim::TileCoord t) {
+            for (const AntView& a : view.mine()) {
+                if (a.tile == t) return true;
+            }
+            for (const AntView& a : view.others()) {
+                if (a.tile == t) return true;
+            }
+            return view.dying_at(t);
+        };
+        for (const sim::TileCoord& t : {hill.entrance, sim::TileCoord{hill.origin.x + 2, hill.origin.y + 1}, sim::TileCoord{hill.origin.x + 1, hill.origin.y + 2},
+                                        sim::TileCoord{hill.origin.x + 2, hill.origin.y + 2}, hill.origin, sim::TileCoord{hill.origin.x + 3, hill.origin.y + 3}}) {
+            if (!occupied(t)) return t;
+        }
+        return sim::TileCoord{-1, -1};
+    }
 
     static constexpr TaskId kGang = 30;
     static constexpr TaskId kHunter = 31;
@@ -282,25 +300,6 @@ private:
             raid_target_[a.id] = target;
             paid_.erase(a.id);
         }
-    }
-
-    // The tile of a victim's mound that a raid is clicked on: its entrance, or when an ant stands on that (or dies on it) another tile of the mound that no ant stands on, because the cursor shows
-    // the target cursor only where no ant is under the pointer; (-1, -1) when the whole mound is covered
-    static sim::TileCoord raid_click(const BotView& view, const HillInfo& hill) {
-        const auto occupied = [&](sim::TileCoord t) {
-            for (const AntView& a : view.mine()) {
-                if (a.tile == t) return true;
-            }
-            for (const AntView& a : view.others()) {
-                if (a.tile == t) return true;
-            }
-            return view.dying_at(t);
-        };
-        for (const sim::TileCoord& t : {hill.entrance, sim::TileCoord{hill.origin.x + 2, hill.origin.y + 1}, sim::TileCoord{hill.origin.x + 1, hill.origin.y + 2},
-                                        sim::TileCoord{hill.origin.x + 2, hill.origin.y + 2}, hill.origin, sim::TileCoord{hill.origin.x + 3, hill.origin.y + 3}}) {
-            if (!occupied(t)) return t;
-        }
-        return sim::TileCoord{-1, -1};
     }
 
     // ---- hurt ants go home ---------------------------------------------------------------------------------------------------------------------------------------------

@@ -68,6 +68,7 @@ int main(int argc, char** argv) {
         run_defence_tests();
         run_heal_tests();
         run_gang2_tests();
+        run_human2_tests();
         run_group_tests();
         run_hit_tests();
         run_homemines_tests();
