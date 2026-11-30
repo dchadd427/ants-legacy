@@ -36,7 +36,7 @@ import time
 # (the output stays in the order of the files); --shard shares the groups between its slices by the same numbers. A name that is not a class here is refused by test_run_python_tests.
 COSTS = {
     "test_web_mapmaker.TheGroundAndTheSprites": 194, "test_web_mapmaker.TheCodeRuns": 89, "test_web_map_files.ThePagesOwnCode": 84, "test_web_mapmaker_play.ThePlayChecks": 57,
-    "test_web_replay_open.TheChecksAreNotVacuous": 43, "test_bot_names.TheMutants": 35, "test_web_mapmaker.ThePage": 22, "test_run_tests.ParallelResources": 16,
+    "test_run_tests.SuiteLimit": 45, "test_web_replay_open.TheChecksAreNotVacuous": 43, "test_bot_names.TheMutants": 35, "test_web_mapmaker.ThePage": 22, "test_run_tests.ParallelResources": 16,
     "test_web_game_menu.TheMutants": 14, "test_web_player_name.TheChecksAreNotVacuous": 14, "test_map_atlas.TheAtlas": 11, "test_web_shapes.TheMutantsOfTheTable": 11,
     "test_hygiene.RealRepository": 8, "test_mutate_tool.WithABuildStep": 7, "test_ci_light.Decision": 6, "test_community_maps.TheList": 6, "test_mutate_tool.Project": 6,
     "test_run_tests.ParallelRunner": 6, "test_web_shapes.TheMutantsOfThePicker": 6, "test_cmake_version.CcacheSupport": 5,

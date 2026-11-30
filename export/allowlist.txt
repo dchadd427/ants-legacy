@@ -220,6 +220,7 @@ tests/data/site_nav_mutants.json
 tests/data/start_card_mutants.json
 tests/data/state_hash_mutants.json
 tests/data/submissions_mutants.json
+tests/data/suite_limit_mutants.json
 tests/data/test_speed_mutants.json
 tests/data/tile_lists_mutants.json
 tests/data/touch_*

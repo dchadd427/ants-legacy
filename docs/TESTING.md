@@ -41,6 +41,7 @@ On Windows, `run_tests.bat` runs only some of the suites (1, 1.2 - 1.5, 2, 2.1, 
 ./run_tests.sh --jobs 4   # At most 4 suites at a time (the default is the number of cores); also -j 4 and --jobs=4
 ./run_tests.sh --serial   # One suite at a time, the output live (the same as --jobs 1)
 ./run_tests.sh --alone 5.2  # Suite 5.2 (as --list numbers it) runs with no other suite beside it
+./run_tests.sh --suite-limit 900  # Stop a suite that runs longer (or than its own limit= in the table), with every process it started, and fail it by name (CI)
 ./run_tests.sh --asan     # Build in build_asan and run with AddressSanitizer and UBSan
 ./run_tests.sh --clean    # Remove the build directories and rebuild first (also --rebuild)
 ./run_tests.sh -v         # The E2E runner also prints a [PASS] line for every test that passes (also --verbose)

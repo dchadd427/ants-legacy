@@ -12,8 +12,8 @@ The script builds the images from the Dockerfile of a base revision and from thi
   - a change that adds a COPY line (a new page file) or an input of the build is told apart from a difference that nothing explains: a file that only the new image has and that an added COPY line accounts for is a note; a
     base Dockerfile that cannot build this tree because the change adds or stops reading a copied file is a note and that image is not compared; a file in both images that differs, a file only the base image has, an
     unexplained file only the new image has, and a base build that fails with no such change are not (the Dockerfiles are read by tools/image_manifest.py: copies, added_destinations, build_input_changes)
-  - the check in CI: the last steps of the job "Web images", which run for a pull request that changes a Dockerfile, the program of the pre-warming or this check, against the pull request's base,
-    cannot be made to pass by `|| true` or `continue-on-error`, and have the trigger that they have
+  - the CI job: a job of its own (not one of the required checks, and nothing waits for it) that compares for a pull request that changes a Dockerfile, the program of the pre-warming or this check,
+    against the pull request's base, cannot be made to pass by `|| true` or `continue-on-error`, and has the trigger that it has
   - the script, run against a stand-in `docker` (a small program that builds nothing and exports the files that the test chose) and a real git repository: the same images pass, a difference of one
     byte in either image fails and names the file, so does a link input or a link command line that differs, a difference of the configuration fails, a failed build is status 2, and the base is read from git
 """
@@ -1142,8 +1142,8 @@ class TheScript(unittest.TestCase):
         self.assertIn("export DOCKER_BUILDKIT=1\n", text)
 
 
-class TheCiSteps(unittest.TestCase):
-    """The check in CI: the last steps of the job "Web images" (.github/workflows/ci.yml), before the removals of what the run made."""
+class TheCiJob(unittest.TestCase):
+    """The check in CI: the job "Image files unchanged by a Dockerfile change" of .github/workflows/ci.yml. It is not one of the required names: an intended change of an image makes it red."""
 
     DECIDE = "      - name: Did a Dockerfile or this check change?"
     COMPARE = "      - name: Build the images from the pull request's base Dockerfiles and from this tree's, and compare their files"
@@ -1153,52 +1153,61 @@ class TheCiSteps(unittest.TestCase):
         with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             text = f.read()
         cls.text = text
-        cls.lines = text[text.index("\n  web:\n"):].splitlines()
-        start = cls.lines.index(cls.DECIDE)
-        end = next(i for i in range(start, len(cls.lines)) if cls.lines[i].startswith("      - name: Remove this run's"))
-        cls.steps = [l for l in cls.lines[start:end] if not l.lstrip().startswith("#")]
-        while not cls.steps[-1].strip():
-            cls.steps.pop()
-        cls.block = "\n".join(cls.steps)
+        cls.job = text[text.index("\n  image_files:\n"):]
+        cls.lines = cls.job.splitlines()
 
-    def test_nothing_waits_for_it_and_nothing_comes_after_it_but_the_removal_of_what_the_run_made(self):
-        self.assertEqual([l.strip() for l in self.steps if l.startswith("      - ")], [self.DECIDE.strip(), self.COMPARE.strip()])
+    def code(self):
+        return [l for l in self.lines if not l.lstrip().startswith("#")]
+
+    def test_it_is_the_last_job_and_nothing_waits_for_it(self):
+        self.assertEqual(re.findall(r"(?m)^  ([a-z0-9_-]+):\s*$", self.job), ["image_files"], "no job after it")
         self.assertNotRegex(self.text, r"(?m)^\s+needs:")
         self.assertNotIn("\n  deploy:\n", self.text)
-        after = self.lines[self.lines.index(self.COMPARE):]
-        names = [l.split("name: ", 1)[1] for l in after if l.startswith("      - name: ")]
-        self.assertTrue(all(n.startswith("Remove this run's") for n in names[1:-1]) and names[-1] == "Cut the build cache to 20 GB", names)
 
     def test_it_runs_the_script_against_the_base_of_the_pull_request_when_a_dockerfile_or_the_check_changed(self):
-        self.assertIn(self.COMPARE + "\n        if: ${{ !cancelled() && steps.decide.outputs.run == 'true' }}\n        timeout-minutes: 60\n"
+        self.assertIn(self.COMPARE + "\n        if: steps.decide.outputs.run == 'true'\n        timeout-minutes: 60\n"
                       "        env:\n          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n          BUILDX_BUILDER: default\n"
-                      "        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose", self.block)
-        self.assertIn("        env:\n          EVENT: ${{ github.event_name }}\n          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n", self.block)
-        self.assertIn('          case "$EVENT" in\n            pull_request)\n', self.block)
-        self.assertIn("fetch-depth: 0", "\n".join(self.lines))                  # (the base commit must be there)
-        self.assertNotIn("origin/main", self.block, "a pull request is compared with its own base")
+                      "        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose\n", self.job + "\n")
+        self.assertIn("        env:\n          EVENT: ${{ github.event_name }}\n          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n", self.job)
+        self.assertIn('          case "$EVENT" in\n            pull_request)\n', self.job)
+        self.assertIn("fetch-depth: 0", self.job)                  # (the base commit must be there)
+        self.assertNotIn("origin/main", "\n".join(self.code()), "a pull request is compared with its own base")
 
     def test_the_trigger_is_the_whole_list_of_the_files_that_the_images_depend_on(self):
         """The decision is made by git (a pathspec: a failing git fails the step, nothing is matched by a grep whose error would read as "no"), with no `if` line (a gate in the workflow's own test
         must be a plain command)."""
         self.assertIn("              changed=$(git diff --name-only \"$PR_BASE_SHA\" HEAD -- Dockerfile Dockerfile.server docker/emsdk_warm.cpp tools/image_files_diff.sh tools/image_manifest.py tools/link_inputs.py "
-                      "tools/relink_outputs.sh)\n", self.block)
-        self.assertIn('              [ -z "$changed" ] || run=true\n', self.block)
-        self.assertNotIn("Dockerfile.hub", self.block, "the hub's image is not part of the check")
-        self.assertNotIn("grep", self.block, "a grep whose own failure would read as no change")
-        self.assertNotRegex(self.block, r"(?m)^\s+(if|elif|while)\b(?!:)")
-        self.assertIn('          run=false\n', self.block)
-        self.assertIn('          echo "run=$run" >> "$GITHUB_OUTPUT"\n', self.block)
+                      "tools/relink_outputs.sh)\n", self.job)
+        self.assertIn('              [ -z "$changed" ] || run=true\n', self.job)
+        self.assertNotIn("Dockerfile.hub", self.job, "the hub's image is not part of the check")
+        self.assertNotIn("grep", "\n".join(self.code()), "a grep whose own failure would read as no change")
+        self.assertNotRegex("\n".join(self.code()), r"(?m)^\s+(if|elif|while)\b(?!:)")
+        self.assertIn('          run=false\n', self.job)
+        self.assertIn('          echo "run=$run" >> "$GITHUB_OUTPUT"\n', self.job)
 
     def test_it_cannot_be_made_to_pass(self):
-        for word in ("continue-on-error", "|| true", "|| :", "set +e", "exit 0", "always()", "failure()"):
-            self.assertNotIn(word, self.block)
-        self.assertEqual(len([l for l in self.steps if l.strip().startswith("run:")]), 2)
+        code = "\n".join(self.code())
+        for word in ("continue-on-error", "|| true", "|| :", "set +e", "exit 0", "failure()", "cancelled()"):
+            self.assertNotIn(word, code)
+        lines = self.code()
+        compare = lines.index("        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose")
+        always = [i for i, l in enumerate(lines) if re.match(r"^\s+if: .*always\(\)", l)]
+        self.assertEqual(len(always), 2, "the two steps that clean up (the images and containers of the run, the build cache) run whatever happened: no other step does")
+        self.assertTrue(all(i > compare for i in always), "the comparison is not behind a status function, and what runs whatever happened comes after it")
+        for l in lines[compare + 1:]:
+            self.assertNotIn("image_files_diff", l, "after the comparison there is only the removal of what it made")
+        runs = [l for l in lines if l.strip().startswith("run:")]
+        self.assertEqual(len(runs), 4, runs)
 
-    def test_it_has_a_time_limit_of_its_own(self):
-        self.assertIn("        timeout-minutes: 60", self.steps[self.steps.index(self.COMPARE):])
+    def test_it_is_not_a_required_check_and_has_a_time_limit(self):
+        self.assertIn("    name: Image files unchanged by a Dockerfile change\n", self.job)
+        header = self.text[:self.text.index("\njobs:\n")]
+        self.assertIn("not one of the\n# required names", header)
+        self.assertIn("    timeout-minutes: 70\n", self.job)
+        self.assertIn("        timeout-minutes: 60\n", self.job, "the step's own limit ends before the job's, so that the steps that clean up still run")
+        self.assertIn("    runs-on: [self-hosted, linux, ants-mac]\n", self.job)
 
-    def test_the_docs_say_what_the_check_is_for_and_that_a_new_copy_line_is_a_note(self):
+    def test_the_docs_say_what_the_job_is_for_and_that_a_new_copy_line_is_a_note(self):
         """The words of the notes are the tool's own (they are in the output of tools/image_manifest.py); the page of the topic quotes them, the others point to it."""
         with open(os.path.join(REPO, "docs", "private", "WORKFLOW_DEPLOY.md"), encoding="utf-8") as f:
             testing = f.read()
@@ -1206,13 +1215,13 @@ class TheCiSteps(unittest.TestCase):
             home = f.read()
         section = testing[testing.index("## The image check\n"):]
         section = section[:section.index("\n## ", 3)]
+        self.assertIn('"Image files unchanged by a Dockerfile change", which is not one of the required checks', section)
         self.assertIn("BUILD_AND_RUN_DOCKER.md", section)
         self.assertIn("is read by the person who merges", section)
         self.assertIn("added by a COPY line of the change", home)
         self.assertIn("build-inputs", home)
         self.assertIn("could not finish", home)
         self.assertNotIn("red for it by design", testing + home)
-
 
 if __name__ == "__main__":
     unittest.main()

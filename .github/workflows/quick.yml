@@ -2,7 +2,7 @@
 # (the pull request that brings main back into home-next too), and a draft into `main`. A pull request into `main` that is not a draft gets the full checks, which hold the quick tier, so this job is
 # skipped for it. It has its own file so that a pull request into another branch reports no "Tests" and no "Web images" at all: a skipped check of that name would read as passed if the pull request
 # were moved to `main`. tests/scripts/test_ci_workflow_private.py holds the two files; the machine, the runners and what to do when a run does not start: docs/private/WORKFLOW_DEPLOY.md, "CI on the
-# maintainer's Mac". The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it).
+# maintainer's Mac". The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it). Before a merge: tools/private/merge_check.py PR --base BRANCH.
 #
 # Every action is pinned by the commit of its release (the release is in the comment after it; Dependabot raises the pair, .github/dependabot.yml).
 name: Quick
@@ -38,8 +38,10 @@ jobs:
     if: ${{ github.base_ref != 'main' || github.event.pull_request.draft }}
     timeout-minutes: 90
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 400M
+      # One compiler cache for both workflows, on the runner's work volume and outside the checkout (ci.yml says more)
+      CCACHE_DIR: /_work/_ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       # The history, for the base that the classes that break the code on purpose compare with (tests/scripts/break_checks.py)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -53,18 +55,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy
 
-      - name: Restore the compiler cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .ccache
-          key: ccache-quick-${{ runner.os }}-${{ github.sha }}
-          restore-keys: ccache-quick-${{ runner.os }}-
-
       - name: The privacy check of the export (export/dry_run.sh --gate)
         run: bash export/dry_run.sh --gate
 
       # ANTS_BREAKS_SINCE: the classes that break the code on purpose run when what they check changed since the base of the pull request
+      # --suite-limit: as in ci.yml, a suite that hangs is stopped and fails by its name
       - name: The quick tier (./run_tests.sh --fast)
         env:
           ANTS_BREAKS_SINCE: ${{ github.event.pull_request.base.sha }}
-        run: ./run_tests.sh --fast
+        run: ./run_tests.sh --fast --suite-limit 900

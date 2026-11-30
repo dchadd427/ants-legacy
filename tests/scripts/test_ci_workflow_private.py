@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The work repository's own CI workflows keep their promises (run by ./run_tests.sh --fast and by the CI). The public repository's workflow (the five platforms, as export/overlay/.github/workflows/ci.yml,
 and as .github/workflows/ci.yml in the exported tree) is held by tests/scripts/test_ci_workflow.py; its machinery is tests/scripts/ci_workflow.py. The files held here are .github/workflows/ci.yml (the full
-checks, "Tests" and "Web images") and .github/workflows/quick.yml ("Quick tier") of this (private) repository: Linux only, every job on a runner that tools/private/runner_mac.sh starts on the maintainer's
+checks, "Tests" and "Web images", and the image check beside them) and .github/workflows/quick.yml ("Quick tier") of this (private) repository: Linux only, every job on a runner that tools/private/runner_mac.sh starts on the maintainer's
 Mac (tests/scripts/test_runner_mac.py holds the script). Held: what runs when (the full checks once for each release, never skipped for one; no name of theirs for another pull request), the machine of every
 job, the actions pinned by commit, the swallowed failures, that the full checks run every test of the tree once (./run_tests.sh, and its table holds every test that CMake registers), the privacy check of
-the export in both places, and what the web job does so that runs that share one Docker do not meet (one tag for each run, and cleanup filters that cannot match another run's names). The classes that break
+the export in both places, what the jobs that use Docker do so that runs that share one Docker do not meet (one tag for each run and job, and cleanup filters that cannot match another's names), the caches
+that live on the maintainer's Mac, that each job of the two required full checks records what it tests for tools/private/merge_check.py (held by tests/scripts/test_merge_check.py), and that a suite that
+hangs is stopped (the time limits of ./run_tests.sh, held by tests/scripts/test_run_tests.py). The classes that break
 the code on purpose and run only when what they check changed are held by tests/scripts/test_break_checks.py.
 
 Nothing here is public: the exported tree has neither these workflows nor this test.
@@ -24,6 +26,8 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ci_workflow as ci  # noqa: E402
 from ci_workflow import Workflow, checkouts_that_keep_credentials, read  # noqa: E402
+sys.path.insert(0, os.path.join(REPO, "tools", "private"))
+import merge_check  # noqa: E402
 
 FULL = Workflow(os.path.join(REPO, ".github", "workflows", "ci.yml"))
 QUICK = Workflow(os.path.join(REPO, ".github", "workflows", "quick.yml"))
@@ -32,15 +36,20 @@ WORKFLOWS = (FULL, QUICK)
 yaml = ci.yaml
 
 REQUIRED = ("Quick tier", "Tests", "Web images")
+IMAGE_CHECK = "Image files unchanged by a Dockerfile change"          # (a job of the full checks that is not one of the required names: a person reads it)
+DOCKER_JOBS = ("web", "image_files")                                  # (the jobs that make images, containers and volumes in the host's Docker)
 RUNS_ON = ["self-hosted", "linux", "ants-mac"]                       # (the labels that tools/private/runner_mac.sh gives its runners)
-TEST_STEP = "./run_tests.sh --jobs 4 --alone 5.2"
+TEST_STEP = "./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900"
+TEST_RUN = TEST_STEP + " 2>&1 | tee build/run_tests.log"              # (as the step has it: what the run prints is kept for a run that fails)
+QUICK_STEP = "./run_tests.sh --fast --suite-limit 900"
+COMPARE_STEP = "Build the images from the pull request's base Dockerfiles and from this tree's, and compare their files"
 GATE_STEP = "bash export/dry_run.sh --gate"
 PLATFORM_CHECKS = ("Linux (GCC)", "macOS (Apple clang)", "Windows (MSVC 2022)", "Windows (MSVC 2026)")      # (the public repository's, named in the documents that both repositories have)
 
 QUICK_ONLY = {"Quick tier": "runs"}
-FULL_ONLY = {"Tests": "runs", "Web images": "runs"}
+FULL_ONLY = {"Tests": "runs", "Web images": "runs", IMAGE_CHECK: "runs"}
 RELEASE = dict(FULL_ONLY, **{"Quick tier": "skipped"})
-DRAFT_OF_A_RELEASE = {"Quick tier": "runs", "Tests": "skipped", "Web images": "skipped"}
+DRAFT_OF_A_RELEASE = {"Quick tier": "runs", "Tests": "skipped", "Web images": "skipped", IMAGE_CHECK: "skipped"}
 # What GitHub sends, and what each check must do then: (what, event, action, base, draft, who) -> {the check: "runs" or "skipped"}; a check that is not named is not reported at all
 EVENTS = [("%s a draft into home-next" % action, "pull_request", action, "home-next", True, "alice", QUICK_ONLY) for action in ("opened", "synchronize", "reopened")]
 EVENTS += [("%s a ready pull request into home-next" % action, "pull_request", action, "home-next", False, "alice", QUICK_ONLY) for action in ("opened", "synchronize", "reopened", "ready_for_review")]
@@ -170,12 +179,12 @@ def problems_of_the_table(rows, tests, server_parts):
 class TheWorkflows(unittest.TestCase):
     """The jobs, the required names, the machine, what runs when."""
 
-    def test_there_are_the_three_checks_and_no_job_that_decides_what_runs(self):
+    def test_there_are_the_three_checks_the_image_check_and_no_job_that_decides_what_runs(self):
         self.assertTrue(FULL.exists and QUICK.exists)
-        self.assertEqual(FULL.job_ids(), ["tests", "web"])
+        self.assertEqual(FULL.job_ids(), ["tests", "web", "image_files"])
         self.assertEqual(QUICK.job_ids(), ["quick"])
         names = [next(re.match(r"^    name: (.*)$", l).group(1) for l in w.job_block(j) if re.match(r"^    name: ", l)) for w in (QUICK, FULL) for j in w.job_ids()]
-        self.assertEqual(names, list(REQUIRED))
+        self.assertEqual(names, list(REQUIRED) + [IMAGE_CHECK])
         for workflow in WORKFLOWS:
             self.assertNotIn("matrix:", workflow.code())
             self.assertNotRegex(workflow.code(), r"(?m)^    needs:")
@@ -233,7 +242,8 @@ class TheWorkflows(unittest.TestCase):
         Dependabot raises: the commit and the comment together; .github/dependabot.yml)."""
         text = "\n".join(w.text for w in WORKFLOWS)
         lines = [l for l in text.splitlines() if re.match(r"^\s+(- )?uses: ", l)]
-        self.assertGreaterEqual(len(lines), 7)
+        self.assertEqual(sorted(re.search(r"uses: ([^@\s]+)@", l).group(1) for l in lines), ["actions/checkout"] * 4 + ["actions/upload-artifact"],
+                         "no actions/cache: what is cached stays on the maintainer's Mac")
         for line in lines:
             self.assertRegex(line.strip(), r"^(- )?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40} # v\d+(\.\d+){0,2}$", "an action that is not pinned to a commit with its release in a comment: " + line.strip())
         self.assertEqual(len(re.findall(r"uses: ", text)), len(lines), "a `uses:` that is not at the start of a line is one that this check did not read")
@@ -272,7 +282,7 @@ class TheTests(unittest.TestCase):
     def test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone(self):
         block = "\n".join(code_lines(FULL, "tests"))
         runs = [l.strip() for l in block.splitlines() if re.search(r"\brun_tests\.sh\b|\bctest\b|run_python_tests|test_ants_server|test_start_game|e2e_runner", l) and not l.startswith("      - name: ")]
-        self.assertEqual(runs, ["run: " + TEST_STEP], "one run of the one table, and no suite beside it: nothing runs twice")
+        self.assertEqual(runs, ["run: " + TEST_RUN], "one run of the one table, and no suite beside it: nothing runs twice")
         step = "\n".join(step_named(FULL, "tests", "Every test of the tree, once (./run_tests.sh)"))
         for line in ('          ANTS_REQUIRE_PILLOW: "1"', '          ANTS_REQUIRE_FILTER_REPO: "1"', "          ANTS_BREAKS_SINCE: ${{ github.event.pull_request.base.sha }}"):
             self.assertIn(line, step)
@@ -287,6 +297,53 @@ class TheTests(unittest.TestCase):
         parts = subprocess.run(["bash", os.path.join(REPO, "tests", "scripts", "test_ants_server.sh"), "--list-parts"], capture_output=True, text=True).stdout.split()
         self.assertGreaterEqual(len(parts), 6)
         self.assertEqual(problems_of_the_table(suite_table(), tests, parts), [])
+
+    def test_no_suite_that_ctest_ran_has_less_time_than_it_had_there_and_the_ones_that_take_long_have_more(self):
+        """The CI that came before ran each CMake test with `ctest --timeout 900`, which a TIMEOUT property of the test replaces. The limit of a suite here is the number of --suite-limit, or the
+        longer limit= of its line: no suite that runs a registered test may have less than that test had. The python tests (one suite here) and the halves of test_ai have more, from the times of
+        full runs (the comment above the table of ./run_tests.sh)."""
+        given = int(re.search(r"--suite-limit (\d+)", TEST_STEP).group(1))
+        self.assertEqual(given, int(re.search(r"--suite-limit (\d+)", QUICK_STEP).group(1)))
+        self.assertGreaterEqual(given, 900)
+        limits = {}
+        for ident, _, command, resources in suite_table():
+            own = re.search(r"\blimit=(\d+)\b", resources)
+            limits[ident] = max(given, int(own.group(1)) if own else 0)
+        files = [os.path.join(REPO, "CMakeLists.txt")] + sorted(glob.glob(os.path.join(REPO, "tests", "test_*", "CMakeLists.txt")))
+        longer = {name: int(seconds) for path in files for name, seconds in re.findall(r"set_tests_properties\((\w+) PROPERTIES [^)]*?\bTIMEOUT (\d+)", read(path))}
+        self.assertEqual(longer.get("test_engine_lookups"), 1800, "the reading of the TIMEOUT properties")
+        for name, (program, _) in sorted(registered_tests().items()):
+            for ident, _, command, _ in suite_table():
+                if re.search(r"/%s\b(?![./-])" % re.escape(program), command):
+                    self.assertGreaterEqual(limits[ident], max(900, longer.get(name, 0)), "%s: suite %s" % (name, ident))
+        for ident, at_least in (("5.2", 2400), ("2.20", 1500), ("2.20.1", 2100)):
+            self.assertGreaterEqual(limits[ident], at_least, ident)
+        for job in ("tests",):
+            job_minutes = FULL.doc["jobs"][job]["timeout-minutes"] if yaml else 150
+            self.assertLess(max(limits.values()), job_minutes * 60, "a limit that the job's own time ends first stops nothing")
+
+    @unittest.skipUnless(shutil.which("bash"), "bash is needed")
+    def test_the_run_keeps_what_it_prints_without_losing_its_status_and_a_failed_run_uploads_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "build"))
+            with open(os.path.join(tmp, "run_tests.sh"), "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\necho "out $*"; echo "err" >&2; exit 7\n')
+            os.chmod(os.path.join(tmp, "run_tests.sh"), 0o755)
+            step = step_named(FULL, "tests", "Every test of the tree, once (./run_tests.sh)")
+            line = next(l.strip()[len("run: "):] for l in step if l.strip().startswith("run: "))
+            done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", line], cwd=tmp, capture_output=True, text=True)          # (the step's own line, as GitHub runs `shell: bash`)
+            self.assertEqual(done.returncode, 7)
+            self.assertEqual(read(os.path.join(tmp, "build", "run_tests.log")), done.stdout)
+            self.assertIn("err\n", done.stdout)
+        self.assertRegex(FULL.text, r"(?m)^defaults:\n  run:\n    shell: bash\n")
+        steps = FULL.steps_of("tests")
+        upload = step_named(FULL, "tests", "Keep the logs of a failed run")
+        self.assertEqual(upload, steps[-1], "after every step that can fail")
+        text = "\n".join(upload)
+        self.assertIn("        if: ${{ failure() }}\n", text)
+        self.assertRegex(text, r"uses: actions/upload-artifact@[0-9a-f]{40} # v\d+")
+        for needle in ("build/run_tests.log\n", "build/community_sweep.log\n", "retention-days: ", "name: tests-logs-${{ github.run_attempt }}\n"):
+            self.assertIn(needle, text + "\n")
 
     @unittest.skipUnless(shutil.which("cmake") and shutil.which("ctest"), "CMake is needed")
     def test_the_registered_tests_that_were_read_are_the_ones_that_cmake_knows(self):
@@ -304,7 +361,7 @@ class ThePrivacyCheck(unittest.TestCase):
     """The privacy check of the export (export/dry_run.sh --gate) runs in the quick tier and inside "Tests"; the trial build of the public tree is not part of CI."""
 
     def test_both_run_the_gate_before_their_tests_and_neither_builds_the_public_tree(self):
-        for workflow, job, tests in ((QUICK, "quick", "./run_tests.sh --fast"), (FULL, "tests", TEST_STEP)):
+        for workflow, job, tests in ((QUICK, "quick", QUICK_STEP), (FULL, "tests", TEST_RUN)):
             runs = [l.strip().replace("run: ", "") for l in code_lines(workflow, job) if l.strip().startswith("run: ") and ("dry_run" in l or "run_tests" in l)]
             self.assertEqual(runs, [GATE_STEP, tests], job)
         for workflow in WORKFLOWS:
@@ -350,9 +407,63 @@ class ThePrivacyCheck(unittest.TestCase):
             self.assertEqual(run("--gat")[0], 2, "a mistyped option is not a folder for the tree")
 
 
+class TheCaches(unittest.TestCase):
+    """What is cached stays on the maintainer's Mac: with no run for a push, an entry of GitHub's cache could be read only by the pull request that made it."""
+
+    def test_no_job_uses_githubs_cache(self):
+        for workflow in WORKFLOWS:
+            for word in ("actions/cache", "type=gha", "--cache-to", "--cache-from"):
+                self.assertNotIn(word, workflow.code())
+
+    def test_every_job_that_compiles_on_the_runner_uses_one_compiler_cache_on_the_work_volume_outside_the_checkout_with_a_cap(self):
+        """The work volume is what tools/private/runner_mac.sh mounts at /_work (it stays from run to run); the checkout is a folder below /_work/<runner's name>, which a clean checkout empties."""
+        script = read(os.path.join(REPO, "tools", "private", "runner_mac.sh"))
+        self.assertEqual(len(re.findall(r'-v "ants-ci-work-\$k:/_work"', script)), 2, "the container that registers and the one that stays")
+        seen = []
+        for workflow, job in ((QUICK, "quick"), (FULL, "tests")):
+            block = "\n".join(code_lines(workflow, job))
+            found = {name: re.findall(r"(?m)^      %s: (.+)$" % name, block) for name in ("CCACHE_DIR", "CCACHE_MAXSIZE", "CCACHE_BASEDIR")}
+            self.assertEqual(found, {"CCACHE_DIR": ["/_work/_ccache"], "CCACHE_MAXSIZE": ["2G"], "CCACHE_BASEDIR": ["${{ github.workspace }}"]}, job)
+            self.assertIn(" ccache ", block + " ", "ccache is installed")
+            self.assertEqual(len(re.findall(r"CCACHE_DIR", block)), 1, "no step says otherwise")
+            seen.append(tuple(found["CCACHE_MAXSIZE"]))
+        self.assertEqual(len(set(seen)), 1, "one folder, one cap: the job with the smaller one would trim what the other keeps")
+
+    def test_no_job_removes_the_builder_which_is_the_cache_of_the_images(self):
+        for workflow in WORKFLOWS:
+            self.assertNotRegex(workflow.code(), r"docker buildx (rm|stop)\b|--no-cache|prune [^\n]*--all\b")
+
+
+class TheRecordForTheMergeCheck(unittest.TestCase):
+    """tools/private/merge_check.py reads what each of the two required jobs says that it tests; what the step prints, run on a real merge, is held by tests/scripts/test_merge_check.py."""
+
+    STEP = "Record what this run tests"
+
+    def test_both_required_jobs_record_it_right_after_the_checkout_before_any_code_of_the_pull_request_runs(self):
+        for job in ("tests", "web"):
+            steps = FULL.steps_of(job)
+            self.assertTrue(steps[0][0].lstrip().startswith("- uses: actions/checkout@"), job)
+            self.assertEqual(steps[1][0], "      - name: " + self.STEP, job)
+            step = "\n".join(l for l in steps[1] if not l.lstrip().startswith("#"))
+            self.assertIn("        if: ${{ github.event_name == 'pull_request' }}\n", step, "a run by hand has no merge to record, and the check takes none of it")
+            self.assertIn("          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n", step)
+        for job in FULL.job_ids():
+            block = "\n".join(code_lines(FULL, job))
+            self.assertNotRegex(block, r"(?m)^          ref:", "%s: a checkout of another ref than the run's own would not be the merge" % job)
+
+    def test_the_names_that_the_check_asks_for_are_the_names_of_the_jobs_and_files(self):
+        self.assertEqual(merge_check.FULL, ("ci.yml", ("Tests", "Web images")))
+        self.assertEqual(merge_check.QUICK, ("quick.yml", ("Quick tier",)))
+        self.assertEqual(merge_check.IMAGE_CHECK, IMAGE_CHECK)
+        self.assertEqual(tuple(merge_check.QUICK[1] + merge_check.FULL[1]), REQUIRED)
+        self.assertIn('REPO_URL="${ANTS_RUNNER_REPO:-https://github.com/%s}"' % merge_check.REPOSITORY, read(os.path.join(REPO, "tools", "private", "runner_mac.sh")))
+        self.assertIn("title=%s::" % merge_check.RECORD_TITLE, FULL.text)
+
+
 class TheImageJob(unittest.TestCase):
-    """The job "Web images": the web, game server, chat hub and image converter images, the stack file and the check that a Dockerfile change leaves the images as they were. The runners share the host's
-    Docker, so what a run makes carries the run's number and the run removes it, and a container is reached by its address, not by a port that the host would publish."""
+    """The job "Web images" (the web, game server, chat hub and image converter images and the stack file) and the job beside it that checks that a Dockerfile change leaves the images as they were. The
+    runners share the host's Docker, so what a run makes carries the run's number and the job's name and the job removes it, and a container is reached by its address, not by a port that the host would
+    publish."""
 
     def block(self):
         return "\n".join(FULL.job_block("web"))
@@ -360,8 +471,7 @@ class TheImageJob(unittest.TestCase):
     def test_it_builds_the_four_images_checks_them_and_the_stack_file(self):
         block = self.block()
         for needle in (" -t ants-beta:ci-$RUN_TAG ", " -f Dockerfile.server -t ants-server:ci-$RUN_TAG ", " -f Dockerfile.hub -t ants-hub:ci-$RUN_TAG .", " -f Dockerfile.img -t ants-img:ci-$RUN_TAG .",
-                       "nginx -t", "web_routes_check.py", "lvl_core_check.js", "ants_server ants-server:ci-$RUN_TAG --version", "docker compose -f docker-compose.stack.yml config --quiet",
-                       'bash tools/image_files_diff.sh --base "$PR_BASE_SHA" --diagnose'):
+                       "nginx -t", "web_routes_check.py", "lvl_core_check.js", "ants_server ants-server:ci-$RUN_TAG --version", "docker compose -f docker-compose.stack.yml config --quiet"):
             self.assertIn(needle, block)
         self.assertNotIn("--target", block)          # (the images are built whole: the server is the last stage of Dockerfile.server, see the test below)
 
@@ -376,42 +486,41 @@ class TheImageJob(unittest.TestCase):
                      "Build the image converter and start it with the stack's hardening", "Check the stack file"):
             self.assertIn(after, step_named(FULL, "web", name), name)
         self.assertIn("        id: builder", step_named(FULL, "web", "Create the buildx builder"))
-        self.assertIn("        if: ${{ !cancelled() }}", step_named(FULL, "web", "Did a Dockerfile or this check change?"))
-        self.assertIn("        if: ${{ !cancelled() && steps.decide.outputs.run == 'true' }}", step_named(FULL, "web", "Build the images from the pull request's base Dockerfiles and from this tree's, and compare their files"))
+
+    def test_the_image_check_is_a_job_of_its_own_behind_no_required_name_and_runs_when_the_required_ones_do(self):
+        """Every intended change of an image makes the check red, and only a person can say that a change was meant: it must not turn "Web images" red, and it must still run for the same pull
+        requests."""
+        web = "\n".join(code_lines(FULL, "web"))
+        for word in ("image_files_diff", "steps.decide", "ants-image-diff"):
+            self.assertNotIn(word, web)
+        block = "\n".join(FULL.job_block("image_files"))
+        self.assertIn('bash tools/image_files_diff.sh --base "$PR_BASE_SHA" --diagnose', block)
+        self.assertIn("fetch-depth: 0", block)
+        self.assertNotIn("    needs:", block)
+        self.assertNotIn(IMAGE_CHECK, REQUIRED + merge_check.FULL[1] + merge_check.QUICK[1])
+        conditions = [next(l for l in FULL.job_block(job) if l.startswith("    if: ")) for job in FULL.job_ids()]
+        self.assertEqual(len(set(conditions)), 1, "the same trigger condition for the three jobs of the full checks")
 
     def test_every_step_that_builds_has_a_time_limit_so_that_a_build_that_hangs_does_not_hold_the_one_machine(self):
         builds = 0
-        for step in FULL.steps_of("web"):
-            text = "\n".join(step)
-            if "docker buildx build" in text or "image_files_diff.sh --base" in text:
-                builds += 1
-                limit = next((int(m.group(1)) for m in [re.search(r"(?m)^        timeout-minutes: (\d+)$", text)] if m), None)
-                self.assertIsNotNone(limit, step[0])
-                self.assertLessEqual(limit, 60 if "image_files_diff" in text else 10, step[0])
+        for job in DOCKER_JOBS:
+            for step in FULL.steps_of(job):
+                text = "\n".join(step)
+                if "docker buildx build" in text or "image_files_diff.sh --base" in text:
+                    builds += 1
+                    limit = next((int(m.group(1)) for m in [re.search(r"(?m)^        timeout-minutes: (\d+)$", text)] if m), None)
+                    self.assertIsNotNone(limit, step[0])
+                    self.assertLessEqual(limit, 60 if "image_files_diff" in text else 10, step[0])
         self.assertEqual(builds, 5)
-        job = next(int(m.group(1)) for m in [re.search(r"(?m)^    timeout-minutes: (\d+)$", self.block())] if m)
-        self.assertLessEqual(job, 90)
+        for job, most in (("web", 90), ("image_files", 70)):
+            limit = next(int(m.group(1)) for m in [re.search(r"(?m)^    timeout-minutes: (\d+)$", "\n".join(FULL.job_block(job)))] if m)
+            self.assertLessEqual(limit, most, job)
 
-    def test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole(self):
-        """The cache changes the time and not the image: the same Dockerfile and context, `docker buildx build --load` into the local daemon (so that every later step runs the same image), the cache in a
-        folder that the first-party actions/cache keeps (no other action), written to a new folder and swapped in (so that it does not grow), and keyed by the files that the compile layers of the
-        Dockerfile read: the files copied before the compile, and nothing that is copied after it (web/, VERSION, web/shell.html, Original-Ants/ and, for the server, tools/ do not recompile the game)."""
+    def test_the_images_are_built_whole_by_buildx_in_a_builder_that_keeps_its_cache_on_the_mac(self):
+        """The cache changes the time and not the image: the same Dockerfile and context, `docker buildx build --load` into the local daemon (so that every later step runs the same image), in a builder
+        of its own that lives from run to run (a container of the host's Docker with a volume) and so holds the layers and the cache mounts of the Dockerfiles. Nothing is exported to a folder or to
+        GitHub's cache (TheCaches). The builder image is pinned to a release."""
         block = self.block()
-        for folder, dockerfile, key_files, not_in_key in (
-                ("web", "Dockerfile", ("'Dockerfile'", "'.dockerignore'", "'docker/emsdk_warm.cpp'", "'src/**'", "'CMakeLists.txt'", "'cmake/**'", "'include/**'"), ("web/", "VERSION", "Original-Ants", "tools/")),
-                ("server", "Dockerfile.server", ("'Dockerfile.server'", "'.dockerignore'", "'src/**'", "'third_party/**'", "'CMakeLists.txt'", "'cmake/**'", "'include/**'"), ("web/", "VERSION", "Original-Ants", "tools/"))):
-            self.assertIn("path: /tmp/docker-cache/%s\n" % folder, block)
-            self.assertIn("restore-keys: docker-%s-\n" % folder, block)
-            key = next(l for l in FULL.job_block("web") if l.strip().startswith("key: docker-%s-" % folder))
-            for needle in key_files:
-                self.assertIn(needle, key, folder)
-            for needle in not_in_key:
-                self.assertNotIn(needle, key, "%s: the key must not change with %s (the Dockerfile copies it after the compile)" % (folder, needle))
-            self.assertEqual(re.findall(r"'([^']*)'", key).count(dockerfile), 1, folder)
-            self.assertIn("--cache-from type=local,src=/tmp/docker-cache/%s " % folder, block)
-            self.assertIn("--cache-to type=local,dest=/tmp/docker-cache/%s-new,mode=max" % folder, block)
-            self.assertIn("rm -rf /tmp/docker-cache/%s && mv /tmp/docker-cache/%s-new /tmp/docker-cache/%s" % (folder, folder, folder), block)
-        self.assertRegex(block, r"uses: actions/cache@[0-9a-f]{40} # v\d+\n")                    # (the first-party action that keeps the cache folders, pinned like every action)
         self.assertIn("--driver docker-container --driver-opt image=moby/buildkit:v0.19.0\n", block)      # (a release of the builder, not a moving tag)
         for line in FULL.job_block("web"):
             if "docker buildx build" in line:
@@ -421,8 +530,8 @@ class TheImageJob(unittest.TestCase):
         self.assertNotIn("docker build ", "\n".join(code_lines(FULL, "web")), "every build of the job's steps goes through the builder with --load")
         self.assertNotIn("docker/build-push-action", block)
         self.assertNotIn("docker/setup-buildx-action", block)
-        self.assertIn("          BUILDX_BUILDER: default", step_named(FULL, "web", "Build the images from the pull request's base Dockerfiles and from this tree's, and compare their files"),
-                      "the image check's `docker build` loads its images into the host's Docker: the job's builder would keep them")
+        self.assertIn("          BUILDX_BUILDER: default", step_named(FULL, "image_files", COMPARE_STEP),
+                      "the image check's `docker build` loads its images into the host's Docker: the runner's builder, which the web job leaves chosen, would keep them")
 
     def test_each_runner_has_a_builder_of_its_own_that_a_later_run_finds_again(self):
         """A runner is one container that lives from run to run, and the runners share one Docker: a builder named by the runner is made once (a second `create` of a name fails) and is not another runner's."""
@@ -433,91 +542,95 @@ class TheImageJob(unittest.TestCase):
         self.assertEqual(block.count("docker buildx create"), 1)
         self.assertNotIn("--name ants-builder ", block)
 
-    def removals(self):
-        return [s for s in FULL.steps_of("web") if s[0].startswith("      - name: Remove this run's")]
+    def removals(self, job):
+        return [s for s in FULL.steps_of(job) if s[0].startswith("      - name: Remove this run's")]
 
     def test_what_a_run_makes_in_the_hosts_docker_carries_its_number_is_reached_by_its_address_and_is_removed_whatever_happened(self):
-        lines = code_lines(FULL, "web")
-        self.assertIn("      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}\n", self.block() + "\n")
-        for line in lines:
-            if re.search(r"\bdocker (run|create)\b", line):
-                for name in re.findall(r"--name (\S+)", line) + re.findall(r"\s-v (ants-\S+?):", line):
-                    self.assertRegex(name, r"-\$RUN_TAG(-data)?$", "a container or a volume of a run without the run's number: " + line.strip())
-                self.assertNotRegex(line, r"\s-p\s|\s--publish", "a port that is published is the host's, not the runner's: " + line.strip())
-            for image in re.findall(r"\bants-(?:beta|server|hub|img)\b(?!-)(?!:ci-\$\{?RUN_TAG)", line):
-                self.fail("an image without the run's number (%s): %s" % (image, line.strip()))
-        steps = FULL.steps_of("web")
-        removals = self.removals()
-        self.assertEqual(len(removals), 3, "one step for each part: a removal that fails does not keep the next from running")
-        self.assertEqual(steps[-4:-1], removals, "the removals come after every check, right before the last step")
-        for step in removals:
-            self.assertIn("        if: ${{ always() }}", step, step[0])
-            self.assertTrue(any("xargs -r docker rm -f" in l for l in step), step[0])
-            self.assertTrue(any("docker rmi -f" in l for l in step), step[0])
-        self.assertNotIn(" || true", "\n".join(lines))
+        for job, count in (("web", 2), ("image_files", 1)):
+            lines = code_lines(FULL, job)
+            self.assertIn("      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}\n", "\n".join(FULL.job_block(job)) + "\n")
+            for line in lines:
+                if re.search(r"\bdocker (run|create)\b", line):
+                    for name in re.findall(r"--name (\S+)", line) + re.findall(r"\s-v (ants-\S+?):", line):
+                        self.assertRegex(name, r"-\$RUN_TAG(-data)?$", "a container or a volume of a run without the run's number: " + line.strip())
+                    self.assertNotRegex(line, r"\s-p\s|\s--publish", "a port that is published is the host's, not the runner's: " + line.strip())
+                for image in re.findall(r"\bants-(?:beta|server|hub|img)\b(?!-)(?!:ci-\$\{?RUN_TAG)", line):
+                    self.fail("an image without the run's number (%s): %s" % (image, line.strip()))
+            steps = FULL.steps_of(job)
+            removals = self.removals(job)
+            self.assertEqual(len(removals), count, "%s: one step for each part: a removal that fails does not keep the next from running" % job)
+            self.assertEqual(steps[-1 - count:-1], removals, "%s: the removals come after every check, right before the last step" % job)
+            for step in removals:
+                self.assertIn("        if: ${{ always() }}", step, step[0])
+                self.assertTrue(any("xargs -r docker rm -f" in l for l in step), step[0])
+                self.assertTrue(any("docker rmi -f" in l for l in step), step[0])
+            self.assertNotIn(" || true", "\n".join(lines))
         routes = "\n".join(FULL.step_of("web", "web_routes_check.py --web")[1].splitlines())
         self.assertIn("{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", routes)
         self.assertNotIn("127.0.0.1", routes)
         self.assertGreaterEqual(routes.count("http://$site/"), 3)
 
-    def test_the_last_step_cuts_the_build_cache_to_a_size_whatever_happened(self):
+    def test_the_last_step_of_each_docker_job_cuts_the_build_cache_to_a_size_whatever_happened(self):
         """The Mac's disk is what the cache of every build fills: the cache of the runner's own builder and Docker's own (what the image check's `docker build` uses) are cut to 20 GB, the part that was
         used last is kept. The flag is `--max-used-space`: the one that BuildKit's own cap is called since `--keep-storage` was renamed (`--reserved-space`, which keeps at least that much)."""
-        last = FULL.steps_of("web")[-1]
-        self.assertIn("        if: ${{ always() }}", last)
-        commands = [l.strip().replace("run: ", "") for l in last if l.strip().startswith("docker ") or l.strip().startswith("run: docker ")]
-        self.assertEqual(commands, ['docker buildx prune --builder "ants-builder-$RUNNER_NAME" --max-used-space 20gb -f', "docker builder prune --max-used-space 20gb -f"])
-        self.assertNotIn("--keep-storage", "\n".join(last), "the flag is renamed; a runner's Docker would warn at every run")
-        self.assertNotIn("--all", "\n".join(last), "the internal images of the builder are not pruned")
+        for job, expected in (("web", ['docker buildx prune --builder "ants-builder-$RUNNER_NAME" --max-used-space 20gb -f', "docker builder prune --max-used-space 20gb -f"]),
+                              ("image_files", ["docker builder prune --max-used-space 20gb -f"])):
+            last = FULL.steps_of(job)[-1]
+            self.assertIn("        if: ${{ always() }}", last, job)
+            commands = [l.strip().replace("run: ", "") for l in last if l.strip().startswith("docker ") or l.strip().startswith("run: docker ")]
+            self.assertEqual(commands, expected, job)
+            self.assertNotIn("--keep-storage", "\n".join(last), "the flag is renamed; a runner's Docker would warn at every run")
+            self.assertNotIn("--all", "\n".join(last), "the internal images of the builder are not pruned")
 
     @unittest.skipUnless(yaml, "PyYAML is needed")
-    def test_the_runs_have_names_that_the_cleanup_of_no_other_run_matches(self):
-        """Two runs (a re-run, a run of another pull request, a second runner if one is started) share the host's Docker: the cleanup of one must not remove what another is using. Each run has a tag of its
-        own (the run's numbers and the job's name), and each filter of the removals names what the job's own steps make: here every filter of every run is tried against every name that every other run
-        makes, and against its own (it must take all of them, or something is left behind)."""
-        def tag_of(run, attempt):
-            template = FULL.doc["jobs"]["web"]["env"]["RUN_TAG"]
-            values = {"github.run_id": run, "github.run_attempt": attempt, "github.job": "web"}
+    def test_the_jobs_of_one_run_and_the_runs_of_one_job_have_names_that_the_cleanup_of_no_other_matches(self):
+        """Two jobs of a run (`web`, `image_files`) and two runs of a job (a re-run, a run of another pull request, a second runner if one is started) share the host's Docker: the cleanup of one must
+        not remove what another is using. Each job of a run has a tag of its own (the run's numbers and the job's name), and each filter of its removals names what its own steps make: here every filter
+        of every job and run is tried against every name that every other one makes, and against its own (it must take all of them, or something is left behind)."""
+        def tag_of(job, run, attempt):
+            template = FULL.doc["jobs"][job]["env"]["RUN_TAG"]
+            values = {"github.run_id": run, "github.run_attempt": attempt, "github.job": job}
             return re.sub(r"\$\{\{\s*([\w.]+)\s*\}\}", lambda m: str(values[m.group(1)]), template)
 
         def expand(text, tag):
             return re.sub(r"\$\{RUN_TAG\}|\$RUN_TAG", tag, text)
 
-        def made(tag):
-            """(containers, volumes, images) that the steps make, by their names: what `--name`, `-v ants-...:` and `-t ants-...` say, and, for the image check, the names that its script gives"""
+        def made(job, tag):
+            """(containers, volumes, images) that the steps of the job make, by their names: what `--name`, `-v ants-...:` and `-t ants-...` say, and, for the image check, the names that its script gives"""
             containers, volumes, images = [], [], []
-            for line in code_lines(FULL, "web"):
+            for line in code_lines(FULL, job):
                 containers += [expand(n, tag) for n in re.findall(r"--name (ants-\S+)", line) if not n.startswith("ants-builder")]
                 volumes += [expand(n, tag) for n in re.findall(r"\s-v (ants-\S+?):", line)]
                 images += [expand(n, tag) for n in re.findall(r"\s-t (ants-\S+)", line)]
-            script = read(os.path.join(REPO, "tools", "image_files_diff.sh"))
-            removal = next(l for l in script.splitlines() if "docker image rm -f" in l)
-            images += ["ants-image-diff-%s-%s" % (tag, suffix) for suffix in re.findall(r'"\$tag-([a-z-]+)"', removal)]
+            if job == "image_files":
+                script = read(os.path.join(REPO, "tools", "image_files_diff.sh"))
+                removal = next(l for l in script.splitlines() if "docker image rm -f" in l)
+                images += ["ants-image-diff-%s-%s" % (tag, suffix) for suffix in re.findall(r'"\$tag-([a-z-]+)"', removal)]
             return containers, volumes, [i if ":" in i else i + ":latest" for i in images]
 
-        def filters(tag):
-            """(container name regexes, volume name regexes, image reference globs) of the steps that remove what the run made"""
-            text = expand("\n".join("\n".join(step) for step in self.removals()).replace("\\$", "$"), tag)
+        def filters(job, tag):
+            """(container name regexes, volume name regexes, image reference globs) of the steps that remove what the job made"""
+            text = expand("\n".join("\n".join(step) for step in self.removals(job)).replace("\\$", "$"), tag)
             return (re.findall(r'docker ps -aq --filter "name=([^"]+)"', text), re.findall(r'docker volume ls -q --filter "name=([^"]+)"', text), re.findall(r'--filter "reference=([^"]+)"', text))
 
         runs = [(123, 1), (123, 2), (1234, 1), (12, 31), (1, 231), (11, 12), (1, 1)]
-        tags = {run: tag_of(*run) for run in runs}
-        self.assertEqual(len(set(tags.values())), len(tags), "a tag that two runs share: " + str(sorted(tags.values())))
-        for (run, attempt), tag in tags.items():
+        tags = {(job, run, attempt): tag_of(job, run, attempt) for job in DOCKER_JOBS for run, attempt in runs}
+        self.assertEqual(len(set(tags.values())), len(tags), "a tag that two jobs or two runs share: " + str(sorted(tags.values())))
+        for (job, run, attempt), tag in tags.items():
             self.assertRegex(tag, r"^[A-Za-z0-9_.-]+$", "a tag that a container name, a volume name or an image tag cannot have")
-            self.assertTrue(tag.startswith("%s-%s-" % (run, attempt)) and tag.endswith("-web"), "the tag names the run, the attempt and the job: " + tag)
-        for run_a, tag_a in tags.items():
-            take_containers, take_volumes, take_images = filters(tag_a)
-            self.assertTrue(take_containers and take_volumes and take_images)
-            for run_b, tag_b in tags.items():
-                containers, volumes, images = made(tag_b)
-                self.assertGreaterEqual(len(containers) + len(volumes) + len(images), 12)
+            self.assertTrue(tag.startswith("%s-%s-" % (run, attempt)) and tag.endswith("-" + job), "the tag names the run, the attempt and the job: " + tag)
+        for (job_a, run_a, attempt_a), tag_a in tags.items():
+            take_containers, take_volumes, take_images = filters(job_a, tag_a)
+            self.assertTrue(take_containers or take_volumes or take_images, job_a)
+            for (job_b, run_b, attempt_b), tag_b in tags.items():
+                containers, volumes, images = made(job_b, tag_b)
+                self.assertGreaterEqual(len(containers) + len(volumes) + len(images), 9 if job_b == "web" else 3, job_b)
                 taken = ([c for c in containers if any(re.search(f, c) for f in take_containers)] + [v for v in volumes if any(re.search(f, v) for f in take_volumes)]
                          + [i for i in images if any(fnmatch.fnmatchcase(i, f) for f in take_images)])
-                if run_a == run_b:
-                    self.assertEqual(sorted(taken), sorted(containers + volumes + images), "run %s.%s leaves something behind, or its own filters are not the ones that name its things" % run_a)
+                if (job_a, run_a, attempt_a) == (job_b, run_b, attempt_b):
+                    self.assertEqual(sorted(taken), sorted(containers + volumes + images), "%s of run %s.%s leaves something behind, or its own filters are not the ones that name its things" % (job_a, run_a, attempt_a))
                 else:
-                    self.assertEqual(taken, [], "the cleanup of run %s.%s removes what run %s.%s makes" % (run_a + run_b))
+                    self.assertEqual(taken, [], "the cleanup of %s (run %s.%s) removes what %s (run %s.%s) makes" % (job_a, run_a, attempt_a, job_b, run_b, attempt_b))
 
     def test_the_server_is_the_last_stage_of_its_dockerfile_because_the_ci_and_the_stacks_build_it_without_a_target(self):
         stages = re.findall(r"(?m)^FROM\s+\S+\s+AS\s+(\S+)\s*$", read(os.path.join(REPO, "Dockerfile.server")))
@@ -566,10 +679,10 @@ class TheChecksCanFail(unittest.TestCase):
 
     def test_a_swallowed_failure_is_found(self):
         for workflow, old, new, word in (
-                (FULL, "        run: " + TEST_STEP + "\n", "        run: " + TEST_STEP + " || true\n", "tests: 'Every test of the tree"),
+                (FULL, "        run: " + TEST_RUN + "\n", "        run: " + TEST_RUN + " || true\n", "tests: 'Every test of the tree"),
                 (FULL, "        run: " + GATE_STEP + "\n", "        run: " + GATE_STEP + " || exit 0\n", "tests: 'The privacy check"),
                 (QUICK, "        run: " + GATE_STEP + "\n", "        run: " + GATE_STEP + " || echo failed\n", "quick: 'The privacy check"),
-                (QUICK, "        run: ./run_tests.sh --fast\n", "        run: ./run_tests.sh --fast || true\n", "quick: 'The quick tier"),
+                (QUICK, "        run: " + QUICK_STEP + "\n", "        run: " + QUICK_STEP + " || true\n", "quick: 'The quick tier"),
                 (FULL, "docker compose -f docker-compose.stack.yml config --quiet\n", "docker compose -f docker-compose.stack.yml config --quiet || :\n", "web: 'Check the stack file"),
                 (FULL, "node tests/scripts/lvl_core_check.js --module lvl_core_from_image --require\n", "node tests/scripts/lvl_core_check.js --module lvl_core_from_image --require || true\n", "web: \"Run the map core"),
                 (FULL, "      - name: Check the stack file\n", "      - name: Check the stack file\n        shell: bash --noprofile --norc {0}\n", "web: 'Check the stack file' has a shell"),
@@ -631,6 +744,13 @@ class Documents(unittest.TestCase):
         for old in ("Export dry run", "Linux (private tests)", "Linux (game tests)", "Web (Docker images)"):
             for name, text in (("WORKFLOW_DEPLOY.md", self.deploy), ("AGENTS.md", self.agents), ("export/README.md", self.readme), ("ci.yml", FULL.text), ("quick.yml", QUICK.text)):
                 self.assertNotIn(old, text, name)
+
+    def test_the_check_before_a_merge_is_named_where_a_person_decides_about_merging_and_it_exists(self):
+        for name, text in (("WORKFLOW_DEPLOY.md", self.deploy), ("AGENTS.md", self.agents)):
+            self.assertIn("tools/private/merge_check.py", text, name)
+        self.assertIn("tools/private/merge_check.py PR --base home-next", self.deploy)
+        self.assertTrue(os.access(os.path.join(REPO, "tools", "private", "merge_check.py"), os.X_OK))
+        self.assertIn("never merge a Dependabot pull request into main directly", self.deploy)
 
     def test_the_documents_say_how_a_release_is_judged_and_how_the_full_checks_are_started_by_hand(self):
         for name, text in (("WORKFLOW_DEPLOY.md", self.deploy), ("AGENTS.md", self.agents), ("ci.yml", FULL.text)):

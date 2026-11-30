@@ -1,0 +1,61 @@
+{
+ "note": "Mutants of the time limit of ./run_tests.sh (--suite-limit): each breaks one thing that keeps a suite that hangs from holding the run (the watch, the end of every process that the suite started, the longer limit of a line), and tests/scripts/test_run_tests.py must notice. No build: python3 tools/mutate.py tests/data/suite_limit_mutants.json --keep-going --jobs 1, from the repository folder (some take minutes: the stand-ins that hang end by themselves). Every mutant must be caught.",
+ "mutants": [
+  {
+   "id": "the_limit_never_looks",
+   "file": "run_tests.sh",
+   "old": "            [ -f \"$RUN_DIR/$k.status\" ] || stop_if_late \"$k\"\n",
+   "new": "",
+   "test": "python3 -m unittest tests.scripts.test_run_tests.SuiteLimit",
+   "expect": "test_a_stopped_suite_alone_is_stopped_too"
+  },
+  {
+   "id": "the_limit_leaves_what_is_orphaned",
+   "file": "run_tests.sh",
+   "old": "        set -m                       # (job control:",
+   "new": "        :                            # (job control:",
+   "test": "python3 -m unittest tests.scripts.test_run_tests.SuiteLimit",
+   "expect": "test_a_suite_that_hangs_is_stopped_with_every_process"
+  },
+  {
+   "id": "the_limit_leaves_a_session_of_its_own",
+   "file": "run_tests.sh",
+   "old": "    pids=$(processes_below \"$1\")\n",
+   "new": "    pids=\"$1\"\n",
+   "test": "python3 -m unittest tests.scripts.test_run_tests.SuiteLimit",
+   "expect": "test_a_suite_that_hangs_is_stopped_with_every_process"
+  },
+  {
+   "id": "the_limit_only_asks",
+   "file": "run_tests.sh",
+   "old": "    kill -KILL -- \"-$1\" 2>/dev/null\n    # shellcheck disable=SC2086\n    kill -KILL $pids 2>/dev/null\n",
+   "new": "",
+   "test": "python3 -m unittest tests.scripts.test_run_tests.SuiteLimit",
+   "expect": "test_a_suite_that_hangs_is_stopped_with_every_process"
+  },
+  {
+   "id": "a_line_lowers_the_limit",
+   "file": "run_tests.sh",
+   "old": "if [ \"$own\" -gt \"$SUITE_LIMIT\" ]; then",
+   "new": "if [ \"$own\" -gt 0 ]; then",
+   "test": "python3 -m unittest tests.scripts.test_run_tests.SuiteLimit",
+   "expect": "test_the_limit_of_a_line_raises_the_limit"
+  },
+  {
+   "id": "a_line_does_not_raise_the_limit",
+   "file": "run_tests.sh",
+   "old": "if [ \"$own\" -gt \"$SUITE_LIMIT\" ]; then",
+   "new": "if false; then",
+   "test": "python3 -m unittest tests.scripts.test_run_tests.SuiteLimit",
+   "expect": "test_the_limit_of_a_line_raises_the_limit"
+  },
+  {
+   "id": "one_job_has_no_limit",
+   "file": "run_tests.sh",
+   "old": "if [ \"$EFFECTIVE_JOBS\" -le 1 ] && [ -z \"$SUITE_LIMIT\" ]; then",
+   "new": "if [ \"$EFFECTIVE_JOBS\" -le 1 ]; then",
+   "test": "python3 -m unittest tests.scripts.test_run_tests.SuiteLimit",
+   "expect": "test_a_stopped_suite_alone_is_stopped_too"
+  }
+ ]
+}

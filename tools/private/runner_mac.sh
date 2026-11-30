@@ -6,17 +6,20 @@
 #                                                   New self-hosted runner) is asked for with nothing shown as you type, or read from the standard input (`pbpaste | tools/private/runner_mac.sh start`);
 #                                                   it is never an argument (an argument stays in the shell's history and in the list of processes)
 #   tools/private/runner_mac.sh update [--force]    start the containers again from the pinned image (they keep their registration: no token)
-#   tools/private/runner_mac.sh stop [--remove]     stop the containers (`start` or Docker Desktop starts them again); --remove deletes them and their volumes
+#   tools/private/runner_mac.sh stop [--remove]     stop the containers (`start` or Docker Desktop starts them again); --remove deletes them, their volumes (the compiler cache) and builders (the image cache)
 #   tools/private/runner_mac.sh status              what runs, what each runner does, and what Docker Desktop gives them
 #   tools/private/runner_mac.sh doctor              whether a container sees a file of the Mac in the folders that Docker Desktop shares by default (it must see none), and its memory; exit 1 if wrong
-#   tools/private/runner_mac.sh prune               cut the build cache of the runners' builders and of Docker's own to 20 GB each (ANTS_RUNNER_CACHE_CAP), and say what Docker holds
+#   tools/private/runner_mac.sh prune               cut the build cache of the runners' builders and of Docker's own to 20 GB each (ANTS_RUNNER_CACHE_CAP), and say what Docker holds (not the compiler cache)
 #
 # Each runner is a container `ants-ci-runner-K` of the image that tools/private/runner/Dockerfile pins by tag and digest (myoung34/github-runner: Ubuntu 24.04, as the jobs' `ubuntu-latest` was; the
 # Docker CLI, buildx and compose are in it) with
 #   - the host's Docker socket (the jobs build and run images on Docker Desktop: whoever runs a job runs code with the rights of Docker Desktop's VM and of every folder that it shares, so none is shared:
 #     `doctor`; no job mounts a folder of its workspace into a container),
-#   - a named volume `ants-ci-work-K` for its work folder and one, `ants-ci-state-K`, for its registration, so that a restart or an update needs no token,
+#   - a named volume `ants-ci-work-K` for its work folder and one, `ants-ci-state-K`, for its registration, so that a restart or an update needs no token. The work volume holds the jobs' compiler cache too
+#     (`/_work/_ccache`, outside the checkout, which the workflows cap), so that it lives from run to run,
 #   - `--restart unless-stopped` (Docker Desktop starts it when it starts), and the labels self-hosted, Linux, the architecture, and ants-mac.
+# The jobs build the images with a builder of the runner's own (`ants-builder-ants-mac-K`): Docker's host runs it as the container `buildx_buildkit_ants-builder-ants-mac-K0` with a volume of the same name
+# and `_state`, which holds the layer cache and the cache mounts of the Dockerfiles. It stays through `stop` and `update`, and `stop --remove` deletes it.
 # The registration token is good for one hour and is used once: it goes to a throwaway container through the environment (never an argument, a file or the log, and `docker run --rm`
 # keeps nothing of it), and the containers that stay have none. The jobs are not ephemeral: the image can only register again after each job with a long-lived personal access token,
 # which this script does not keep. The runners share no work folder, builder or name, and the workflow's images and containers carry the number of their run: two runs do not meet.
@@ -153,6 +156,18 @@ cmd_update() {
     done
 }
 
+# The builder of runner K, removed by the names that Docker's host knows it by (the builder's own configuration is inside the runner's container, which `update` replaces and `stop` stops): the
+# container of BuildKit and its volume, which holds the cache.
+remove_builder() {
+    local node="buildx_buildkit_ants-builder-ants-mac-${1}0"
+    if [ -n "$(docker ps -a --filter "name=^${node}\$" --format '{{.Names}}')" ]; then
+        docker rm -f "$node" >/dev/null || echo "$node: could not be removed" >&2
+    fi
+    if [ -n "$(docker volume ls -q --filter "name=^${node}_state\$")" ]; then
+        docker volume rm "${node}_state" >/dev/null || echo "${node}_state: could not be removed" >&2
+    fi
+}
+
 cmd_stop() {
     local name k remove=""
     need_docker
@@ -164,7 +179,8 @@ cmd_stop() {
         if [ -n "$remove" ]; then
             docker rm -f "$name" >/dev/null
             docker volume rm "ants-ci-work-$k" "ants-ci-state-$k" >/dev/null 2>&1 || echo "$name: a volume is in use or already gone" >&2
-            echo "$name: removed (delete the runner on the Runners page of the repository too)"
+            remove_builder "$k"
+            echo "$name: removed, with its caches (delete the runner on the Runners page of the repository too)"
         else
             docker stop "$name" >/dev/null
             echo "$name: stopped"
@@ -278,11 +294,12 @@ cmd_prune() {
         if docker exec "$name" docker buildx prune --builder "ants-builder-ants-mac-$k" --max-used-space "$CACHE_CAP" -f; then
             echo "$name: the cache of its builder is at most $CACHE_CAP"
         else
-            echo "$name: has no builder yet (a job makes it), or it could not be cut" >&2
+            echo "$name: knows no builder (a job makes it, or after \`update\` finds the old one and its cache again), or its cache could not be cut" >&2
         fi
     done
     docker builder prune --max-used-space "$CACHE_CAP" -f
     docker system df
+    echo "The jobs' compiler cache (/_work/_ccache, in each runner's work volume) keeps to its own cap and is not cut here; \`stop --remove\` deletes it."
 }
 
 [ $# -ge 1 ] || { usage >&2; exit 2; }

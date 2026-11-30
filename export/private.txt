@@ -94,6 +94,7 @@ tests/data/map_card_mutants.json
 tests/data/map_library_mutants.json
 tests/data/map_maker_link_mutants.json
 tests/data/map_pages_mutants.json
+tests/data/merge_check_mutants.json
 tests/data/mapmaker_ai_mutants.json
 tests/data/mapmaker_focus_*
 !tests/data/mapmaker_focus_browser_mutants.json
@@ -332,6 +333,7 @@ tests/scripts/test_break_checks.py
 tests/scripts/test_name_letters_hub.py
 tests/scripts/test_release_tool_site.py
 tests/scripts/test_runner_mac.py
+tests/scripts/test_merge_check.py
 tools/hygiene_private.py
 tools/size_limits_private.py
 tools/gen_name_letters_private.py

@@ -3,7 +3,8 @@ tests/scripts/test_break_checks.py). Such a class (its name says it: BREAK_NAME)
 changes only when a file that it reads changes, so CI runs it only when one did: MAP names, for each class, the files that it checks, its own test file and its lists of mutants.
 
 It fails safe: a class that is not in MAP runs; with no base, a base that git cannot find, a failed or an empty diff, every class runs (a manual run of CI has no base); a change of
-MACHINERY, which chooses and runs the checks, runs every one. A plain ./run_tests.sh (no --breaks-since) runs them all.
+MACHINERY, which chooses and runs the checks and is the machine that they run on, runs every one. A plain ./run_tests.sh (no --breaks-since) runs them all. Nothing runs them all by itself from time to
+time: what changes on the machine without a change of a file (the packages that a job installs with apt-get) is seen by a run by hand.
 
 A pattern is that of export/classify.py: `**` any depth, `*` any run of characters but `/`, `?` one character.
 """
@@ -19,7 +20,7 @@ from classify import glob_to_regex  # noqa: E402
 BREAK_NAME = re.compile(r"Mutant|NotVacuous")
 
 MACHINERY = (".github/workflows/**", "tests/scripts/break_checks.py", "tests/scripts/run_python_tests.py", "tests/scripts/costs_private.py", "tests/scripts/mutant_shard.py",
-             "tests/scripts/mutant_specs.py", "tests/scripts/private_files.py")
+             "tests/scripts/mutant_specs.py", "tests/scripts/private_files.py", "tools/private/runner/Dockerfile")      # (the last: the pin of the runner's image, which has node, python and the compiler)
 
 # The pages of the site and of the game, as the checks of the front page copy and read them
 PAGES = ("web/*.html", "web/*.js", "web/*.css", "web/front/*.js", "web/front/*.css", "web/home/*", "web/site/*")

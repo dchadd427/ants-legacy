@@ -12,6 +12,7 @@ COSTS = {
     "test_nginx_lobbies.TheServerHangsRuns": 10, "test_hub_ws.TheFuzz": 9, "test_web_lobby.TheCheckIsNotVacuous": 9, "test_hub_login.TheDisplayName": 8, "test_hub_login.TheForget": 8,
     "test_nginx_hub_login.TheBlocksRun": 8, "test_nginx_maps.TheBlocksRun": 8, "test_web_lobby_net.ThePublicRoomChecksAreNotVacuous": 8, "test_web_map_picker.ThePickersOwnCode": 8,
     "test_hub_login.TheDiscordClient": 7, "test_hub_login.TheProcess": 7, "test_hub_server.TheProcess": 7, "test_hub_server.TheTimers": 7, "test_nginx_lobbies.TheServerFailsRuns": 7,
+    "test_merge_check.EveryRefusal": 7, "test_runner_mac.TheRunnerScript": 5,
     "test_nginx_stats.TheRealServerBehindTheFile": 7, "test_web_without_docker.TheRealDockerfileReplayed": 7, "test_nginx_stats.TheBlocksRun": 6,
     "test_web_map_maker_link.TheChecksAreNotVacuous": 6, "test_hub_roles.TheLiveRoles": 30, "test_hub_roles.TheLookup": 6, "test_hub_roles.TheSecrets": 5,
     "test_web_home_cmds.TheChecksAreNotVacuous": 6, "test_hub_powers.TheLiveHub": 45, "test_hub_powers.TheRealProcess": 31, "test_hub_powers.TheFreshCheck": 6,

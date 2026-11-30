@@ -4,7 +4,7 @@
 
 Held: every such class is in the map and the map names only such classes, every pattern of it matches a file of the repository, every file that a class can be seen to read is in its entry and a change of it
 runs the class (its own test file, the files that it copies, its lists of mutants and the files that they change and run, what its checks and modules load), it fails safe (an unmapped class, no
-base, a base that git does not know, no merge base, an empty or failed diff, a change of what chooses and runs the checks), a plain ./run_tests.sh runs every class, and a tree without the map too.
+base, a base that git does not know, no merge base, an empty or failed diff, a change of what chooses and runs the checks or of the pinned image of the machine that they run on), a plain ./run_tests.sh runs every class, and a tree without the map too.
 
 Nothing here is public: the exported tree has neither the map nor this test.
 """
@@ -204,7 +204,8 @@ class ItFailsSafe(unittest.TestCase):
         self.assertTrue(bc.has_to_run("test_web_something_new.TheChecksAreNotVacuous", []))
         self.assertTrue(bc.has_to_run("test_web_something_new.TheMutants[1/2]", ["README.md"]))
         for path in (".github/workflows/ci.yml", ".github/workflows/quick.yml", "tests/scripts/break_checks.py", "tests/scripts/run_python_tests.py", "tests/scripts/costs_private.py",
-                     "tests/scripts/mutant_shard.py", "tests/scripts/mutant_specs.py", "tests/scripts/private_files.py"):
+                     "tests/scripts/mutant_shard.py", "tests/scripts/mutant_specs.py", "tests/scripts/private_files.py",
+                     "tools/private/runner/Dockerfile"):                                    # (another machine: every class could come out otherwise on it)
             with self.subTest(path):
                 self.assertEqual([l for l in bc.MAP if not bc.has_to_run(l, [path])], [], path)
         work = [("test_web_something_new.TheChecksAreNotVacuous", "x"), ("test_a.Plain", "y")]

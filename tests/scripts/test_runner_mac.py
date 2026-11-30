@@ -88,7 +88,14 @@ case "$1" in
     rm)
         for name in "$@"; do grep -vx -- "$name" "$FAKE_DIR/containers" > "$FAKE_DIR/containers.new" 2>/dev/null; mv "$FAKE_DIR/containers.new" "$FAKE_DIR/containers" 2>/dev/null; done
         ;;
-    start|stop|volume|exec|builder|system) ;;
+    volume)                                                                                 # (`volumes`: one name a line, what `volume ls` answers from)
+        if [ "$2" = ls ]; then
+            re=".*"
+            for a in "$@"; do case "$a" in name=*) re="${a#name=}" ;; esac; done
+            [ ! -e "$FAKE_DIR/volumes" ] || grep -E -- "$re" "$FAKE_DIR/volumes"
+        fi
+        ;;
+    start|stop|exec|builder|system) ;;
     *) echo "the stand-in docker does not know: $*" >&2; exit 99 ;;
 esac
 exit 0
@@ -290,6 +297,29 @@ class TheRunnerScript(unittest.TestCase):
         self.assertTrue(any(c.startswith("volume rm ants-ci-work-1 ants-ci-state-1") for c in self.calls()))
         self.assertTrue(any(c.startswith("volume rm ants-ci-work-2 ants-ci-state-2") for c in self.calls()))
         self.assertIn("rm -f ants-ci-runner-1", self.calls())
+
+    def test_remove_deletes_each_runners_builder_with_its_cache_by_the_names_that_the_host_has_and_no_other(self):
+        """The builder of a runner is the cache of its images: Docker's host runs it as a container with a volume (buildx names them after the builder, and the builder after the runner, as the job
+        "Web images" of ci.yml does). `stop` keeps them; `stop --remove` deletes the ones of its runners, those that exist, from the host (the configuration of the builder is inside a runner's container,
+        which an update replaces), and nothing else of Docker's."""
+        self.assertEqual(self.run_script("start", "--count", "2", stdin=TOKEN + "\n").returncode, 0)
+        names = [re.search(r"-e RUNNER_NAME=(\S+)", c).group(1) for c in self.calls() if c.startswith("run -d ")]
+        with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            builder = re.search(r'(?m)^          builder="([^"]+)"$', f.read()).group(1)
+        boxes = ["buildx_buildkit_%s0" % builder.replace("$RUNNER_NAME", name) for name in names]
+        self.assertEqual(boxes, ["buildx_buildkit_ants-builder-ants-mac-10", "buildx_buildkit_ants-builder-ants-mac-20"])
+        others = ["buildx_buildkit_someone-else0", "buildx_buildkit_ants-builder-ants-mac-100", "buildx_buildkit_ants-builder-ants-mac-300"]
+        with open(os.path.join(self.fake, "containers"), "a", encoding="utf-8") as f:
+            f.write("".join(box + "\n" for box in [boxes[0]] + others))
+        with open(os.path.join(self.fake, "volumes"), "w", encoding="utf-8") as f:
+            f.write("".join(box + "_state\n" for box in [boxes[0]] + others))                  # (runner 2 has run no job of the web images: it has no builder)
+        self.assertEqual(self.run_script("stop").returncode, 0)
+        self.assertEqual([c for c in self.calls() if "buildx_buildkit" in c], [], "stop keeps the caches")
+        done = self.run_script("stop", "--remove")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        removals = [c for c in self.calls() if (c.startswith("rm ") or c.startswith("volume rm ")) and "buildx_buildkit" in c]
+        self.assertEqual(removals, ["rm -f " + boxes[0], "volume rm %s_state" % boxes[0]])
+        self.assertEqual([c for c in self.calls() if re.search(r"\bprune\b|^buildx ", c)], [])
 
     def test_status_says_which_runner_has_a_job_and_expects_one_runner(self):
         self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
