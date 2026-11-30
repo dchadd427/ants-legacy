@@ -40,6 +40,8 @@ On Windows, `run_tests.bat` runs only some of the suites (1, 1.2 - 1.5, 2, 2.1, 
 ./run_tests.sh --list     # Name the suites the other options select (with their tier), and run nothing
 ./run_tests.sh --jobs 4   # At most 4 suites at a time (the default is the number of cores); also -j 4 and --jobs=4
 ./run_tests.sh --serial   # One suite at a time, the output live (the same as --jobs 1)
+./run_tests.sh --alone 5.2  # Suite 5.2 (as --list numbers it) runs with no other suite beside it
+./run_tests.sh --suite-limit 900  # Stop a suite that runs longer (or than its own limit= in the table), with every process it started, and fail it by name (CI)
 ./run_tests.sh --asan     # Build in build_asan and run with AddressSanitizer and UBSan
 ./run_tests.sh --clean    # Remove the build directories and rebuild first (also --rebuild)
 ./run_tests.sh -v         # The E2E runner also prints a [PASS] line for every test that passes (also --verbose)
@@ -92,7 +94,7 @@ cmake --build build_e2e
 
 Every pull request, every push to `main`, and every manual run is built and tested by GitHub Actions (`.github/workflows/ci.yml`). A newer push to a branch or pull request cancels the run of the older one.
 
-The five jobs of the table below are the checks that `main` requires, as [`WORKFLOW.md`](WORKFLOW.md#branches-pull-requests-and-releases) describes; CI does not deploy.
+The five jobs of the table below are the checks that `main` requires, as [`WORKFLOW.md`](WORKFLOW.md#branches-pull-requests-and-releases) describes; CI does not deploy. The table is the public repository's workflow; the repository where the work is done is private, and its own checks (Linux only, on the maintainer's machine: the quick tier for a pull request, the full set once for each release or by hand) are in the documentation of the deploy.
 
 The jobs run side by side, and the slowest Windows leg decides how long a run takes. On Linux and macOS the time is in the tests, not in the build (the compiler caches make a build a minute), so their work is shared between jobs that run at the same time, the legs (`Linux tests (...)`, `macOS tests (...)`; a Windows compiler has two, which both build everything, as a build takes 13 to 22 minutes there), and each required name is a small job that fails when a leg behind it failed, was cancelled or did not run, or when the first job failed. The first job, "Which checks does this change need?", decides on the light checks: a pull request of documents, web pages and their tests only skips the macOS and Windows legs (their names still report).
 

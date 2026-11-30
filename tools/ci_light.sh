@@ -19,9 +19,8 @@
 # A pull request that gets another base branch is judged again: the workflow's `pull_request` trigger has the type `edited`, which a change of base is one of, and the run that starts has the new base commit.
 #
 # Light means: the macOS job and both Windows jobs have nothing to build (the Linux jobs and the web job run as always). Those jobs build the game and run the C++ tests (ctest, on all three
-# systems), the tool self-tests, the E2E runner and, on macOS, the shell suites; the files of the light kinds that THESE read or run are the exceptions, so that no light file is read by a
-# program or a shell suite of the skipped jobs. A tree whose skipped jobs read such files lists them in tools/ci_light_private.sh (is_read_by_skipped_jobs), where a test finds the C++ tests and
-# the shell suites that name a file of web/ or docs/ and fails when one is not listed; a tree whose skipped jobs read none has no such file. What macOS also reads is checked by its python tests
+# systems), the tool self-tests, the E2E runner and, on macOS, the start script's suite: none of them reads a file of the light kinds (one that did would be an exception to the list above).
+# What macOS also reads is checked by its python tests
 # (the document, version and spec checks read every document, page and list of mutants; the page tests read the pages): Linux runs all of the python tests in a light run too, and the next
 # full run (a pull request into main, a push to main) runs them on macOS (docs/WORKFLOW.md, "Light checks for web and document pull requests").
 # The decision and every changed file are printed (the paths in a quoted form, so that no line of the log can begin with a workflow command), and `light=true` or `light=false` is appended to
@@ -42,20 +41,7 @@ finish() {      # finish true|false REASON
     exit 0
 }
 
-# The light kinds that a program of the skipped jobs reads are named by tools/ci_light_private.sh, which defines is_read_by_skipped_jobs PATH (0 when the path is one of them).
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" > /dev/null 2>&1 && pwd)
-if [ -f "$here/ci_light_private.sh" ]; then
-    . "$here/ci_light_private.sh"
-else
-    is_read_by_skipped_jobs() { return 1; }
-fi
-
-is_light() {    # is_light PATH: 0 when the path is one of the light kinds and no program of the macOS and Windows jobs reads it
-    # ---- of the light kinds, and read or run by the jobs that a light pull request skips ----
-    if is_read_by_skipped_jobs "$1"; then
-        return 1
-    fi
-    # ---- the light kinds ----
+is_light() {    # is_light PATH: 0 when the path is one of the light kinds
     case "$1" in
         web/* | docs/*) return 0 ;;
         CHANGELOG.md | README.md) return 0 ;;

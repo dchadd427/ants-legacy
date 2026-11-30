@@ -6,7 +6,14 @@
 # flags of src/ants_app/CMakeLists.txt, the map core's of CMakeLists.txt), so that its layers are reused by every build until the version below or the program changes. The build log of the
 # stage after it must show no "generating system library" and no "retrieving port" line. ccache (the compile of the stage after it uses it through EM_COMPILER_WRAPPER) is installed here too.
 # The base image is pinned by tag and digest: the digest is what is pulled, the tag is for the reader and for Dependabot (.github/dependabot.yml), which raises the pair to a newer one in a pull request that CI builds.
-FROM emscripten/emsdk:3.1.74@sha256:af45409f3199d88db4b1b03af0098532c8fb33a375ac257463eeb0a622870d06 AS emsdk-warm
+# Emscripten's image is one image for each processor, the same release of both (3.1.74): the x86-64 one has the tag as it is, the arm64 one has `-arm64` after it, each pinned by its own digest. The stage `emsdk-warm`
+# starts from the one for the processor that builds (BuildKit sets TARGETARCH): an x86-64 machine (the host of the site, GitHub's machines) takes the first, an arm64 machine (an Apple-silicon Mac, say) takes the second
+# and compiles without emulation. A build for the other processor (`docker build --platform linux/amd64`) takes the other image and is emulated, which is several times slower. The two lines are raised together by
+# Dependabot, and a test keeps them one release.
+ARG TARGETARCH
+FROM emscripten/emsdk:3.1.74@sha256:af45409f3199d88db4b1b03af0098532c8fb33a375ac257463eeb0a622870d06 AS emsdk-amd64
+FROM emscripten/emsdk:3.1.74-arm64@sha256:9a6887873437742907ca941c8cbbf2af8eb2b1b1571c182ab7fa664b20d6a25b AS emsdk-arm64
+FROM emsdk-${TARGETARCH} AS emsdk-warm
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ccache && \

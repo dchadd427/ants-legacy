@@ -11,6 +11,8 @@ builds nothing), so these tests run the real script on made-up suites and check 
   - --asan gives the suites the time scale of a sanitized build (ANTS_E2E_TIME_SCALE=4, a value that is set stays); a run without it sets none
   - the real table: what --fast contains (and does not), listed without running anything
   - the file tests/suites_server.sh: the suites of a tree that has it are read into the table, a tree without it has the rest (a copy of the script on a made-up folder)
+  - --suite-limit N: a suite that runs for longer (than N or the longer limit= of its line) is stopped with every process it started and fails by name; the others run on; without
+    the option nothing is limited
   - the parallel run (the default; --jobs N, --serial): suites that are independent run at the same time and only then, each suite's output stays together and is printed
     in the order of the table, the result of every suite is the same as in a serial run and is never read before it is written, exclusive / lock / weight in the table are
     kept, every suite has a temporary folder of its own, the longest suites start first (the cost of the table, then the time that the last run measured), and a signal
@@ -344,6 +346,19 @@ class ParallelResources(StubRunner):
         control = make("3").replace(' "exclusive"', "")
         self.assertEqual(self.run_script(["--jobs", "3"], control).returncode, 1)
 
+    def test_alone_makes_a_suite_run_with_no_other_beside_it_and_refuses_an_id_that_no_suite_has(self):
+        e = 'touch "$MARK_DIR/e.running"; sleep %s; rm "$MARK_DIR/e.running"'
+        other = 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -e "$MARK_DIR/e.running" ] && exit 1; sleep %s; done'
+        table = self.suites('suite "E.1" sim 1 "-" "Run alone" "E" \'%s\'' % (e % "0.6"), 'suite "Y" sim 1 "-" "Another" "Y" \'%s\'' % (other % "0.02"))
+        result = self.run_script(["--jobs", "3", "--alone", "E.1"], table)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        control = self.suites('suite "E.1" sim 1 "-" "Run alone" "E" \'%s\'' % (e % "3"), 'suite "Y" sim 1 "-" "Another" "Y" \'%s\'' % (other % "0.15"))
+        self.assertEqual(self.run_script(["--jobs", "3"], control).returncode, 1, "without the option they overlap")
+        for args in (["--alone", "E1"], ["--alone", "5.2"], ["--alone"], ["--alone", "E.1 Y"]):
+            result = self.run_script(args, table)
+            self.assertEqual(result.returncode, 1, args)
+            self.assertRegex(result.stdout + result.stderr, "--alone(: no suite has the ID| needs the ID)", args)
+
     def test_suites_with_the_same_lock_never_run_together(self):
         def make(hold):
             inside = 'mkdir "$MARK_DIR/inside" || exit 1; sleep %s; rmdir "$MARK_DIR/inside"' % hold
@@ -448,6 +463,96 @@ class ParallelHousekeeping(StubRunner):
             os.kill(pid, signal.SIGKILL)
         self.assertFalse(alive, "a process that a suite started was left running")
         self.assertEqual(os.listdir(self.base_tmp), [], "the interrupted run left its folder behind")
+
+class SuiteLimit(StubRunner):
+    """--suite-limit (what CI gives, so that a suite that hangs does not hold the machine): the suite is stopped, with every process it started, and fails by name."""
+
+    # (every stand-in that hangs ends by itself after 40 s or so: with a watchdog that does not work, these tests fail and do not hang)
+    # What a suite that hangs can leave: a child that ignores the request to end, one whose parent has ended (nothing below the suite's shell leads to it), and one that left the suite's process
+    # group for a session of its own (as `timeout` and a server that detaches do); each writes its number
+    HANG = ('echo "the first line of the suite"; '
+            '(trap "" TERM; sleep 40 & echo $! > "$MARK_DIR/stubborn.log"; wait) & '
+            '( sleep 41 & echo $! > "$MARK_DIR/orphan.log" ); '
+            'python3 -c "import os, subprocess; p = subprocess.Popen([\\"sleep\\", \\"42\\"], start_new_session=True); open(os.environ[\\"MARK_DIR\\"] + \\"/session.log\\", \\"w\\").write(str(p.pid)); p.wait()"')
+
+    def hanging_table(self):
+        return self.suites('suite "H1" sim 1 "-" "Suite that hangs" "HANG" \'%s\'' % self.HANG, 'suite "H2" sim 1 "-" "Suite after it" "AFTER" \'touch "$MARK_DIR/after"\'')
+
+    def assert_gone(self, *names):
+        pids = {name: int(self.read_marks(name + ".log").strip()) for name in names}
+        deadline = time.time() + 5
+        while time.time() < deadline and any(process_state.running(p) for p in pids.values()):
+            time.sleep(0.05)
+        alive = [name for name, pid in pids.items() if process_state.running(pid)]
+        for name in alive:
+            os.kill(pids[name], signal.SIGKILL)
+        self.assertEqual(alive, [], "processes of the stopped suite were left running")
+
+    def test_a_suite_that_hangs_is_stopped_with_every_process_it_started_and_fails_by_name(self):
+        for jobs in (["--jobs", "2"], ["--serial"]):                 # (--serial is one job: a limit takes it the same way, beside the script that watches)
+            with self.subTest(jobs=jobs):
+                started = time.time()
+                result = self.run_script(["--suite-limit", "5", *jobs], self.hanging_table())
+                self.assertLess(time.time() - started, 35, "the run waited for the suite that hangs")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("after", self.ran(), "the suites after it still run")
+                self.assertRegex(result.stdout, r"H1\s+Suite that hangs:\s+FAILED \(stopped at its time limit of 5 s\)")
+                self.assertRegex(result.stdout, r"H2\s+Suite after it:\s+PASSED")
+                self.assertIn("[TIME LIMIT] suite H1 (Suite that hangs) ran for more than 5 s", result.stdout)
+                output = result.stdout[result.stdout.index(">>> H1. RUNNING HANG"):result.stdout.index(">>> H2. RUNNING AFTER")]
+                self.assertIn("the first line of the suite", output, "what the suite said before it hung is shown")
+                self.assertIn("TIME LIMIT: suite H1 (Suite that hangs) ran for more than 5 s", output)
+                self.assertIn("RESULT: 1 TEST SUITE(S) FAILED!", result.stdout)
+                self.assert_gone("stubborn", "orphan", "session")
+                self.assertEqual(os.listdir(self.base_tmp), [])
+
+    def test_a_stopped_suite_alone_is_stopped_too(self):
+        result = self.run_script(["--suite-limit", "1"], 'suite "ONE" sim 1 "-" "The only suite" "ONE" "sleep 40"\n')
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertRegex(result.stdout, r"ONE\s+The only suite:\s+FAILED \(stopped at its time limit of 1 s\)")
+
+    def test_the_limit_of_a_line_raises_the_limit_of_its_suite_and_never_lowers_it(self):
+        table = self.suites('suite "LONG" sim 1 "-" "Takes longer, and its line says so" "LONG" \'sleep 8.2; touch "$MARK_DIR/long"\' "cost=1 limit=30"',
+                            'suite "LOW" sim 1 "-" "A lower limit in its line" "LOW" \'sleep 2.2; touch "$MARK_DIR/low"\' "limit=1"',
+                            'suite "PLAIN" sim 1 "-" "No limit in its line" "PLAIN" "sleep 40" "cost=1"')
+        result = self.run_script(["--suite-limit", "6", "--jobs", "3"], table)
+        self.assertEqual(self.ran(), ["long", "low"], result.stdout)
+        self.assertRegex(result.stdout, r"PLAIN\s+No limit in its line:\s+FAILED \(stopped at its time limit of 6 s\)")
+        for name in ("long", "low"):
+            os.remove(os.path.join(self.marks, name))
+        result = self.run_script(["--suite-limit", "1", "--jobs", "3"], self.suites(*table.splitlines()[:1]))
+        self.assertEqual((result.returncode, self.ran()), (0, ["long"]), result.stdout)
+
+    def test_without_the_option_nothing_is_limited(self):
+        result = self.run_script(["--jobs", "2"], self.suites('suite "A" sim 1 "-" "Takes a while" "A" \'sleep 2.2; touch "$MARK_DIR/a"\' "limit=1"', 'suite "B" sim 1 "-" "B" "B" "true"'))
+        self.assertEqual((result.returncode, self.ran()), (0, ["a"]), result.stdout)
+
+    def test_a_suite_that_fails_by_itself_within_the_limit_keeps_its_exit_status(self):
+        result = self.run_script(["--suite-limit", "60"], FAILING_STUB_TABLE)
+        self.assertEqual(result.returncode, 1)
+        self.assertRegex(result.stdout, r"F2\s+Quick failing suite:\s+FAILED \(exit code 3\)")
+        self.assertNotIn("TIME LIMIT", result.stdout)
+        self.assertEqual(self.ran(), ["f1", "f2", "f3", "f4"])
+
+    def test_the_suite_limit_option_is_checked(self):
+        for args in (["--suite-limit"], ["--suite-limit", "0"], ["--suite-limit", "09"], ["--suite-limit", "soon"], ["--suite-limit", "-3"]):
+            result = self.run_script(args, STUB_TABLE)
+            self.assertEqual((result.returncode, self.ran()), (1, []), args)
+            self.assertIn("--suite-limit needs a number of seconds", result.stdout + result.stderr)
+
+    def test_a_signal_stops_everything_that_a_suite_with_a_limit_started(self):
+        table = self.suites('suite "H1" sim 1 "-" "Suite that hangs" "HANG" \'%s\'' % self.HANG)
+        proc = subprocess.Popen(["bash", SCRIPT, "--suite-limit", "200"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.environment(table), cwd=REPO)
+        deadline = time.time() + 20
+        names = ("stubborn.log", "orphan.log", "session.log")
+        while time.time() < deadline and not all(os.path.exists(os.path.join(self.marks, n)) and os.path.getsize(os.path.join(self.marks, n)) for n in names):
+            time.sleep(0.05)
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 130)
+        self.assert_gone("stubborn", "orphan", "session")
+        self.assertEqual(os.listdir(self.base_tmp), [], "the interrupted run left its folder behind")
+
 
 class RealTable(unittest.TestCase):
     """The real table, listed (nothing is built or run)."""

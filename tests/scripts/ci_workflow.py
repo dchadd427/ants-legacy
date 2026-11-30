@@ -1,5 +1,5 @@
 """What the tests of the CI workflow files share (tests/scripts/test_ci_workflow.py holds the public repository's workflow to its promises, tests/scripts/test_ci_workflow_private.py this
-repository's own two: the live one and the one that is staged for the day it is made private). Not a test file: a workflow is read here, as text and, with PyYAML, as a document, and every check that does
+repository's own workflow). Not a test file: a workflow is read here, as text and, with PyYAML, as a document, and every check that does
 not depend on which workflow it is runs here.
 
     Workflow(*paths)       one workflow file (the first of the paths that exists): .text, .lines, .job_ids(), .job_block(job), .steps_of(job), .step_of(job, needle), .run_blocks(), .code(), .doc

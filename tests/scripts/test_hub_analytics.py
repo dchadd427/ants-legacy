@@ -1353,14 +1353,11 @@ class DoorTest(unittest.TestCase):
         self.geo = os.path.join(self.folder.name, "country.bin")
         with open(self.geo, "wb") as f:
             f.write(geodata.build(FIXTURE, "2026-11"))
-        self.rig = hub_rig.Rig(env=dict({"ANTS_HUB_GEO_FILE": self.geo}, **self.env), tick_seconds=0.05, **self.options)
+        self.clock = Clock()                                # (the hub starts on it: a counter that has seen the real date keeps that day, because its day does not go back)
+        self.rig = hub_rig.Rig(env=dict({"ANTS_HUB_GEO_FILE": self.geo}, **self.env), wall=self.clock, tick_seconds=0.05, **self.options)
         self.rig.__enter__()
         self.addCleanup(self.rig.__exit__, None, None, None)
-        self.clock = Clock()
         self.collector = self.rig.hub.analytics.collector
-        self.collector.clock = self.clock
-        self.collector.bucket.at = 0.0
-        self.rig.call(self.collector.today)                 # (the day of the test's clock begins: the counters are those of one day)
         self.count = 0
         self.path = os.path.join(self.folder.name, "analytics.db")
 

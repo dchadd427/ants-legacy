@@ -12,8 +12,8 @@ The script builds the images from the Dockerfile of a base revision and from thi
   - a change that adds a COPY line (a new page file) or an input of the build is told apart from a difference that nothing explains: a file that only the new image has and that an added COPY line accounts for is a note; a
     base Dockerfile that cannot build this tree because the change adds or stops reading a copied file is a note and that image is not compared; a file in both images that differs, a file only the base image has, an
     unexplained file only the new image has, and a base build that fails with no such change are not (the Dockerfiles are read by tools/image_manifest.py: copies, added_destinations, build_input_changes)
-  - the CI job: a job of its own (not one of the five required checks, and nothing waits for it) that runs for a pull request that changes a Dockerfile, the program of the pre-warming or this check, against the pull request's base,
-    cannot be made to pass by `|| true` or `continue-on-error`, and has the trigger that it has
+  - the CI job: a job of its own (not one of the required checks, and nothing waits for it) that compares for a pull request that changes a Dockerfile, the program of the pre-warming or this check,
+    against the pull request's base, cannot be made to pass by `|| true` or `continue-on-error`, and has the trigger that it has
   - the script, run against a stand-in `docker` (a small program that builds nothing and exports the files that the test chose) and a real git repository: the same images pass, a difference of one
     byte in either image fails and names the file, so does a link input or a link command line that differs, a difference of the configuration fails, a failed build is status 2, and the base is read from git
 """
@@ -774,7 +774,7 @@ elif args[0] == "run":
             print("%s\t%s" % (name, hashlib.sha256(data).hexdigest()))
         sys.exit(0)
     sys.stdin.read()
-    if "setarch" in args:
+    if any("setarch" in a for a in args):
         with open(os.path.join(state, "calls.log")) as f:
             earlier = sum(1 for line in f if "setarch" in line) - 1
         with open(os.path.join(state, which + ".relink")) as f:
@@ -873,9 +873,25 @@ class TheScript(unittest.TestCase):
         self.assertEqual(calls.count(" -t ants-image-diff-"), 6)
         self.assertEqual(calls.count("\nrun "), 7, "two listings of the link's inputs, two listings of the link outputs of the builder stage and three deterministic links (the base, the new one and the new one again)")
         self.assertEqual(calls.count("\ncp "), 12, "the six linked files of each web image")
-        self.assertEqual(calls.count("setarch x86_64 -R sh -s"), 3)
+        self.assertEqual(calls.count("sh -c exec setarch \"$(uname -m)\" -R sh -s"), 3, "the machine that setarch names is the image's own: a link on an arm64 runner is no x86-64 one")
+        self.assertNotIn("x86_64", calls)
         self.assertEqual(calls.count("--security-opt seccomp=unconfined -e BINARYEN_CORES=1 -e EMCC_CFLAGS=-Wl,--threads=1"), 3, "the recipe of the deterministic link, in the check only")
         self.assertEqual(calls.count("\nimage rm -f "), 1, "the images are removed at the end")
+
+    def test_the_images_carry_the_tag_of_the_ci_run_and_its_job_when_there_is_one_and_the_process_number_when_there_is_not(self):
+        done = self.run_script(RUN_TAG="123-1-image_files")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        calls = open(os.path.join(self.state, "calls.log"), encoding="utf-8").read()
+        self.assertEqual(calls.count(" -t ants-image-diff-123-1-image_files-"), 6)
+        self.assertEqual(len(re.findall(r" -t ants-image-diff-(?!123-1-image_files-)", calls)), 0)
+        removed = [l for l in calls.splitlines() if l.startswith("image rm -f ")][0]
+        for name in ("web-base", "web-new", "server-base", "server-new", "web-builder-base", "web-builder-new"):
+            self.assertIn("ants-image-diff-123-1-image_files-" + name, removed)
+        self.setUp()
+        local = self.run_script(RUN_TAG="")
+        self.assertEqual(local.returncode, 0, local.stdout + local.stderr)
+        calls = open(os.path.join(self.state, "calls.log"), encoding="utf-8").read()
+        self.assertRegex(calls, r" -t ants-image-diff-\d+-web-base")
 
     def test_a_changed_byte_fails_and_names_the_file(self):
         self.write_images(new_files={"usr/local/bin/ants_server": (b"binarz", 0o755, 0)})
@@ -1127,13 +1143,17 @@ class TheScript(unittest.TestCase):
 
 
 class TheCiJob(unittest.TestCase):
+    """The check in CI: the job "Image files unchanged by a Dockerfile change" of .github/workflows/ci.yml. It is not one of the required names: an intended change of an image makes it red."""
+
+    DECIDE = "      - name: Did a Dockerfile or this check change?"
+    COMPARE = "      - name: Build the images from the pull request's base Dockerfiles and from this tree's, and compare their files"
+
     @classmethod
     def setUpClass(cls):
         with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             text = f.read()
-        start = text.index("\n  image_files:\n")
-        cls.job = text[start:]
         cls.text = text
+        cls.job = text[text.index("\n  image_files:\n"):]
         cls.lines = cls.job.splitlines()
 
     def code(self):
@@ -1141,19 +1161,17 @@ class TheCiJob(unittest.TestCase):
 
     def test_it_is_the_last_job_and_nothing_waits_for_it(self):
         self.assertEqual(re.findall(r"(?m)^  ([a-z0-9_-]+):\s*$", self.job), ["image_files"], "no job after it")
-        needing = [l for l in self.text.splitlines() if re.match(r"^\s+needs:", l)]
-        for line in needing:
-            self.assertNotIn("image_files", line, "a required check must not wait for the image check")
-            self.assertNotIn("deploy", line, "there is no deploy job any more")
+        self.assertNotRegex(self.text, r"(?m)^\s+needs:")
         self.assertNotIn("\n  deploy:\n", self.text)
 
     def test_it_runs_the_script_against_the_base_of_the_pull_request_when_a_dockerfile_or_the_check_changed(self):
-        self.assertIn("      - name: Build the images from the pull request's base Dockerfiles and from this tree's, and compare their files\n        if: steps.decide.outputs.run == 'true'\n"
-                      "        env:\n          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose\n", self.job + "\n")
+        self.assertIn(self.COMPARE + "\n        if: steps.decide.outputs.run == 'true'\n        timeout-minutes: 60\n"
+                      "        env:\n          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n          BUILDX_BUILDER: default\n"
+                      "        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose\n", self.job + "\n")
         self.assertIn("        env:\n          EVENT: ${{ github.event_name }}\n          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n", self.job)
         self.assertIn('          case "$EVENT" in\n            pull_request)\n', self.job)
         self.assertIn("fetch-depth: 0", self.job)                  # (the base commit must be there)
-        self.assertNotIn("origin/main", "\n".join(self.code()), "a pull request into another branch is compared with its own base")
+        self.assertNotIn("origin/main", "\n".join(self.code()), "a pull request is compared with its own base")
 
     def test_the_trigger_is_the_whole_list_of_the_files_that_the_images_depend_on(self):
         """The decision is made by git (a pathspec: a failing git fails the step, nothing is matched by a grep whose error would read as "no"), with no `if` line (a gate in the workflow's own test
@@ -1169,22 +1187,25 @@ class TheCiJob(unittest.TestCase):
 
     def test_it_cannot_be_made_to_pass(self):
         code = "\n".join(self.code())
-        self.assertNotIn("continue-on-error", code)
-        self.assertNotIn("|| true", code)
-        self.assertNotIn("|| :", code)
-        self.assertNotIn("set +e", code)
-        self.assertNotIn("exit 0", code)
-        self.assertNotRegex(code, r"(?m)^\s+if: .*(always|failure|cancelled)\(\)")
-        runs = [l for l in self.code() if l.strip().startswith("run:")]
-        self.assertEqual(len(runs), 2, runs)
-        self.assertIn("        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose", self.code())
+        for word in ("continue-on-error", "|| true", "|| :", "set +e", "exit 0", "failure()", "cancelled()"):
+            self.assertNotIn(word, code)
+        lines = self.code()
+        compare = lines.index("        run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose")
+        always = [i for i, l in enumerate(lines) if re.match(r"^\s+if: .*always\(\)", l)]
+        self.assertEqual(len(always), 2, "the two steps that clean up (the images and containers of the run, the build cache) run whatever happened: no other step does")
+        self.assertTrue(all(i > compare for i in always), "the comparison is not behind a status function, and what runs whatever happened comes after it")
+        for l in lines[compare + 1:]:
+            self.assertNotIn("image_files_diff", l, "after the comparison there is only the removal of what it made")
+        runs = [l for l in lines if l.strip().startswith("run:")]
+        self.assertEqual(len(runs), 4, runs)
 
     def test_it_is_not_a_required_check_and_has_a_time_limit(self):
-        self.assertIn("name: Image files unchanged by a Dockerfile change", self.job)
+        self.assertIn("    name: Image files unchanged by a Dockerfile change\n", self.job)
         header = self.text[:self.text.index("\njobs:\n")]
-        self.assertNotIn("Image files unchanged", header)
-        self.assertIn("    timeout-minutes: 60\n", self.job)
-        self.assertIn("    runs-on: ubuntu-latest\n", self.job)
+        self.assertIn("not one of the\n# required names", header)
+        self.assertIn("    timeout-minutes: 70\n", self.job)
+        self.assertIn("        timeout-minutes: 60\n", self.job, "the step's own limit ends before the job's, so that the steps that clean up still run")
+        self.assertIn("    runs-on: [self-hosted, linux, ants-ci]\n", self.job)
 
     def test_the_docs_say_what_the_job_is_for_and_that_a_new_copy_line_is_a_note(self):
         """The words of the notes are the tool's own (they are in the output of tools/image_manifest.py); the page of the topic quotes them, the others point to it."""
@@ -1192,13 +1213,15 @@ class TheCiJob(unittest.TestCase):
             testing = f.read()
         with open(os.path.join(REPO, "docs", "private", "BUILD_AND_RUN_DOCKER.md"), encoding="utf-8") as f:
             home = f.read()
-        self.assertIn('"Image files unchanged by a Dockerfile change", is not one of the checks that `main` requires', testing)
-        self.assertIn("BUILD_AND_RUN_DOCKER.md", testing[testing.index("The sixth job"):][:2200])
+        section = testing[testing.index("## The image check\n"):]
+        section = section[:section.index("\n## ", 3)]
+        self.assertIn('"Image files unchanged by a Dockerfile change", which is not one of the required checks', section)
+        self.assertIn("BUILD_AND_RUN_DOCKER.md", section)
+        self.assertIn("is read by the person who merges", section)
         self.assertIn("added by a COPY line of the change", home)
         self.assertIn("build-inputs", home)
         self.assertIn("could not finish", home)
         self.assertNotIn("red for it by design", testing + home)
-
 
 if __name__ == "__main__":
     unittest.main()

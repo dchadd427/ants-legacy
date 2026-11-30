@@ -2,8 +2,8 @@
 
   - starting either class never calls socket.getfqdn, gethostbyaddr, gethostbyname or getaddrinfo with a name (a lookup of an address literal by getaddrinfo is local and is let through)
   - they still serve a request, and the threading one serves two at once
-  - quick_http.free_port: processes side by side are never given the same number (each has a range of its own below 32768), a number that something holds is skipped, and no tests/scripts/*.py
-    has a free_port of its own that binds port 0 and gives the number back
+  - quick_http.free_port: processes side by side are never given the same number (each has a range of its own below 32768, with one temporary folder or each with its own), a number that
+    something holds is skipped, and no tests/scripts/*.py has a free_port of its own that binds port 0 and gives the number back
   - no tests/scripts/test_*.py makes or derives from a http.server.HTTPServer or ThreadingHTTPServer itself (the stdlib one asks for the name of the machine when it binds); found in the syntax tree
 """
 import ast
@@ -116,9 +116,10 @@ PICKER = "import sys; sys.path.insert(0, sys.argv[1]); import quick_http; print(
 
 
 class FreePort(unittest.TestCase):
-    def test_processes_side_by_side_are_never_given_the_same_number(self):
+    def side_by_side(self, environments):
+        """Six processes, each with 40 numbers while all of them run: no number is given twice, and every one is below the system's own."""
         import subprocess
-        procs = [subprocess.Popen([sys.executable, "-c", PICKER, HERE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(6)]
+        procs = [subprocess.Popen([sys.executable, "-c", PICKER, HERE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env) for env in environments]
         picks = []
         for proc in procs:      # (each keeps its range until it is told to end: they run side by side)
             picks.append([int(n) for n in proc.stdout.readline().split()])
@@ -129,6 +130,17 @@ class FreePort(unittest.TestCase):
         self.assertEqual(len(everything), 240)
         self.assertEqual(len(set(everything)), 240, "a number was given twice")
         self.assertTrue(all(quick_http.PORT_FIRST <= n < 32768 for n in everything), "a number is outside the range below the system's own")
+
+    def test_processes_side_by_side_are_never_given_the_same_number(self):
+        self.side_by_side([None] * 6)
+
+    def test_processes_with_temporary_folders_of_their_own_are_never_given_the_same_number(self):      # (./run_tests.sh gives every suite that runs side by side a TMPDIR of its own)
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            folders = [os.path.join(root, "suite%d" % n) for n in range(6)]
+            for folder in folders:
+                os.mkdir(folder)
+            self.side_by_side([dict(os.environ, TMPDIR=folder, TEMP=folder, TMP=folder) for folder in folders])
 
     def test_one_process_counts_up_inside_its_range_and_skips_a_number_that_is_held(self):
         # (a number of the range can be busy for a reason of the machine, for instance a connection of an earlier process that is still in TIME_WAIT: the test does not assume which)

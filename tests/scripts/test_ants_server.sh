@@ -78,14 +78,14 @@ trap cleanup EXIT
 # Ports. A number that was found free and handed back (bind to port 0, print, close) is free for everybody until the server binds it, so two parts that started in the same instant, two calls
 # in a row, or the many short servers of the options part could be given the same number, and the second server would not start. Every call of this script now takes its numbers from a
 # RANGE OF ITS OWN: PORT_SPAN numbers (500) of 20000 - 25999 (the python tests use 26000 - 31999, quick_http.py), below the numbers that the system hands to outgoing connections (32768 and up on Linux, 49152 and up on macOS and Windows). The
-# range is claimed with an atomic mkdir of a folder named for the slot in $TMPDIR/ants_e2e_ports (it holds the script's process id; a folder of a process that no longer runs is taken over), so
+# range is claimed with an atomic mkdir of a folder named for the slot in /tmp/ants_e2e_ports (not in $TMPDIR: ./run_tests.sh gives every suite that runs side by side one of its own; it holds the script's process id; a folder of a process that no longer runs is taken over), so
 # the parts of the CI (one call each, side by side) and a second run of the script on the same machine get different ranges. free_port counts up inside the range (the last number is kept
 # in a file of the scratch folder: the calls run inside $( ) and cannot keep a variable), skips a number that something on this machine holds (a bind test), and wraps at the end of the range.
 PORT_SLOTS=12
 PORT_SPAN=500
 PORT_SLOT_DIR=""
 claim_port_range() {
-    local root="${TMPDIR:-/tmp}/ants_e2e_ports" s d p
+    local root="/tmp/ants_e2e_ports" s d p
     mkdir -p "$root" 2> /dev/null && chmod 1777 "$root" 2> /dev/null
     for ((s = 0; s < PORT_SLOTS; s++)); do
         d="$root/slot$s"
