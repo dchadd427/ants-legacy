@@ -819,113 +819,113 @@
   },
   {
    "id": "the_runner_script_starts_two_runners_by_default",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "COUNT=1\nTOKEN=\"\"",
    "new": "COUNT=2\nTOKEN=\"\"",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_a_token_from_the_standard_input_registers_the_runner_through_the_environment_and_the_container_that_stays_has_none"
   },
   {
    "id": "the_runner_script_wants_12_gb_of_docker_desktop",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "MIN_MEMORY=8053063680",
    "new": "MIN_MEMORY=12000000000",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
   },
   {
    "id": "the_runner_script_warns_at_the_8_gb_setting_that_reports_7_72_gib",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "MIN_MEMORY=8053063680",
    "new": "MIN_MEMORY=8589934592",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
   },
   {
    "id": "the_runner_script_lets_7_gib_of_docker_desktop_pass",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "MIN_MEMORY=8053063680",
    "new": "MIN_MEMORY=7000000000",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
   },
   {
    "id": "doctor_calls_a_mount_that_works_shared_though_no_file_of_the_mac_is_seen",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "if grep -qx 'ants-doctor-seen' <<<\"$out\"; then",
    "new": "if grep -q 'ants-doctor' <<<\"$out\"; then",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
   },
   {
    "id": "doctor_does_not_warn_of_a_file_that_is_seen",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "if grep -qx 'ants-doctor-seen' <<<\"$out\"; then",
    "new": "if grep -qx 'ants-doctor-never' <<<\"$out\"; then",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_warns_of_each_folder_in_which_a_container_sees_a_file_of_the_mac"
   },
   {
    "id": "doctor_looks_for_the_marker_of_tmp_in_the_wrong_place",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "/tmp) file=\"$MARKER_TMP\"; base=\"$HOST_ROOT/private/tmp\" ;;",
    "new": "/tmp) file=\"$MARKER_TMP\" ;;",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
   },
   {
    "id": "doctor_mounts_the_folders_of_the_mac_writable",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "-v \"$path:/x:ro\"",
    "new": "-v \"$path:/x\"",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
   },
   {
    "id": "doctor_passes_when_it_could_not_look_into_a_folder",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "$(head -n 1 <<<\"$out\")\"\n            bad=1",
    "new": "$(head -n 1 <<<\"$out\")\"",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_does_not_call_a_folder_unshared_when_it_could_not_look"
   },
   {
    "id": "doctor_passes_when_it_found_no_file_to_look_for",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "found no file of the Mac in it to look for\"\n            bad=1",
    "new": "found no file of the Mac in it to look for\"",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_does_not_call_a_folder_unshared_when_it_could_not_look"
   },
   {
    "id": "doctor_leaves_its_markers_when_it_is_interrupted",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "    trap remove_markers EXIT\n",
    "new": "",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_doctor_removes_its_markers_when_it_is_interrupted"
   },
   {
    "id": "status_is_silent_about_two_runners_in_8_gb",
-   "file": "tools/private/runner_mac.sh",
+   "file": "tools/private/ci_runner.sh",
    "old": "-gt 1 ]; then\n        echo \"NOTE: $(names",
    "new": "-gt 2 ]; then\n        echo \"NOTE: $(names",
-   "test": "python3 tests/scripts/test_runner_mac.py",
+   "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_status_says_when_there_are_more_runners_than_the_memory_of_docker_desktop_fits"
   },
   {
    "id": "a_draft_into_main_gets_the_full_checks",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Tests\n    runs-on: [self-hosted, linux, ants-mac]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
-   "new": "    name: Tests\n    runs-on: [self-hosted, linux, ants-mac]\n",
+   "old": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
   },
   {
    "id": "dependabot_is_left_out_of_a_release",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Tests\n    runs-on: [self-hosted, linux, ants-mac]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
-   "new": "    name: Tests\n    runs-on: [self-hosted, linux, ants-mac]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}\n",
+   "old": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
   },
@@ -1108,7 +1108,7 @@
   {
    "id": "a_job_of_the_private_workflow_runs_on_a_github_machine",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Web images\n    runs-on: [self-hosted, linux, ants-mac]\n",
+   "old": "    name: Web images\n    runs-on: [self-hosted, linux, ants-ci]\n",
    "new": "    name: Web images\n    runs-on: ubuntu-latest\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_every_job_runs_on_the_maintainers_runner_and_on_nothing_else"
@@ -1340,8 +1340,8 @@
   {
    "id": "the_image_check_runs_for_a_draft",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-mac]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
-   "new": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-mac]\n",
+   "old": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-ci]\n",
    "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
    "expect": "test_the_full_checks_run_once_for_each_release"
   },
@@ -1387,11 +1387,115 @@
   },
   {
    "id": "remove_keeps_the_builder",
-   "file": "tools/private/runner_mac.sh",
-   "old": "            remove_builder \"$k\"\n",
+   "file": "tools/private/ci_runner.sh",
+   "old": "            remove_builder \"$runner\"\n",
    "new": "",
-   "test": "python3 -m unittest tests.scripts.test_runner_mac",
+   "test": "python3 -m unittest tests.scripts.test_ci_runner",
    "expect": "test_remove_deletes_each_runners_builder"
+  },
+  {
+   "id": "the_runner_registers_with_a_label_of_the_mac_that_no_job_asks_for",
+   "file": "tools/private/ci_runner.sh",
+   "old": "LABELS=\"ants-ci\"",
+   "new": "LABELS=\"ants-mac\"",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_mac_and_a_linux_host_register_runners_with_names_of_their_own_and_one_label"
+  },
+  {
+   "id": "a_linux_host_names_its_runners_as_a_mac_does",
+   "file": "tools/private/ci_runner.sh",
+   "old": "Linux) HOST=linux; NAME_DEFAULT=ants-vm ;;",
+   "new": "Linux) HOST=linux; NAME_DEFAULT=ants-mac ;;",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_mac_and_a_linux_host_register_runners_with_names_of_their_own_and_one_label"
+  },
+  {
+   "id": "update_gives_a_runner_the_name_that_the_host_has_now",
+   "file": "tools/private/ci_runner.sh",
+   "old": "        launch \"$k\" \"$runner\"\n",
+   "new": "        launch \"$k\" \"$NAME_PREFIX-$k\"\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_runner_keeps_the_name_that_it_was_made_with_through_update_prune_and_remove"
+  },
+  {
+   "id": "a_piped_token_with_no_final_newline_is_dropped",
+   "file": "tools/private/ci_runner.sh",
+   "old": "IFS= read -rs TOKEN || true",
+   "new": "IFS= read -rs TOKEN || TOKEN=\"\"",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_piped_token_with_no_final_newline_is_not_dropped"
+  },
+  {
+   "id": "doctor_does_not_know_a_virtiofs_share",
+   "file": "tools/private/ci_runner.sh",
+   "old": "SHARE_TYPES=\"9p|virtiofs|",
+   "new": "SHARE_TYPES=\"9p|",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_each_kind_of_share_that_is_mounted_and_names_where"
+  },
+  {
+   "id": "doctor_passes_with_a_share_mounted",
+   "file": "tools/private/ci_runner.sh",
+   "old": "            done <<<\"$shares\"\n            bad=1\n",
+   "new": "            done <<<\"$shares\"\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_each_kind_of_share_that_is_mounted_and_names_where"
+  },
+  {
+   "id": "doctor_passes_when_the_mounts_cannot_be_read",
+   "file": "tools/private/ci_runner.sh",
+   "old": "/proc/mounts cannot be read\"\n        bad=1\n",
+   "new": "/proc/mounts cannot be read\"\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_does_not_call_the_shares_fine_when_it_could_not_look"
+  },
+  {
+   "id": "doctor_passes_on_bare_metal",
+   "file": "tools/private/ci_runner.sh",
+   "old": "so it controls the whole machine\"\n        bad=1\n",
+   "new": "so it controls the whole machine\"\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_a_machine_that_is_no_virtual_machine"
+  },
+  {
+   "id": "doctor_takes_a_container_for_a_virtual_machine",
+   "file": "tools/private/ci_runner.sh",
+   "old": "elif kind=\"$(systemd-detect-virt --container 2>/dev/null)\"; then",
+   "new": "elif false; then",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_a_machine_that_is_no_virtual_machine"
+  },
+  {
+   "id": "doctor_lets_a_linux_machine_with_8_gb_pass",
+   "file": "tools/private/ci_runner.sh",
+   "old": "MIN_MEMORY_LINUX=12348030976",
+   "new": "MIN_MEMORY_LINUX=8000000000",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_wants_12_gb_of_memory"
+  },
+  {
+   "id": "doctor_lets_a_nearly_full_disk_pass",
+   "file": "tools/private/ci_runner.sh",
+   "old": "MIN_FREE_DISK=40000000000",
+   "new": "MIN_FREE_DISK=4000000000",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_wants_40_gb_free_where_docker_stores_its_data"
+  },
+  {
+   "id": "start_runs_on_unraid_without_force",
+   "file": "tools/private/ci_runner.sh",
+   "old": "    if [ \"$HOST\" = linux ] && [ -z \"$force\" ] && is_unraid; then\n",
+   "new": "    if false; then\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_an_unraid_host_is_warned_of_and_start_refuses_it_unless_it_is_forced"
+  },
+  {
+   "id": "unraid_is_known_by_its_file_only",
+   "file": "tools/private/ci_runner.sh",
+   "old": "[ -e \"$HOST_ROOT/etc/unraid-version\" ] || uname -r | grep -qi unraid",
+   "new": "[ -e \"$HOST_ROOT/etc/unraid-version\" ]",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_an_unraid_host_is_warned_of_and_start_refuses_it_unless_it_is_forced"
   }
  ]
 }

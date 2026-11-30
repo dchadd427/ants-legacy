@@ -332,7 +332,7 @@ tests/scripts/break_checks.py
 tests/scripts/test_break_checks.py
 tests/scripts/test_name_letters_hub.py
 tests/scripts/test_release_tool_site.py
-tests/scripts/test_runner_mac.py
+tests/scripts/test_ci_runner.py
 tests/scripts/test_merge_check.py
 tools/hygiene_private.py
 tools/size_limits_private.py

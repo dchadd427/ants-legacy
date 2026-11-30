@@ -1,4 +1,4 @@
-# The full checks of the work repository: Linux only, on the maintainer's Mac. They run once for each release: for a pull request into `main` that is not a draft (a draft that is marked ready starts
+# The full checks of the work repository: Linux only, on the maintainer's own runner. They run once for each release: for a pull request into `main` that is not a draft (a draft that is marked ready starts
 # them: `ready_for_review`) and for a run by hand (`gh workflow run ci.yml --ref BRANCH`, for a risky change: the protocol, the rules, fairness). Two checks: "Tests" (the game is built once, with
 # warnings as errors, and every test of the tree runs once: ./run_tests.sh, the one table of every suite) and "Web images" (the Docker images and their checks); and one job that is not one of the
 # required names, "Image files unchanged by a Dockerfile change" (a person reads it when it is red). Every other pull request, a draft
@@ -7,17 +7,18 @@
 # GitHub's page does not show which commit of `main` a run merged the pull request into, and shows the green names of a run by hand like any other: tools/private/merge_check.py says whether a pull
 # request may be merged. For it, each of the two jobs records what it tests (the step "Record what this run tests").
 # The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it: the branch protection of a private repository needs a paid plan; until then the
-# person who merges reads them). What to do, and what to do when it does not run: docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac"; tests/scripts/test_ci_workflow_private.py holds
+# person who merges reads them). What to do, and what to do when it does not run: docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's runner"; tests/scripts/test_ci_workflow_private.py holds
 # this file and quick.yml to what they promise. The five-platform workflow (export/overlay/.github/workflows/ci.yml) is the public repository's, where the platforms are free; the macOS and Windows
 # builds of the private code run nowhere.
 #
-# There is one runner, so the jobs (and every other run's) take turns, in the 8 GB that Docker Desktop has on the maintainer's 16 GB Mac (the numbers: the page above). The runner shares the
+# There is one runner, so the jobs (and every other run's) take turns: on a Linux virtual machine of its own with 16 GB, or, as the fallback, in the 8 GB that Docker Desktop is given on a Mac
+# (what was measured, on the Mac only: the page above). The runner shares the
 # host's Docker (the socket is mounted into it), so every image, container and volume that the web job makes carries the number of its run and the name of its job (`RUN_TAG`: a re-run or a second
 # runner, if one is started, does not meet them) and is removed by a step that names exactly what the job makes, and a container is reached by its address on Docker's network, never by a published
-# port (a port is published on the host, not in the runner). Caches live on the Mac, not in GitHub's cache (with no run for a push, an entry of it could be read only by the pull request that made
+# port (a port is published on the host, not in the runner). Caches live on the runner's machine, not in GitHub's cache (with no run for a push, an entry of it could be read only by the pull request that made
 # it, so that every release would compile from nothing): the compiler cache in a folder of the runner's work volume, outside the checkout (CCACHE_DIR, with a size cap), and the layers and cache
 # mounts of the images in the runner's own builder (`ants-builder-` and the runner's name), which lives from run to run. The last step of each job that builds images cuts the build cache to
-# 20 GB, so that the Mac's disk does not fill up.
+# 20 GB, so that the machine's disk does not fill up.
 #
 # Every action is pinned by the commit of its release (the release is in the comment after it; Dependabot raises the pair, .github/dependabot.yml).
 #
@@ -56,11 +57,11 @@ jobs:
   # the python tests alone (--alone 5.2: they run eight processes side by side, and the suites that wait for a clock must not wait for a busy machine).
   tests:
     name: Tests
-    runs-on: [self-hosted, linux, ants-mac]
+    runs-on: [self-hosted, linux, ants-ci]
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 150
     env:
-      # The compiler cache of both workflows: a folder of the runner's work volume (tools/private/runner_mac.sh mounts it at /_work), outside the checkout, so that a clean checkout keeps it; ccache
+      # The compiler cache of both workflows: a folder of the runner's work volume (tools/private/ci_runner.sh mounts it at /_work), outside the checkout, so that a clean checkout keeps it; ccache
       # keeps it under its cap by itself
       CCACHE_DIR: /_work/_ccache
       CCACHE_MAXSIZE: 2G
@@ -134,11 +135,12 @@ jobs:
   # The Docker images and their checks, one after the other: the web image (the beta site's Docker build) and its checks, then the game server's, the chat hub's and the image converter's images and
   # the stack file. A failure of the first part does not keep the second from running (`!cancelled()`),
   # and the job is red when any step failed. Each step that builds has a time limit of its own, so that a build that hangs does not hold the one machine for long. The limits of the builds are about 1.5 times
-  # what they took on the Mac (cold, with no layer cache, an idle Docker Desktop): the web image 249 seconds, the three others 263 in all, with the compiler's image for the Mac's own processor
-  # (Dockerfile: `emsdk-arm64`; under emulation of x86-64 the web build took 666 seconds, which is what a build that took the other image would cost).
+  # what they took on the Mac (arm64; cold, with no layer cache, an idle Docker Desktop): the web image 249 seconds, the three others 263 in all, with the compiler's image for that processor
+  # (Dockerfile picks it by TARGETARCH: `emsdk-arm64` there, `emsdk-amd64` on an x86-64 machine; under emulation of x86-64 the Mac's web build took 666 seconds, which is what a build that took the
+  # wrong image would cost). Nothing is measured on the virtual machine yet.
   web:
     name: Web images
-    runs-on: [self-hosted, linux, ants-mac]
+    runs-on: [self-hosted, linux, ants-ci]
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 90
     env:
@@ -161,11 +163,11 @@ jobs:
           [ -n "$head" ] && [ -z "$rest" ] && [ "$head" = "$PR_HEAD_SHA" ] || { echo "the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA"; exit 1; }
           echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base"
 
-      # The cache of the images is the runner's own builder: a container of Docker's on the Mac, with a volume of its own, that is made once and found again by every later run. It keeps the layers and
+      # The cache of the images is the runner's own builder: a container of the host's Docker, with a volume of its own, that is made once and found again by every later run. It keeps the layers and
       # the BuildKit cache mounts of the Dockerfiles (their ccache), so no cache is exported to a folder and none goes through GitHub's cache: that would only be a second copy of what the builder
       # holds. A change that leaves the files of the compile layers alone (the pages, VERSION, web/shell.html, Original-Ants/; for the server image tools/ too) reuses the compiled game, and a change of
       # C++ recompiles the files that changed. The image is the same as `docker build` makes: only layers whose inputs are the same are taken from the cache. The builder image is pinned to a release
-      # (the default is a moving tag). After the builder is lost (`runner_mac.sh stop --remove`, a reset of Docker Desktop) the first run builds from nothing.
+      # (the default is a moving tag). After the builder is lost (`ci_runner.sh stop --remove`, another machine, a reset of Docker) the first run builds from nothing.
       - name: Create the buildx builder
         id: builder
         run: |
@@ -287,7 +289,7 @@ jobs:
           docker volume ls -q --filter "name=^ants-hub-check-${RUN_TAG}-data\$" | xargs -r docker volume rm
           docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-server:ci-${RUN_TAG}" --filter "reference=ants-hub:ci-${RUN_TAG}" --filter "reference=ants-img:ci-${RUN_TAG}" | xargs -r docker rmi -f
 
-      # The build cache of the runner's builder and of Docker's own grows with every run on a disk that is the Mac's: it is cut to 20 GB, what was used last is kept.
+      # The build cache of the runner's builder and of Docker's own grows with every run on the machine's disk: it is cut to 20 GB, what was used last is kept.
       - name: Cut the build cache to 20 GB
         if: ${{ always() }}
         run: |
@@ -303,7 +305,7 @@ jobs:
   # intended change of an image makes it red, and only a person can say that a change was meant. It builds with Docker's default builder, which loads what it builds into the host's Docker.
   image_files:
     name: Image files unchanged by a Dockerfile change
-    runs-on: [self-hosted, linux, ants-mac]
+    runs-on: [self-hosted, linux, ants-ci]
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 70
     env:

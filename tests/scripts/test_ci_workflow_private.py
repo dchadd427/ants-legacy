@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The work repository's own CI workflows keep their promises (run by ./run_tests.sh --fast and by the CI). The public repository's workflow (the five platforms, as export/overlay/.github/workflows/ci.yml,
 and as .github/workflows/ci.yml in the exported tree) is held by tests/scripts/test_ci_workflow.py; its machinery is tests/scripts/ci_workflow.py. The files held here are .github/workflows/ci.yml (the full
-checks, "Tests" and "Web images", and the image check beside them) and .github/workflows/quick.yml ("Quick tier") of this (private) repository: Linux only, every job on a runner that tools/private/runner_mac.sh starts on the maintainer's
-Mac (tests/scripts/test_runner_mac.py holds the script). Held: what runs when (the full checks once for each release, never skipped for one; no name of theirs for another pull request), the machine of every
+checks, "Tests" and "Web images", and the image check beside them) and .github/workflows/quick.yml ("Quick tier") of this (private) repository: Linux only, every job on a runner that tools/private/ci_runner.sh starts on the maintainer's own
+machine (tests/scripts/test_ci_runner.py holds the script). Held: what runs when (the full checks once for each release, never skipped for one; no name of theirs for another pull request), the machine of every
 job, the actions pinned by commit, the swallowed failures, that the full checks run every test of the tree once (./run_tests.sh, and its table holds every test that CMake registers), the privacy check of
 the export in both places, what the jobs that use Docker do so that runs that share one Docker do not meet (one tag for each run and job, and cleanup filters that cannot match another's names), the caches
-that live on the maintainer's Mac, that each job of the two required full checks records what it tests for tools/private/merge_check.py (held by tests/scripts/test_merge_check.py), and that a suite that
+that live on the runner's machine, that each job of the two required full checks records what it tests for tools/private/merge_check.py (held by tests/scripts/test_merge_check.py), and that a suite that
 hangs is stopped (the time limits of ./run_tests.sh, held by tests/scripts/test_run_tests.py). The classes that break
 the code on purpose and run only when what they check changed are held by tests/scripts/test_break_checks.py.
 
@@ -38,7 +38,7 @@ yaml = ci.yaml
 REQUIRED = ("Quick tier", "Tests", "Web images")
 IMAGE_CHECK = "Image files unchanged by a Dockerfile change"          # (a job of the full checks that is not one of the required names: a person reads it)
 DOCKER_JOBS = ("web", "image_files")                                  # (the jobs that make images, containers and volumes in the host's Docker)
-RUNS_ON = ["self-hosted", "linux", "ants-mac"]                       # (the labels that tools/private/runner_mac.sh gives its runners)
+RUNS_ON = ["self-hosted", "linux", "ants-ci"]                        # (the labels that tools/private/ci_runner.sh gives its runners, on every host)
 TEST_STEP = "./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900"
 TEST_RUN = TEST_STEP + " 2>&1 | tee build/run_tests.log"              # (as the step has it: what the run prints is kept for a run that fails)
 QUICK_STEP = "./run_tests.sh --fast --suite-limit 900"
@@ -193,7 +193,7 @@ class TheWorkflows(unittest.TestCase):
     def test_every_job_runs_on_the_maintainers_runner_and_on_nothing_else(self):
         for workflow in WORKFLOWS:
             for job in workflow.job_ids():
-                self.assertEqual([l for l in workflow.job_block(job) if l.startswith("    runs-on:")], ["    runs-on: [self-hosted, linux, ants-mac]"], job)
+                self.assertEqual([l for l in workflow.job_block(job) if l.startswith("    runs-on:")], ["    runs-on: [self-hosted, linux, ants-ci]"], job)
             if yaml:
                 for job_id, job in workflow.doc["jobs"].items():
                     self.assertEqual(job["runs-on"], RUNS_ON, job_id)
@@ -243,7 +243,7 @@ class TheWorkflows(unittest.TestCase):
         text = "\n".join(w.text for w in WORKFLOWS)
         lines = [l for l in text.splitlines() if re.match(r"^\s+(- )?uses: ", l)]
         self.assertEqual(sorted(re.search(r"uses: ([^@\s]+)@", l).group(1) for l in lines), ["actions/checkout"] * 4 + ["actions/upload-artifact"],
-                         "no actions/cache: what is cached stays on the maintainer's Mac")
+                         "no actions/cache: what is cached stays on the runner's machine")
         for line in lines:
             self.assertRegex(line.strip(), r"^(- )?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40} # v\d+(\.\d+){0,2}$", "an action that is not pinned to a commit with its release in a comment: " + line.strip())
         self.assertEqual(len(re.findall(r"uses: ", text)), len(lines), "a `uses:` that is not at the start of a line is one that this check did not read")
@@ -408,7 +408,7 @@ class ThePrivacyCheck(unittest.TestCase):
 
 
 class TheCaches(unittest.TestCase):
-    """What is cached stays on the maintainer's Mac: with no run for a push, an entry of GitHub's cache could be read only by the pull request that made it."""
+    """What is cached stays on the runner's machine: with no run for a push, an entry of GitHub's cache could be read only by the pull request that made it."""
 
     def test_no_job_uses_githubs_cache(self):
         for workflow in WORKFLOWS:
@@ -416,8 +416,8 @@ class TheCaches(unittest.TestCase):
                 self.assertNotIn(word, workflow.code())
 
     def test_every_job_that_compiles_on_the_runner_uses_one_compiler_cache_on_the_work_volume_outside_the_checkout_with_a_cap(self):
-        """The work volume is what tools/private/runner_mac.sh mounts at /_work (it stays from run to run); the checkout is a folder below /_work/<runner's name>, which a clean checkout empties."""
-        script = read(os.path.join(REPO, "tools", "private", "runner_mac.sh"))
+        """The work volume is what tools/private/ci_runner.sh mounts at /_work (it stays from run to run); the checkout is a folder below /_work/<runner's name>, which a clean checkout empties."""
+        script = read(os.path.join(REPO, "tools", "private", "ci_runner.sh"))
         self.assertEqual(len(re.findall(r'-v "ants-ci-work-\$k:/_work"', script)), 2, "the container that registers and the one that stays")
         seen = []
         for workflow, job in ((QUICK, "quick"), (FULL, "tests")):
@@ -456,7 +456,7 @@ class TheRecordForTheMergeCheck(unittest.TestCase):
         self.assertEqual(merge_check.QUICK, ("quick.yml", ("Quick tier",)))
         self.assertEqual(merge_check.IMAGE_CHECK, IMAGE_CHECK)
         self.assertEqual(tuple(merge_check.QUICK[1] + merge_check.FULL[1]), REQUIRED)
-        self.assertIn('REPO_URL="${ANTS_RUNNER_REPO:-https://github.com/%s}"' % merge_check.REPOSITORY, read(os.path.join(REPO, "tools", "private", "runner_mac.sh")))
+        self.assertIn('REPO_URL="${ANTS_RUNNER_REPO:-https://github.com/%s}"' % merge_check.REPOSITORY, read(os.path.join(REPO, "tools", "private", "ci_runner.sh")))
         self.assertIn("title=%s::" % merge_check.RECORD_TITLE, FULL.text)
 
 
@@ -657,8 +657,8 @@ class TheChecksCanFail(unittest.TestCase):
 
     def test_a_release_that_could_look_green_without_its_full_checks_is_found(self):
         ready = "    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n"
-        tests = "    name: Tests\n    runs-on: [self-hosted, linux, ants-mac]\n"
-        web = "    name: Web images\n    runs-on: [self-hosted, linux, ants-mac]\n"
+        tests = "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n"
+        web = "    name: Web images\n    runs-on: [self-hosted, linux, ants-ci]\n"
         types = "    types: [opened, synchronize, reopened, ready_for_review]\n  workflow_dispatch:\n"
         for workflow, old, new, word in (
                 (FULL, tests + ready, tests + ready.replace(" }}", " && github.actor != 'dependabot[bot]' }}"), "Dependabot's security update into main"),
@@ -758,11 +758,12 @@ class Documents(unittest.TestCase):
             self.assertRegex(text, r"skipped or missing is not a pass", name)
 
     def test_the_runner_is_documented_where_the_deploy_is_and_the_script_it_names_exists(self):
-        self.assertIn("## CI on the maintainer's Mac", self.deploy)
-        for needle in ("tools/private/runner_mac.sh start", "tools/private/runner_mac.sh status", "tools/private/runner_mac.sh doctor", "tools/private/runner_mac.sh prune", "`update`", "`stop`", "`stop --remove`", "Docker Desktop", "ants-mac",
-                       "File sharing", "~/ants-runner"):
+        self.assertIn("## CI on the maintainer's runner", self.deploy)
+        for needle in ("tools/private/ci_runner.sh start", "tools/private/ci_runner.sh status", "tools/private/ci_runner.sh doctor", "tools/private/ci_runner.sh prune", "`update`", "`stop`", "`stop --remove`",
+                       "tools/private/ci_runner.sh", "tools/private/runner/Dockerfile", "docker.io docker-buildx", "./ci_runner.sh doctor", "./ci_runner.sh start", "ants-ci", "ants-vm", "ants-mac",
+                       "Docker Desktop", "File sharing", "~/ants-runner"):
             self.assertIn(needle, self.deploy)
-        self.assertTrue(os.access(os.path.join(REPO, "tools", "private", "runner_mac.sh"), os.X_OK))
+        self.assertTrue(os.access(os.path.join(REPO, "tools", "private", "ci_runner.sh"), os.X_OK))
         self.assertNotIn("cutover/ci.yml", self.readme + self.deploy + self.agents, "the staged workflow is the live one now")
 
     def test_the_documents_and_the_workflows_say_the_same_of_the_required_checks_and_of_the_plan_that_they_need(self):

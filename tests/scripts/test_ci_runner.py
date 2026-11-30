@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""tools/private/runner_mac.sh, the script that starts the CI runners of this repository in Docker containers on the maintainer's Mac (run by ./run_tests.sh --fast and by the CI).
+"""tools/private/ci_runner.sh, the script that starts the CI runners of this repository in Docker containers on a Linux virtual machine or, as the fallback, on a Mac (run by ./run_tests.sh --fast and by the CI).
 
-It is run here against a stand-in `docker` that records what it was asked and answers from a few files, so that no Docker, no network and no GitHub is needed. What is held: the registration token
-(a secret of the person who types it) goes to one throwaway container through the environment and nowhere else (not an argument, not a file, not the log, not the containers that stay); a
-runner that is registered starts again, and an update replaces its container, without a token; a count, a missing Docker and a running job are refused or told; the containers have what the
-workflow's jobs need (the labels, the Docker socket, a work volume and a state volume of their own, the restart policy); the image is the one that tools/private/runner/Dockerfile pins by digest;
-one runner is started unless more are asked for (Docker Desktop's 8 GB fit one job at a time); `doctor` finds a folder of the Mac whose files a container sees (and not a mount that merely works), removes the
-files it made to look for, and warns of less memory than the 8 GB setting gives; and `prune` cuts the build caches.
+It is run here against a stand-in `docker` that records what it was asked and answers from a few files, and stand-ins for `uname` (which host it is), `systemd-detect-virt` and `df`, so that no Docker, no
+network, no GitHub and no machine of either kind is needed. What is held: the registration token (a secret of the person who types it) goes to one throwaway container through the environment and nowhere
+else (not an argument, not a file, not the log, not the containers that stay), with or without a final newline; a runner that is registered starts again, and an update replaces its container, without a
+token; a count, a missing Docker and a running job are refused or told; the containers have what the workflows' jobs need (the labels, the Docker socket, a work volume and a state volume of their own, the
+restart policy); the runners of the two kinds of host have names of their own, and a runner keeps its name; the image is the one that tools/private/runner/Dockerfile pins by digest, and the script and that
+file are all that a host needs; one runner is started unless more are asked for; on a Mac `doctor` finds a folder of the Mac whose files a container sees (and not a mount that merely works), removes the
+files it made to look for, and warns of less memory than the 8 GB setting gives; on Linux `doctor` warns of a mounted share, of a machine that is no virtual machine, of an Unraid host (where `start`
+refuses unless forced) and of too little memory or disk; and `prune` cuts the build caches.
 
 Nothing here is public: the exported tree has neither the script nor this test.
 """
@@ -21,20 +23,22 @@ import time
 import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SCRIPT = os.path.join(REPO, "tools", "private", "runner_mac.sh")
+SCRIPT = os.path.join(REPO, "tools", "private", "ci_runner.sh")
 TOKEN = "AAAA-not-a-real-token-BBBB"
 
 # A stand-in for docker. `calls` has one line for each call (its arguments); the other files are what the script may ask about: `registered-K` (the state volume of runner K holds a
 # registration), `containers` (one name a line), `busy-NAME` (a job is running in it), `down` (Docker Desktop is not running), `memory` (the bytes of memory that Docker Desktop has), and for the mounts of
 # `doctor`: `shared` (the folders that Docker Desktop shares, one a line: the container sees the files of the stand-in Mac in $FAKE_HOST), `vm_folders` (folders of the VM's own: the mount works and
 # shows no file of the Mac, as /var/folders does on Docker Desktop with nothing shared), any other mount is refused as Docker Desktop refuses it; `broken` (a mount fails for another reason) and
-# `hang` (a probe does not come back: for the test that interrupts the script). The script's own probe is run, on the file that the container would see.
+# `hang` (a probe does not come back: for the test that interrupts the script). The script's own probe is run, on the file that the container would see. `env-NAME` is the name that the container NAME
+# was made with.
 FAKE_DOCKER = r"""#!/usr/bin/env bash
 echo "$*" >> "$FAKE_DIR/calls"
 case "$1" in
     info)
         [ ! -e "$FAKE_DIR/down" ] || exit 1
         case "$*" in
+            *DockerRootDir}}) echo /var/lib/docker ;;
             *MemTotal}}) cat "$FAKE_DIR/memory" 2>/dev/null || echo 17179869184 ;;
             "info") ;;
             *)                                                                              # (the format that the script asks for, with the processors and the memory that this Docker Desktop has)
@@ -74,6 +78,7 @@ case "$1" in
                 [ -z "${RUNNER_TOKEN+x}" ] || echo "launch: the container's environment had a token" >> "$FAKE_DIR/events"
                 name="${all#*--name }"; name="${name%% *}"
                 echo "$name" >> "$FAKE_DIR/containers"
+                runner="${all#*-e RUNNER_NAME=}"; echo "${runner%% *}" > "$FAKE_DIR/env-$name"
                 ;;
         esac
         ;;
@@ -83,7 +88,12 @@ case "$1" in
         [ ! -e "$FAKE_DIR/containers" ] || sort -u "$FAKE_DIR/containers" | grep -E -- "$re"
         ;;
     top) [ ! -e "$FAKE_DIR/busy-$2" ] || echo "root 12 1 0 00:00 ? 00:00:01 /actions-runner/bin/Runner.Worker spawnclient 1 2" ;;
-    inspect) echo "running, since 2026-01-01T00:00:00Z" ;;
+    inspect)
+        case "$*" in
+            *.Config.Env*) printf 'PATH=/usr/bin\nRUNNER_NAME=%s\nRANDOM_RUNNER_SUFFIX=false\n' "$(cat "$FAKE_DIR/env-${@: -1}" 2>/dev/null)" ;;
+            *) echo "running, since 2026-01-01T00:00:00Z" ;;
+        esac
+        ;;
     logs) echo "Listening for Jobs" ;;
     rm)
         for name in "$@"; do grep -vx -- "$name" "$FAKE_DIR/containers" > "$FAKE_DIR/containers.new" 2>/dev/null; mv "$FAKE_DIR/containers.new" "$FAKE_DIR/containers" 2>/dev/null; done
@@ -101,9 +111,53 @@ esac
 exit 0
 """
 
+# The host that the script finds: `uname -s` says $FAKE_OS (a Mac unless a test says Linux) and `uname -r` $FAKE_RELEASE.
+FAKE_UNAME = r"""#!/usr/bin/env bash
+case "$*" in
+    -s) echo "${FAKE_OS:-Darwin}" ;;
+    -r) echo "${FAKE_RELEASE:-7.0.0-generic}" ;;
+    -m) echo x86_64 ;;
+    *) echo "${FAKE_OS:-Darwin}" ;;
+esac
+"""
 
-@unittest.skipUnless(shutil.which("bash"), "bash is needed")
-class TheRunnerScript(unittest.TestCase):
+# systemd-detect-virt: the files `virt` and `container` name the kind of virtual machine or container; without one it prints `none` and fails, as the real one does.
+FAKE_VIRT = r"""#!/usr/bin/env bash
+case "$*" in
+    --vm) file="$FAKE_DIR/virt" ;;
+    --container) file="$FAKE_DIR/container" ;;
+    *) echo "the stand-in systemd-detect-virt does not know: $*" >&2; exit 99 ;;
+esac
+if [ -s "$file" ]; then cat "$file"; exit 0; fi
+echo none
+exit 1
+"""
+
+# df -Pk FOLDER: the free kilobytes of the file `free` (100 GB without it); `df-broken` fails. `df-calls` has the arguments.
+FAKE_DF = r"""#!/usr/bin/env bash
+echo "$*" >> "$FAKE_DIR/df-calls"
+[ ! -e "$FAKE_DIR/df-broken" ] || { echo "df: no such file or directory" >&2; exit 1; }
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/vda2 102400000 1000 $(cat "$FAKE_DIR/free" 2>/dev/null || echo 97656250) 1% /"
+"""
+
+# what /proc/mounts of a Linux machine with no share holds: none of these types is one (the pseudo file system of an NFS server and the one of rpc are none either)
+PLAIN_MOUNTS = """/dev/vda2 / ext4 rw,relatime 0 0
+proc /proc proc rw,nosuid 0 0
+tmpfs /run tmpfs rw,nosuid 0 0
+overlay /var/lib/docker/overlay2/abc/merged overlay rw 0 0
+lxcfs /var/lib/lxcfs fuse.lxcfs rw 0 0
+fusectl /sys/fs/fuse/connections fusectl rw 0 0
+nfsd /proc/fs/nfsd nfsd rw 0 0
+sunrpc /run/rpc_pipefs rpc_pipefs rw 0 0
+/dev/vda1 /boot/efi vfat rw 0 0
+"""
+
+
+class Rig(unittest.TestCase):
+    """The stand-ins, the stand-in host and what a test asks of them."""
+
+    HOST_OS = "Darwin"
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -118,14 +172,18 @@ class TheRunnerScript(unittest.TestCase):
             os.makedirs(folder)
         os.symlink("/", os.path.join(self.host, "Volumes", "Macintosh HD"))
         os.symlink(os.path.join("private", "tmp"), os.path.join(self.host, "tmp"))         # (as on a Mac)
-        for name, text in (("docker", FAKE_DOCKER), ("getconf", '#!/usr/bin/env bash\n[ "$*" = DARWIN_USER_TEMP_DIR ] && echo /var/folders/ab/xyz/T/\n')):
+        for name, text in (("docker", FAKE_DOCKER), ("uname", FAKE_UNAME), ("systemd-detect-virt", FAKE_VIRT), ("df", FAKE_DF),
+                           ("getconf", '#!/usr/bin/env bash\n[ "$*" = DARWIN_USER_TEMP_DIR ] && echo /var/folders/ab/xyz/T/\n')):
             with open(os.path.join(self.bin, name), "w", encoding="utf-8") as f:
                 f.write(text)
             os.chmod(os.path.join(self.bin, name), 0o755)
 
     def environment(self, env=None):
-        environment = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], FAKE_DIR=self.fake, FAKE_TOKEN=TOKEN, FAKE_HOST=self.host, ANTS_RUNNER_HOST_ROOT=self.host, HOME=self.home)
+        environment = {name: value for name, value in os.environ.items() if not name.startswith("ANTS_RUNNER_")}
+        environment.update(PATH=self.bin + os.pathsep + os.environ["PATH"], FAKE_DIR=self.fake, FAKE_TOKEN=TOKEN, FAKE_HOST=self.host, FAKE_OS=self.HOST_OS, ANTS_RUNNER_HOST_ROOT=self.host,
+                           HOME=self.home)
         environment.pop("RUNNER_TOKEN", None)
+        environment.pop("FAKE_RELEASE", None)
         environment.update(env or {})
         return environment
 
@@ -164,14 +222,26 @@ class TheRunnerScript(unittest.TestCase):
     def containers_started(self):
         return [re.search(r"--name (\S+)", c).group(1) for c in self.calls() if c.startswith("run -d ")]
 
-    def assert_runner_containers(self, count):
+    def runner_names(self):
+        """the names that the containers that stay were made with, in the order of the calls"""
+        return [re.search(r"-e RUNNER_NAME=(\S+)", c).group(1) for c in self.calls() if c.startswith("run -d ")]
+
+    def forget_calls(self):
+        os.remove(os.path.join(self.fake, "calls"))
+
+    def assert_runner_containers(self, count, prefix="ants-mac"):
         launches = [c for c in self.calls() if c.startswith("run -d ")]
         self.assertEqual(len(launches), count)
         for k, line in enumerate(launches, 1):
-            for needle in ("--restart unless-stopped", "--name ants-ci-runner-%d" % k, "-e RUNNER_NAME=ants-mac-%d" % k, "-e LABELS=ants-mac", "-v /var/run/docker.sock:/var/run/docker.sock",
+            for needle in ("--restart unless-stopped", "--name ants-ci-runner-%d" % k, "-e RUNNER_NAME=%s-%d " % (prefix, k), "-e LABELS=ants-ci ", "-v /var/run/docker.sock:/var/run/docker.sock",
                            "-v ants-ci-state-%d:/runner-state" % k, "-v ants-ci-work-%d:/_work" % k, "-e CONFIGURED_ACTIONS_RUNNER_FILES_DIR=/runner-state", "-e DISABLE_AUTOMATIC_DEREGISTRATION=true"):
                 self.assertIn(needle, line)
             self.assertNotIn("RUNNER_TOKEN", line)
+
+
+@unittest.skipUnless(shutil.which("bash"), "bash is needed")
+class TheRunnerScript(Rig):
+    """What both kinds of host do the same, and what only a Mac does."""
 
     def test_the_script_is_executable_and_stops_at_the_first_failure(self):
         self.assertTrue(os.access(SCRIPT, os.X_OK))
@@ -256,6 +326,21 @@ class TheRunnerScript(unittest.TestCase):
         self.assertIn("Docker Desktop is not running", done.stderr)
         self.assertEqual([c for c in self.calls() if c.startswith("run ")], [])
 
+    def test_a_piped_token_with_no_final_newline_is_not_dropped(self):
+        """`pbpaste | ... start` writes the clipboard with no newline at its end: `read` then fails at the end of the input, and the token that it read must stay."""
+        done = self.run_script("start", stdin=TOKEN)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.events(), ["register: the token came in the environment"])
+        self.assertEqual(self.containers_started(), ["ants-ci-runner-1"])
+        self.assert_no_token_anywhere(done)
+
+    def test_an_input_that_ends_with_nothing_in_it_is_no_token(self):
+        for stdin in ("", "\n", "   "):
+            done = self.run_script("start", stdin=stdin)
+            self.assertNotEqual(done.returncode, 0, repr(stdin))
+            self.assertIn("no token", done.stderr)
+        self.assertEqual([c for c in self.calls() if c.startswith("run -d ") or c.endswith(" true")], [])
+
     @unittest.skipUnless(sys.platform == "darwin" and os.path.exists("/bin/bash"), "the Mac's own bash (3.2) is the one that the script must run under")
     def test_it_runs_under_the_bash_that_macos_ships(self):
         done = self.run_script("start", "--count", "1", stdin=TOKEN + "\n", bash="/bin/bash")
@@ -303,7 +388,7 @@ class TheRunnerScript(unittest.TestCase):
         "Web images" of ci.yml does). `stop` keeps them; `stop --remove` deletes the ones of its runners, those that exist, from the host (the configuration of the builder is inside a runner's container,
         which an update replaces), and nothing else of Docker's."""
         self.assertEqual(self.run_script("start", "--count", "2", stdin=TOKEN + "\n").returncode, 0)
-        names = [re.search(r"-e RUNNER_NAME=(\S+)", c).group(1) for c in self.calls() if c.startswith("run -d ")]
+        names = self.runner_names()
         with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             builder = re.search(r'(?m)^          builder="([^"]+)"$', f.read()).group(1)
         boxes = ["buildx_buildkit_%s0" % builder.replace("$RUNNER_NAME", name) for name in names]
@@ -454,11 +539,218 @@ class TheRunnerScript(unittest.TestCase):
     def test_no_command_and_an_unknown_command_are_refused_with_the_usage(self):
         none = self.run_script()
         self.assertEqual(none.returncode, 2)
-        self.assertIn("runner_mac.sh start", none.stderr)
+        self.assertIn("ci_runner.sh start", none.stderr)
+        self.assertIn("ci_runner.sh prune", none.stderr)
         unknown = self.run_script("restart")
         self.assertNotEqual(unknown.returncode, 0)
         self.assertIn("unknown command", unknown.stderr)
         self.assertEqual(self.calls(), [])
+
+    def test_a_host_that_is_neither_linux_nor_a_mac_is_refused(self):
+        done = self.run_script("start", stdin=TOKEN + "\n", env={"FAKE_OS": "FreeBSD"})
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("Linux or on a Mac, not on FreeBSD", done.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_mac_and_a_linux_host_register_runners_with_names_of_their_own_and_one_label(self):
+        """A runner that registers under a name that is taken replaces the other one: a Mac and a virtual machine must be able to be registered at once. The jobs ask for one label, which both have."""
+        seen = []
+        for system, prefix in (("Darwin", "ants-mac"), ("Linux", "ants-vm")):
+            self.setUp()
+            done = self.run_script("start", "--count", "2", stdin=TOKEN + "\n", env={"FAKE_OS": system})
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            registrations = [c for c in self.calls() if c.startswith("run --rm ") and c.endswith(" true")]
+            self.assertEqual([re.search(r"-e RUNNER_NAME=(\S+)", c).group(1) for c in registrations], ["%s-1" % prefix, "%s-2" % prefix])
+            for line in registrations:
+                self.assertIn("-e LABELS=ants-ci ", line)
+            self.assert_runner_containers(2, prefix)
+            self.assertIn("%s-1 %s-2" % (prefix, prefix), done.stdout)
+            seen += self.runner_names()
+        self.assertEqual(len(set(seen)), 4, seen)
+
+    def test_a_variable_names_the_runners_otherwise_and_a_name_that_docker_could_not_take_is_refused(self):
+        done = self.run_script("start", stdin=TOKEN + "\n", env={"ANTS_RUNNER_NAME_PREFIX": "second.box_2"})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.runner_names(), ["second.box_2-1"])
+        self.assertTrue([c for c in self.calls() if c.endswith(" true") and "-e RUNNER_NAME=second.box_2-1 " in c])
+        self.setUp()
+        for bad in ("two words", "a/b", "x;y"):
+            refused = self.run_script("start", stdin=TOKEN + "\n", env={"ANTS_RUNNER_NAME_PREFIX": bad})
+            self.assertNotEqual(refused.returncode, 0, bad)
+            self.assertIn("ANTS_RUNNER_NAME_PREFIX", refused.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_runner_keeps_the_name_that_it_was_made_with_through_update_prune_and_remove(self):
+        """GitHub knows a runner by the name that it registered with, and the jobs name their builder after it: a later command without the variable, or with another one, must not rename the runner,
+        and `prune` and `stop --remove` must find its builder."""
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n", env={"ANTS_RUNNER_NAME_PREFIX": "build-box"}).returncode, 0)
+        self.forget_calls()
+        updated = self.run_script("update", env={"ANTS_RUNNER_NAME_PREFIX": "another"})
+        self.assertEqual(updated.returncode, 0, updated.stdout + updated.stderr)
+        self.assertEqual(self.runner_names(), ["build-box-1"])
+        self.forget_calls()
+        self.assertEqual(self.run_script("prune").returncode, 0)
+        self.assertIn("exec ants-ci-runner-1 docker buildx prune --builder ants-builder-build-box-1 --max-used-space 20gb -f", self.calls())
+        self.touch("volumes", "buildx_buildkit_ants-builder-build-box-10_state\n")
+        self.forget_calls()
+        removed = self.run_script("stop", "--remove")
+        self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
+        self.assertIn("volume rm buildx_buildkit_ants-builder-build-box-10_state", self.calls())
+
+    def test_the_script_and_the_file_that_pins_the_image_are_all_that_a_host_needs(self):
+        """A virtual machine gets the two files by a copy: no checkout and no credential of GitHub."""
+        copy = os.path.join(self.tmp.name, "copied")
+        os.makedirs(os.path.join(copy, "runner"))
+        shutil.copy2(SCRIPT, os.path.join(copy, "ci_runner.sh"))
+        shutil.copy2(os.path.join(REPO, "tools", "private", "runner", "Dockerfile"), os.path.join(copy, "runner", "Dockerfile"))
+        for system in ("Linux", "Darwin"):
+            done = subprocess.run([os.path.join(copy, "ci_runner.sh"), "start"], input=TOKEN, capture_output=True, text=True, cwd=copy, env=self.environment({"FAKE_OS": system}), timeout=60)
+            self.assertEqual(done.returncode, 0, system + done.stdout + done.stderr)
+        with open(os.path.join(REPO, "tools", "private", "runner", "Dockerfile"), encoding="utf-8") as f:
+            pinned = re.search(r"(?m)^FROM (\S+)$", f.read()).group(1)
+        self.assertIn("pull " + pinned, self.calls())
+        os.remove(os.path.join(copy, "runner", "Dockerfile"))
+        without = subprocess.run([os.path.join(copy, "ci_runner.sh"), "status"], capture_output=True, text=True, cwd=copy, env=self.environment(), timeout=60)
+        self.assertNotEqual(without.returncode, 0)
+        self.assertIn("no runner image", without.stderr)
+
+
+@unittest.skipUnless(shutil.which("bash"), "bash is needed")
+class TheRunnerScriptOnALinuxMachine(Rig):
+    """What the script does on Linux: the checks of `doctor`, and the Unraid host."""
+
+    HOST_OS = "Linux"
+
+    def setUp(self):
+        super().setUp()
+        for folder in ("proc", "etc"):
+            os.makedirs(os.path.join(self.host, folder))
+        self.mounts(PLAIN_MOUNTS)
+        self.touch("virt", "kvm\n")
+
+    def mounts(self, text):
+        with open(os.path.join(self.host, "proc", "mounts"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def doctor(self, **env):
+        return self.run_script("doctor", env=env or None)
+
+    def warnings(self, done):
+        return [line for line in done.stdout.splitlines() if line.startswith("WARNING: ")]
+
+    def assert_one_warning(self, done, needle):
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(len(self.warnings(done)), 1, done.stdout)
+        self.assertIn(needle, self.warnings(done)[0])
+        self.assertNotIn("A virtual machine with no share mounted", done.stdout)
+
+    def test_a_virtual_machine_with_no_share_and_the_memory_and_disk_passes_and_no_container_is_run(self):
+        done = self.doctor()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.warnings(done), [])
+        for needle in ("ok: this is a virtual machine (kvm)", "ok: no share of the host or of another machine is mounted", "ok: 17179869184 bytes of memory",
+                       "ok: 100000000000 bytes free where Docker stores its data (/var/lib/docker)", "A virtual machine with no share mounted"):
+            self.assertIn(needle, done.stdout)
+        self.assertEqual(self.lines_of("df-calls"), ["-Pk /var/lib/docker"])            # (the folder that Docker names)
+        self.assertEqual([c for c in self.calls() if c.startswith("run ")], [])
+        self.assertEqual(self.markers_left(), [])
+
+    def test_doctor_warns_of_each_kind_of_share_that_is_mounted_and_names_where(self):
+        for kind in ("9p", "virtiofs", "cifs", "smb3", "nfs", "nfs4", "vboxsf", "vmhgfs", "fuse.vmhgfs-fuse", "prl_fs", "fuse.sshfs"):
+            with self.subTest(kind):
+                self.mounts(PLAIN_MOUNTS + "source /mnt/shared-%s %s rw 0 0\n" % (kind.replace(".", "-"), kind))
+                self.assert_one_warning(self.doctor(), "a share is mounted at /mnt/shared-%s (%s)" % (kind.replace(".", "-"), kind))
+        self.mounts(PLAIN_MOUNTS + "a /mnt/a virtiofs rw 0 0\nb /mnt/b cifs rw 0 0\n")
+        both = self.doctor()
+        self.assertEqual((both.returncode, len(self.warnings(both))), (1, 2), both.stdout)
+
+    def test_doctor_does_not_call_the_shares_fine_when_it_could_not_look(self):
+        os.remove(os.path.join(self.host, "proc", "mounts"))
+        self.assert_one_warning(self.doctor(), "could not tell whether a share is mounted")
+
+    def test_doctor_warns_of_a_machine_that_is_no_virtual_machine(self):
+        os.remove(os.path.join(self.fake, "virt"))
+        self.assert_one_warning(self.doctor(), "this is not a virtual machine: a job has the Docker socket, so it controls the whole machine")
+        self.touch("virt", "kvm\n")
+        self.touch("container", "lxc\n")
+        self.assert_one_warning(self.doctor(), "this is a container (lxc)")
+        os.remove(os.path.join(self.fake, "container"))
+        os.remove(os.path.join(self.bin, "systemd-detect-virt"))
+        if not shutil.which("systemd-detect-virt"):                                      # (a machine with systemd has the real one on the PATH too)
+            self.assert_one_warning(self.doctor(), "could not tell whether this is a virtual machine")
+
+    def test_doctor_wants_12_gb_of_memory(self):
+        for memory in ("8319438848", "11811160064"):                                     # (8 GB; 11 GiB)
+            self.touch("memory", memory + "\n")
+            self.assert_one_warning(self.doctor(), "give it at least 12 GB")
+        for memory in ("12348030976", "12570000000", "16777216000"):                      # (the limit; what a machine that was given 12 GB may report; one given 16 GB)
+            self.touch("memory", memory + "\n")
+            enough = self.doctor()
+            self.assertEqual(enough.returncode, 0, memory + enough.stdout)
+
+    def test_doctor_wants_40_gb_free_where_docker_stores_its_data(self):
+        self.touch("free", "39062499\n")                                                  # (a kilobyte of 1024 bytes less than 40 GB)
+        self.assert_one_warning(self.doctor(), "a runner and its caches need 40 GB")
+        self.touch("free", "39062500\n")
+        self.assertEqual(self.doctor().returncode, 0)
+        self.touch("df-broken")
+        self.assert_one_warning(self.doctor(), "could not tell how much disk is free where Docker stores its data (/var/lib/docker)")
+
+    def test_doctor_and_start_say_how_to_make_docker_answer(self):
+        self.touch("down")
+        for command in ("doctor", "start", "status"):
+            done = self.run_script(command, stdin=TOKEN + "\n")
+            self.assertEqual(done.returncode, 1, command)
+            self.assertIn("Docker does not answer", done.stderr)
+            self.assertIn("usermod -aG docker", done.stderr)
+            self.assertNotIn("Docker Desktop", done.stderr)
+        self.assertEqual([c for c in self.calls() if c.startswith("run ")], [])
+
+    def test_an_unraid_host_is_warned_of_and_start_refuses_it_unless_it_is_forced(self):
+        """Unraid is the system of a home server with everything on it: a job with the Docker socket would control it all. It is known by its file and by the name of its kernel's release."""
+        os.remove(os.path.join(self.fake, "virt"))
+        for sign, env in (("file", None), ("kernel", {"FAKE_RELEASE": "6.12.0-Unraid"})):
+            with self.subTest(sign):
+                marker = os.path.join(self.host, "etc", "unraid-version")
+                if sign == "file":
+                    with open(marker, "w", encoding="utf-8") as f:
+                        f.write('version="7.0.0"\n')
+                warned = self.run_script("doctor", env=env)
+                self.assertEqual(warned.returncode, 1)
+                self.assertTrue([w for w in self.warnings(warned) if "Unraid" in w], warned.stdout)
+                self.assertTrue([w for w in self.warnings(warned) if "not a virtual machine" in w], warned.stdout)
+                refused = self.run_script("start", stdin=TOKEN + "\n", env=env)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertIn("Unraid", refused.stderr)
+                self.assertIn("--force", refused.stderr)
+                self.assertNotIn("Registration token", refused.stderr)
+                self.assertEqual([c for c in self.calls() if c.startswith("run ") or c.startswith("pull ")], [])
+                self.assert_no_token_anywhere(warned, refused)
+                if sign == "file":
+                    os.remove(marker)
+        with open(os.path.join(self.host, "etc", "unraid-version"), "w", encoding="utf-8") as f:
+            f.write('version="7.0.0"\n')
+        forced = self.run_script("start", "--force", stdin=TOKEN + "\n")
+        self.assertEqual(forced.returncode, 0, forced.stdout + forced.stderr)
+        self.assert_runner_containers(1, "ants-vm")
+
+    def test_a_machine_that_is_no_unraid_host_starts_without_force(self):
+        done = self.run_script("start", stdin=TOKEN)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assert_runner_containers(1, "ants-vm")
+        self.assert_no_token_anywhere(done)
+
+    def test_status_and_the_notes_of_more_runners_say_nothing_of_docker_desktop(self):
+        started = self.run_script("start", "--count", "2", stdin=TOKEN + "\n")
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+        self.assertIn("NOTE: 2 runners compile side by side", started.stderr)
+        done = self.run_script("status")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("Docker: 10 processors and 17179869184 bytes of memory for all containers", done.stdout)
+        self.assertIn("NOTE: 2 runners are there", done.stdout)
+        self.assertNotIn("Docker Desktop", started.stdout + started.stderr + done.stdout + done.stderr)
+        self.assertEqual(self.run_script("prune").returncode, 0)
+        self.assertIn("exec ants-ci-runner-2 docker buildx prune --builder ants-builder-ants-vm-2 --max-used-space 20gb -f", self.calls())
 
 
 if __name__ == "__main__":

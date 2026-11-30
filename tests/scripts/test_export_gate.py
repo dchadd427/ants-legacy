@@ -135,7 +135,7 @@ class TheTreeAndItsPaths(Gate):
                    "hub": ["hub/app.py"], "server-libraries": ["src/ants_server/room.cpp", "include/ants_db/db.hpp", "third_party/sqlite/sqlite3.c"],
                    "server-tests": ["tests/test_server/t.cpp", "tests/test_app_server/t.cpp", "tests/suites_server.sh"], "site-folders": ["web/home/index.html", "web/site/site_hooks.js", "imgconv/convert.py", "docs/private/X.md"],
                    "private-hooks": ["cmake/private.cmake", "tools/hygiene_private.py", "tests/scripts/costs_private.py"], "private-data": ["tests/data/bot_names_blocklist.txt"],
-                   "private-tools": ["tools/changelog_to_html.py", "tools/web_without_docker.py", "tools/front_page_art/a.py", "tools/private/runner_mac.sh"]}
+                   "private-tools": ["tools/changelog_to_html.py", "tools/web_without_docker.py", "tools/front_page_art/a.py", "tools/private/ci_runner.sh"]}
         for kind, paths in samples.items():
             for path in paths:
                 with self.subTest(path):

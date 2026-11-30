@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""May a pull request be merged? Run it right before the merge (docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac").
+"""May a pull request be merged? Run it right before the merge (docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's runner").
 
 usage: merge_check.py PR [--base BRANCH] [--repo OWNER/NAME]
 

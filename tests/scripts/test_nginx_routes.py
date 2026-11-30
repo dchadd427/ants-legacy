@@ -163,7 +163,7 @@ class TheRoutesRun(unittest.TestCase):
         import map_pages_rig                                                               # the map pages of the real library, made by the tool that the image's build runs (docs/MAP_PAGES.md)
         moved = os.path.join(cls.tmp, "ants-map-pages")
         map_pages_rig.put_pages(html, moved)
-        web_log = os.path.join(cls.tmp, "web-log.sh")                                      # (a copy: nothing of the repository's own folder is mounted, only the temporary folder of the test; docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac")
+        web_log = os.path.join(cls.tmp, "web-log.sh")                                      # (a copy: nothing of the repository's own folder is mounted, only the temporary folder of the test; docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's runner")
         shutil.copyfile(os.path.join(REPO, "docker", "web-log.sh"), web_log)
         conf = os.path.join(cls.tmp, "default.conf")
         text = read(CONF)

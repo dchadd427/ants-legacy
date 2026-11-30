@@ -2,7 +2,7 @@
 # (the pull request that brings main back into home-next too), and a draft into `main`. A pull request into `main` that is not a draft gets the full checks, which hold the quick tier, so this job is
 # skipped for it. It has its own file so that a pull request into another branch reports no "Tests" and no "Web images" at all: a skipped check of that name would read as passed if the pull request
 # were moved to `main`. tests/scripts/test_ci_workflow_private.py holds the two files; the machine, the runners and what to do when a run does not start: docs/private/WORKFLOW_DEPLOY.md, "CI on the
-# maintainer's Mac". The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it). Before a merge: tools/private/merge_check.py PR --base BRANCH.
+# maintainer's runner". The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it). Before a merge: tools/private/merge_check.py PR --base BRANCH.
 #
 # Every action is pinned by the commit of its release (the release is in the comment after it; Dependabot raises the pair, .github/dependabot.yml).
 name: Quick
@@ -34,7 +34,7 @@ jobs:
   # The suites that finish in seconds, with the repository checks, and the privacy check of the export. It builds what they need.
   quick:
     name: Quick tier
-    runs-on: [self-hosted, linux, ants-mac]
+    runs-on: [self-hosted, linux, ants-ci]
     if: ${{ github.base_ref != 'main' || github.event.pull_request.draft }}
     timeout-minutes: 90
     env:

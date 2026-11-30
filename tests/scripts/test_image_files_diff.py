@@ -1205,7 +1205,7 @@ class TheCiJob(unittest.TestCase):
         self.assertIn("not one of the\n# required names", header)
         self.assertIn("    timeout-minutes: 70\n", self.job)
         self.assertIn("        timeout-minutes: 60\n", self.job, "the step's own limit ends before the job's, so that the steps that clean up still run")
-        self.assertIn("    runs-on: [self-hosted, linux, ants-mac]\n", self.job)
+        self.assertIn("    runs-on: [self-hosted, linux, ants-ci]\n", self.job)
 
     def test_the_docs_say_what_the_job_is_for_and_that_a_new_copy_line_is_a_note(self):
         """The words of the notes are the tool's own (they are in the output of tools/image_manifest.py); the page of the topic quotes them, the others point to it."""
