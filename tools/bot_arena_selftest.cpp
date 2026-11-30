@@ -771,21 +771,21 @@ void selftest_tool(SelfTest& t) {
         Options same = duel;
         same.duel = false;
         const ToolRun without = run_tool_quietly(same, dir, factory);
-        const auto number = [](const std::string& text, const std::string& start, const std::string& key) {
-            const size_t line = text.find(start);
+        const auto number = [](const std::string& printed, const std::string& start, const std::string& key) {
+            const size_t line = printed.find(start);
             if (line == std::string::npos) return -1e9;
-            const size_t end = text.find('\n', line);
-            const size_t at = text.find(" " + key + "=", line);
-            return at == std::string::npos || at > end ? -1e9 : std::atof(text.c_str() + at + key.size() + 2);
+            const size_t end = printed.find('\n', line);
+            const size_t at = printed.find(" " + key + "=", line);
+            return at == std::string::npos || at > end ? -1e9 : std::atof(printed.c_str() + at + key.size() + 2);
         };
         const double a = number(run.out, "DUEL mean seat 0", "score");
         const double lone = number(run.out, "DUEL mean seat 1", "score");
         const double c = number(run.out, "DUEL mean seat 2", "score");
         t.check(run.code == 0 && a > 0 && number(run.out, "DUEL sides", "pair_margin") == a + c - lone && run.out.find("DUEL TINY seed=") != std::string::npos,
                 "--duel: a line for each seat of the match, their means, and the margin of the pair over the lone seat");
-        const auto hash_of = [](const std::string& text) {
-            const size_t at = text.find("hash ");
-            return at == std::string::npos ? std::string("none") : text.substr(at, 21);
+        const auto hash_of = [](const std::string& printed) {
+            const size_t at = printed.find("hash ");
+            return at == std::string::npos ? std::string("none") : printed.substr(at, 21);
         };
         t.check(without.code == 0 && without.out.find("DUEL") == std::string::npos && hash_of(run.out) == hash_of(without.out) && hash_of(run.out) != "none", "... and the match is the one that runs without it");
     }
