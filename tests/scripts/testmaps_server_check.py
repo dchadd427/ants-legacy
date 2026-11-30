@@ -37,6 +37,26 @@ def free_port():
     return quick_http.free_port()
 
 
+def wait_for_start(proc, port):
+    """Waits for the end of the server's start: its answer to GET /healthz on `port`. That a port accepts says nothing: the system accepts from the moment a port listens, and the program opens its doors before
+    the rest of its start. In that time a restart has not wiped the folder yet, and a server whose test rooms are off has not closed its test door yet. Only the program's loop answers, after all of the start."""
+    end = time.monotonic() + 60
+    while time.monotonic() < end and proc.poll() is None:
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            c.request("GET", "/healthz")
+            if c.getresponse().status == 200:
+                return
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            c.close()
+        time.sleep(0.05)
+    if proc.poll() is None:
+        proc.kill()
+    raise AssertionError("the server did not start: " + proc.communicate(timeout=10)[1])
+
+
 class Server:
     def __init__(self, results, test_port=True, extra_args=(), wait_for="test"):
         self.results = results
@@ -50,17 +70,7 @@ class Server:
             self.args += ["--results-dir", results]
         self.args += list(extra_args)
         self.proc = subprocess.Popen(self.args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        wanted = self.test_port if wait_for == "test" else self.replay_port
-        for _ in range(300):
-            try:
-                socket.create_connection(("127.0.0.1", wanted), 0.2).close()
-                return
-            except OSError:
-                if self.proc.poll() is not None:
-                    break
-                time.sleep(0.05)
-        err = self.proc.communicate(timeout=10)[1] if self.proc.poll() is not None else ""
-        raise AssertionError("the server did not start: " + err)
+        wait_for_start(self.proc, self.test_port if wait_for == "test" else self.replay_port)
 
     def stop(self):
         if self.proc.poll() is None:
@@ -237,8 +247,8 @@ class TheRestartAndTheSwitches(unittest.TestCase):
     def test_without_a_folder_or_without_the_port_the_server_starts_and_test_rooms_are_off(self):
         server = Server("", wait_for="replay")                                                                              # (no results folder, no --test-maps-dir)
         try:
-            with self.assertRaises(OSError):
-                socket.create_connection(("127.0.0.1", server.test_port), 0.5).close()                                     # (the door was shut again: nothing listens)
+            with self.assertRaises(ConnectionRefusedError):                                                                # (the start is over: the door was shut again and nothing listens; a time-out would be no proof)
+                socket.create_connection(("127.0.0.1", server.test_port), 5).close()
             self.assertEqual(server.call("GET", "/maps/all", door="replay")[0], 200)                                       # (the game is up)
         finally:
             out, err = server.stop()
@@ -270,12 +280,7 @@ class TheRestartAndTheSwitches(unittest.TestCase):
             proc = subprocess.Popen([SERVER, "--maps", MAPS, "--port", "0", "--ws-port", str(ws), "--replay-port", str(replay), "--no-db", "--results-dir", os.path.join(self.work, "r3"), "--test-map-port", str(port)],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
-                for _ in range(300):
-                    try:
-                        socket.create_connection(("127.0.0.1", replay), 0.2).close()
-                        break
-                    except OSError:
-                        time.sleep(0.05)
+                wait_for_start(proc, replay)
                 self.assertIsNone(proc.poll())
             finally:
                 proc.send_signal(signal.SIGTERM)
