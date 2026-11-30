@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The CI runner of the work repository, on the maintainer's Mac: a Linux GitHub Actions runner in a Docker container on Docker Desktop (every job of .github/workflows/ci.yml says
+# The CI runner of the work repository, on the maintainer's Mac: a Linux GitHub Actions runner in a Docker container on Docker Desktop (every job of the files of .github/workflows says
 # `runs-on: [self-hosted, linux, ants-mac]`). docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's Mac", is the home of the steps and of what to do when it does not run.
 #
 #   tools/private/runner_mac.sh start [--count N]   register N runners (default 1: Docker Desktop's 8 GB fit one job at a time) and start their containers. The registration token of the repository (Settings > Actions > Runners >
@@ -269,7 +269,7 @@ cmd_doctor() {
     echo "Docker Desktop shares no folder with the runners, and has the memory."
 }
 
-# The same cut that the last step of each Docker job of the workflow makes, for the builders of the runners (each has one of its own, in its container's Docker configuration) and for Docker's own.
+# The same cut that the last step of the web job makes, for the builders of the runners (each has one of its own, in its container's Docker configuration) and for Docker's own.
 cmd_prune() {
     local name k
     need_docker

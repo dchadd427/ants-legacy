@@ -327,6 +327,8 @@ tests/scripts/costs_private.py
 tests/scripts/test_runners_private.py
 tests/scripts/test_hygiene_private.py
 tests/scripts/test_ci_workflow_private.py
+tests/scripts/break_checks.py
+tests/scripts/test_break_checks.py
 tests/scripts/test_name_letters_hub.py
 tests/scripts/test_release_tool_site.py
 tests/scripts/test_runner_mac.py

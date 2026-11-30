@@ -51,6 +51,7 @@ print_usage() {
     echo "  --list           Print the suites that the other options select (id, tier, quick or full) and exit; nothing is built or run"
     echo "  -j, --jobs N     Run up to N suites at the same time (default: the number of cores)"
     echo "  --serial         One suite at a time, its output live, as this script used to run (the same as --jobs 1)"
+    echo "  --alone ID       Suite ID (as --list prints it) runs with no other suite beside it, like an exclusive one of the table (CI: the python tests, which run side by side among themselves)"
     echo "  -v, --verbose    Make the E2E runner print a [PASS] line for every test that passes (no other suite takes the option)"
     echo "  -h, --help       Display this help message and exit"
     echo ""
@@ -74,6 +75,7 @@ LIST_ONLY=0
 CLEAN_BUILD=0
 VERBOSE=0
 JOBS=""
+ALONE=" "
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -136,6 +138,11 @@ while [ "$#" -gt 0 ]; do
             ;;
         --serial)
             JOBS=1
+            ;;
+        --alone)
+            shift
+            case "${1:-}" in ''|*[!0-9A-Za-z.]*) echo -e "${RED}--alone needs the ID of a suite${RESET}" >&2; print_usage; exit 1 ;; esac
+            ALONE="$ALONE$1 "
             ;;
         --asan)
             RUN_ASAN=1
@@ -361,7 +368,7 @@ define_suites() {
 
     # 5. repository checks (python3; no build)
     suite "5.1"    tools  1 "-"                          "Version / Changelog / README Consistency"                  "VERSION CONSISTENCY (the file VERSION against CHANGELOG.md and README.md)" 'python3 tools/check_version_consistency.py'
-    suite "5.2"    tools  1 "-"                          "Tool and Script Tests (python: tests/scripts/test_*.py)"   "TOOL AND SCRIPT TESTS (changelog pages, version tools, the generated header, this script, the release, mutation and deploy tools)" 'python3 tests/scripts/run_python_tests.py' "cost=25 weight=2"
+    suite "5.2"    tools  1 "-"                          "Tool and Script Tests (python: tests/scripts/test_*.py)"   "TOOL AND SCRIPT TESTS (changelog pages, version tools, the generated header, this script, the release, mutation and deploy tools)" 'python3 tests/scripts/run_python_tests.py ${ANTS_BREAKS_SINCE+--breaks-since="$ANTS_BREAKS_SINCE"}' "cost=25 weight=2"
     # 5.3 the lists of the export: only the work repository has export/ (the public repository's tree has none, and its quick tier has no such suite)
     if [ -f "$PROJECT_ROOT/export/classify.py" ]; then
         suite "5.3"    tools  1 "-"                          "Export Lists (every file on one list)"                     "EXPORT LISTS (every tracked file on exactly one of the two lists of export/, then the links of the tree that the export makes, then the report-only scan of the words that must not read in the public tree: export/README.md)" 'python3 export/classify.py && python3 export/check_export.py --links'
@@ -378,6 +385,15 @@ if [ -n "${ANTS_RUN_TESTS_TABLE:-}" ]; then
 else
     define_suites
 fi
+
+# --alone ID: the suite runs alone (the table's `exclusive`). An ID that no suite has is refused: a suite that was renamed would otherwise run beside the others without a word.
+for id in $ALONE; do
+    found=0
+    for ((i = 0; i < ${#SUITE_IDS[@]}; i++)); do
+        if [ "${SUITE_IDS[$i]}" = "$id" ]; then SUITE_RES[$i]="${SUITE_RES[$i]:-} exclusive"; found=1; fi
+    done
+    [ "$found" -eq 1 ] || { echo -e "${RED}--alone: no suite has the ID $id${RESET}" >&2; exit 1; }
+done
 
 # Which suites do the options select?
 SELECTED=()

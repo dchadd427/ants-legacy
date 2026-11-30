@@ -344,6 +344,19 @@ class ParallelResources(StubRunner):
         control = make("3").replace(' "exclusive"', "")
         self.assertEqual(self.run_script(["--jobs", "3"], control).returncode, 1)
 
+    def test_alone_makes_a_suite_run_with_no_other_beside_it_and_refuses_an_id_that_no_suite_has(self):
+        e = 'touch "$MARK_DIR/e.running"; sleep %s; rm "$MARK_DIR/e.running"'
+        other = 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -e "$MARK_DIR/e.running" ] && exit 1; sleep %s; done'
+        table = self.suites('suite "E.1" sim 1 "-" "Run alone" "E" \'%s\'' % (e % "0.6"), 'suite "Y" sim 1 "-" "Another" "Y" \'%s\'' % (other % "0.02"))
+        result = self.run_script(["--jobs", "3", "--alone", "E.1"], table)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        control = self.suites('suite "E.1" sim 1 "-" "Run alone" "E" \'%s\'' % (e % "3"), 'suite "Y" sim 1 "-" "Another" "Y" \'%s\'' % (other % "0.15"))
+        self.assertEqual(self.run_script(["--jobs", "3"], control).returncode, 1, "without the option they overlap")
+        for args in (["--alone", "E1"], ["--alone", "5.2"], ["--alone"], ["--alone", "E.1 Y"]):
+            result = self.run_script(args, table)
+            self.assertEqual(result.returncode, 1, args)
+            self.assertRegex(result.stdout + result.stderr, "--alone(: no suite has the ID| needs the ID)", args)
+
     def test_suites_with_the_same_lock_never_run_together(self):
         def make(hold):
             inside = 'mkdir "$MARK_DIR/inside" || exit 1; sleep %s; rmdir "$MARK_DIR/inside"' % hold

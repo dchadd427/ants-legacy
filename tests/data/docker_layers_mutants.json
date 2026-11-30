@@ -332,8 +332,8 @@
   {
    "id": "ci_job_always_compares",
    "file": ".github/workflows/ci.yml",
-   "old": "        if: steps.decide.outputs.run == 'true'\n        env:\n          PR_BASE_SHA",
-   "new": "        env:\n          PR_BASE_SHA",
+   "old": "        if: ${{ !cancelled() && steps.decide.outputs.run == 'true' }}\n",
+   "new": "        if: ${{ !cancelled() }}\n",
    "test": "python3 tests/scripts/test_image_files_diff.py",
    "expect": "test_it_runs_the_script_against_the_base_of_the_pull_request_when_a_dockerfile_or_the_check_changed"
   },
@@ -516,8 +516,8 @@
   {
    "id": "ci_image_check_continues_on_error",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-mac]\n",
-   "new": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-mac]\n    continue-on-error: true\n",
+   "old": "      - name: Did a Dockerfile or this check change?\n",
+   "new": "      - name: Did a Dockerfile or this check change?\n        continue-on-error: true\n",
    "test": "python3 tests/scripts/test_image_files_diff.py",
    "expect": "test_it_cannot_be_made_to_pass"
   },
@@ -644,10 +644,10 @@
   {
    "id": "ci_image_check_has_no_time_limit",
    "file": ".github/workflows/ci.yml",
-   "old": "    timeout-minutes: 60\n    env:\n      RUN_TAG:",
-   "new": "    env:\n      RUN_TAG:",
+   "old": "        timeout-minutes: 60\n",
+   "new": "",
    "test": "python3 tests/scripts/test_image_files_diff.py",
-   "expect": "test_it_is_not_a_required_check_and_has_a_time_limit"
+   "expect": "test_it_has_a_time_limit_of_its_own"
   },
   {
    "id": "listing_compare_passes_with_a_difference",
