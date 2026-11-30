@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 import fake_discord  # noqa: E402
@@ -70,10 +71,12 @@ class FakeRoles:
 
 
 class Rig:
-    def __init__(self, mods="", test_login=True, origin=SITE, db=None, discord=None, env=None, max_lines=10 ** 9, roles=None, member_fake=None, owner="", recheck=None, **limit_overrides):
+    def __init__(self, mods="", test_login=True, origin=SITE, db=None, discord=None, env=None, max_lines=10 ** 9, roles=None, member_fake=None, owner="", recheck=None, wall=time.time, **limit_overrides):
         """discord: a tests/scripts/fake_discord.FakeDiscord: the hub then has the real Discord login (and no test login), with the fake as its Discord. env: more settings. mods: account ids
         (comma separated) that are moderators, with no Discord (a FakeRoles; `roles` is the same as a dictionary, or a FakeRoles). member_fake: a FakeDiscord whose members hold the roles: the hub
-        then has the real hub.roles.Roles against it, with the settings that the fake knows (`recheck` seconds, for a test that cannot wait three minutes; `owner` an account that is always admin)."""
+        then has the real hub.roles.Roles against it, with the settings that the fake knows (`recheck` seconds, for a test that cannot wait three minutes; `owner` an account that is always admin).
+        wall: the hub's clock of dates, seconds since 1970 (the store's, which the visit counter takes too): a test with a fake date gives it here, so that nothing of the hub has seen the real date."""
+        self.wall = wall
         self.folder = None if db else tempfile.TemporaryDirectory()
         self.db = db or os.path.join(self.folder.name, "hub.db")
         env = dict(env or {}, ANTS_HUB_DB=self.db, ANTS_HUB_PUBLIC_URL=origin, ANTS_HUB_HOST="127.0.0.1")
@@ -105,7 +108,7 @@ class Rig:
         return self
 
     async def start(self):
-        self.store = store.Store(self.cfg.db, busy_ms=300, max_lines=self.max_lines)
+        self.store = store.Store(self.cfg.db, clock=self.wall, busy_ms=300, max_lines=self.max_lines)
         self.hub = server.Hub(self.cfg, self.store, session.make(self.cfg), Log(self.log_text), self.limits, roles=self.roles)
         return await self.hub.start("127.0.0.1", 0)
 
