@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """tools/private/ci_runner.sh, the script that starts the CI runners of this repository in Docker containers on a Linux virtual machine or, as the fallback, on a Mac (run by ./run_tests.sh --fast and by the CI).
 
-It is run here against a stand-in `docker` that records what it was asked and answers from a few files, and stand-ins for `uname` (which host it is), `systemd-detect-virt` and `df`, so that no Docker, no
+It is run here against a stand-in `docker` that records what it was asked and answers from a few files, and stand-ins for `uname` (which host it is), `systemd-detect-virt`, `df`, `findmnt` and `lsblk`, so that no Docker, no
 network, no GitHub and no machine of either kind is needed. What is held: the registration token (a secret of the person who types it) goes to one throwaway container through the environment and nowhere
 else (not an argument, not a file, not the log, not the containers that stay), with or without a final newline; a runner that is registered starts again, and an update replaces its container, without a
 token; a count, a missing Docker and a running job are refused or told; the containers have what the workflows' jobs need (the labels, the Docker socket, a work volume and a state volume of their own, the
 restart policy); the runners of the two kinds of host have names of their own, and a runner keeps its name; the image is the one that tools/private/runner/Dockerfile pins by digest, and the script and that
 file are all that a host needs; one runner is started unless more are asked for; on a Mac `doctor` finds a folder of the Mac whose files a container sees (and not a mount that merely works), removes the
-files it made to look for, and warns of less memory than the 8 GB setting gives; on Linux `doctor` warns of a mounted share, of a machine that is no virtual machine, of an Unraid host (where `start`
-refuses unless forced) and of too little memory or disk; and `prune` cuts the build caches.
+files it made to look for, and warns of less memory than the 8 GB setting gives; on Linux `doctor` warns of a mounted share, of a folder that the host offers by a 9p or virtiofs tag, of a disk that does not
+hold /, of a machine that is no virtual machine, of an Unraid host (where `start` refuses unless forced) and of too little memory or disk; on both it says that the network is not checked; `stop` and
+`update` do nothing when they are given a word that they do not know; and `prune` cuts the build caches.
 
 Nothing here is public: the exported tree has neither the script nor this test.
 """
@@ -25,6 +26,7 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SCRIPT = os.path.join(REPO, "tools", "private", "ci_runner.sh")
 TOKEN = "AAAA-not-a-real-token-BBBB"
+NOT_CHECKED = "NOT checked: what a job can reach in the local network. A job has the Docker socket, so it can mount a network share itself"
 
 # A stand-in for docker. `calls` has one line for each call (its arguments); the other files are what the script may ask about: `registered-K` (the state volume of runner K holds a
 # registration), `containers` (one name a line), `busy-NAME` (a job is running in it), `down` (Docker Desktop is not running), `memory` (the bytes of memory that Docker Desktop has), and for the mounts of
@@ -141,6 +143,23 @@ echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
 echo "/dev/vda2 102400000 1000 $(cat "$FAKE_DIR/free" 2>/dev/null || echo 97656250) 1% /"
 """
 
+# findmnt and lsblk, asked as the script asks them: the file `root-source` is what / is mounted from, `lsblk-holds` what is below it (itself down to its disks) and `lsblk-all` every device of the
+# machine. A file that is empty is an answer with nothing in it; `findmnt-broken` and `lsblk-broken` fail.
+FAKE_FINDMNT = r"""#!/usr/bin/env bash
+[ "$*" = "-nvo SOURCE /" ] || { echo "the stand-in findmnt does not know: $*" >&2; exit 99; }
+[ ! -e "$FAKE_DIR/findmnt-broken" ] || exit 1
+cat "$FAKE_DIR/root-source" 2>/dev/null || echo /dev/mapper/ubuntu--vg-ubuntu--lv
+"""
+
+FAKE_LSBLK = r"""#!/usr/bin/env bash
+[ ! -e "$FAKE_DIR/lsblk-broken" ] || { echo "lsblk: failed" >&2; exit 1; }
+case "$*" in
+    "-snro NAME,TYPE $(cat "$FAKE_DIR/root-source" 2>/dev/null || echo /dev/mapper/ubuntu--vg-ubuntu--lv)") cat "$FAKE_DIR/lsblk-holds" 2>/dev/null || printf 'ubuntu--vg-ubuntu--lv lvm\nvda3 part\nvda disk\n' ;;
+    "-dnro NAME,TYPE,SIZE") cat "$FAKE_DIR/lsblk-all" 2>/dev/null || printf 'loop0 loop 74M\nsr0 rom 1024M\nvda disk 100G\n' ;;
+    *) echo "the stand-in lsblk does not know: $*" >&2; exit 99 ;;
+esac
+"""
+
 # what /proc/mounts of a Linux machine with no share holds: none of these types is one (the pseudo file system of an NFS server and the one of rpc are none either)
 PLAIN_MOUNTS = """/dev/vda2 / ext4 rw,relatime 0 0
 proc /proc proc rw,nosuid 0 0
@@ -172,7 +191,7 @@ class Rig(unittest.TestCase):
             os.makedirs(folder)
         os.symlink("/", os.path.join(self.host, "Volumes", "Macintosh HD"))
         os.symlink(os.path.join("private", "tmp"), os.path.join(self.host, "tmp"))         # (as on a Mac)
-        for name, text in (("docker", FAKE_DOCKER), ("uname", FAKE_UNAME), ("systemd-detect-virt", FAKE_VIRT), ("df", FAKE_DF),
+        for name, text in (("docker", FAKE_DOCKER), ("uname", FAKE_UNAME), ("systemd-detect-virt", FAKE_VIRT), ("df", FAKE_DF), ("findmnt", FAKE_FINDMNT), ("lsblk", FAKE_LSBLK),
                            ("getconf", '#!/usr/bin/env bash\n[ "$*" = DARWIN_USER_TEMP_DIR ] && echo /var/folders/ab/xyz/T/\n')):
             with open(os.path.join(self.bin, name), "w", encoding="utf-8") as f:
                 f.write(text)
@@ -406,6 +425,38 @@ class TheRunnerScript(Rig):
         self.assertEqual(removals, ["rm -f " + boxes[0], "volume rm %s_state" % boxes[0]])
         self.assertEqual([c for c in self.calls() if re.search(r"\bprune\b|^buildx ", c)], [])
 
+    def test_stop_and_update_do_nothing_when_they_are_given_a_word_that_they_do_not_know(self):
+        """`stop --rmove` must not stop the runners as `stop` does, and a mistyped `update --force` must not look as if it had waited for nothing."""
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
+        for args in (("stop", "--rmove"), ("stop", "--remove", "--now"), ("stop", "now"), ("stop", ""), ("stop", "--force"), ("update", "--forse"), ("update", "--force", "now"),
+                     ("update", "--remove"), ("update", "")):
+            with self.subTest(args):
+                if os.path.exists(os.path.join(self.fake, "calls")):
+                    self.forget_calls()
+                done = self.run_script(*args)
+                self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn("%s takes %s and nothing else" % (args[0], "--remove" if args[0] == "stop" else "--force"), done.stderr)
+                self.assertEqual(self.calls(), [], "nothing of Docker's was asked for, let alone changed")
+
+    def test_removing_a_runner_whose_name_has_a_dot_matches_that_name_only(self):
+        """Docker's filter is a regular expression: without the dot escaped, the builder of `second.box` would be taken to be there when only one of `secondXbox` is."""
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n", env={"ANTS_RUNNER_NAME_PREFIX": "second.box"}).returncode, 0)
+        real, like = "buildx_buildkit_ants-builder-second.box-10", "buildx_buildkit_ants-builder-secondXbox-10"
+        with open(os.path.join(self.fake, "containers"), "a", encoding="utf-8") as f:
+            f.write(like + "\n")
+        self.touch("volumes", like + "_state\n")
+        self.forget_calls()
+        done = self.run_script("stop", "--remove")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([c for c in self.calls() if (c.startswith("rm ") or c.startswith("volume rm ")) and "buildx_buildkit" in c], [])
+        self.assertEqual(self.run_script("start", stdin=TOKEN + "\n", env={"ANTS_RUNNER_NAME_PREFIX": "second.box"}).returncode, 0)
+        with open(os.path.join(self.fake, "containers"), "a", encoding="utf-8") as f:
+            f.write(real + "\n")
+        self.touch("volumes", like + "_state\n" + real + "_state\n")
+        self.forget_calls()
+        self.assertEqual(self.run_script("stop", "--remove").returncode, 0)
+        self.assertEqual([c for c in self.calls() if (c.startswith("rm ") or c.startswith("volume rm ")) and "buildx_buildkit" in c], ["rm -f " + real, "volume rm %s_state" % real])
+
     def test_status_says_which_runner_has_a_job_and_expects_one_runner(self):
         self.assertEqual(self.run_script("start", stdin=TOKEN + "\n").returncode, 0)
         self.touch("busy-ants-ci-runner-1")
@@ -453,6 +504,7 @@ class TheRunnerScript(Rig):
         for path in self.SHARED_FOLDERS:
             self.assertIn("ok: %s is not shared" % path, done.stdout)
         self.assertNotIn("WARNING", done.stdout)
+        self.assertIn(NOT_CHECKED, done.stdout)
         probes = self.probes()
         self.assertEqual(len(probes), 5)
         for line, mount, target in zip(probes, self.SHARED_FOLDERS, (r"/x/someone/Library", r"/x/Macintosh HD", r"/x/tmp/ants-doctor\.\w+", r"/x/ants-doctor\.\w+", r"/x/ab/xyz/T/ants-doctor\.\w+")):
@@ -648,9 +700,11 @@ class TheRunnerScriptOnALinuxMachine(Rig):
         done = self.doctor()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.warnings(done), [])
-        for needle in ("ok: this is a virtual machine (kvm)", "ok: no share of the host or of another machine is mounted", "ok: 17179869184 bytes of memory",
-                       "ok: 100000000000 bytes free where Docker stores its data (/var/lib/docker)", "A virtual machine with no share mounted"):
+        for needle in ("ok: this is a virtual machine (kvm)", "ok: no share of the host or of another machine is mounted", "ok: no folder of the host is offered by a 9p or virtiofs tag",
+                       "ok: no disk but the one that holds /", "ok: 17179869184 bytes of memory", "ok: 100000000000 bytes free where Docker stores its data (/var/lib/docker)",
+                       "A virtual machine with no share mounted or offered by a tag and no other disk"):
             self.assertIn(needle, done.stdout)
+        self.assertIn(NOT_CHECKED, done.stdout)
         self.assertEqual(self.lines_of("df-calls"), ["-Pk /var/lib/docker"])            # (the folder that Docker names)
         self.assertEqual([c for c in self.calls() if c.startswith("run ")], [])
         self.assertEqual(self.markers_left(), [])
@@ -663,6 +717,65 @@ class TheRunnerScriptOnALinuxMachine(Rig):
         self.mounts(PLAIN_MOUNTS + "a /mnt/a virtiofs rw 0 0\nb /mnt/b cifs rw 0 0\n")
         both = self.doctor()
         self.assertEqual((both.returncode, len(self.warnings(both))), (1, 2), both.stdout)
+
+    def tag(self, folder, name, text):
+        folder = os.path.join(self.host, *folder.split("/"))
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(text)
+
+    def test_doctor_warns_of_a_folder_that_the_host_offers_by_a_tag_although_nothing_is_mounted(self):
+        """A share that is attached to the virtual machine and not mounted is in no line of /proc/mounts, and a job, which is root, can mount it. (The 9p driver ends its tag with a zero byte.)"""
+        self.tag("sys/bus/virtio/drivers/9pnet_virtio/virtio3", "mount_tag", b"hostshare\0")
+        self.assert_one_warning(self.doctor(), "the host offers this machine a folder, 9p hostshare: a job can mount it")
+        shutil.rmtree(os.path.join(self.host, "sys"))
+        self.tag("sys/fs/virtiofs/0", "tag", b"appdata\n")
+        self.assert_one_warning(self.doctor(), "the host offers this machine a folder, virtiofs appdata: ")
+        self.tag("sys/bus/virtio/drivers/9pnet_virtio/virtio3", "mount_tag", b"hostshare\0")
+        self.tag("sys/bus/virtio/drivers/9pnet_virtio/virtio4", "mount_tag", b"second\0")
+        every = self.doctor()
+        self.assertEqual(every.returncode, 1)
+        self.assertEqual([w.split("a folder, ")[1].split(":")[0] for w in self.warnings(every)], ["9p hostshare", "9p second", "virtiofs appdata"])
+
+    def test_doctor_warns_of_a_tag_that_it_cannot_read(self):
+        os.makedirs(os.path.join(self.host, "sys", "fs", "virtiofs", "0", "tag"))          # (a folder where the file would be: it cannot be read as one)
+        self.assert_one_warning(self.doctor(), "virtiofs (a tag that cannot be read)")
+
+    def test_a_driver_with_no_device_and_no_folder_at_all_are_no_tag(self):
+        os.makedirs(os.path.join(self.host, "sys", "bus", "virtio", "drivers", "9pnet_virtio"))
+        os.makedirs(os.path.join(self.host, "sys", "fs", "virtiofs"))
+        done = self.doctor()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_doctor_warns_of_every_disk_that_does_not_hold_the_root(self):
+        self.touch("lsblk-all", "vda disk 100G\nvdb disk 2T\nsda disk 931.5G\nvda1 part 1G\n")
+        done = self.doctor()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual([w.split("is attached, ")[1].split(":")[0] for w in self.warnings(done)], ["vdb (2T)", "sda (931.5G)"])
+        self.touch("lsblk-all", "vda disk 100G\nvdaa disk 2T\n")                              # (a name that begins like the root's disk is another disk)
+        self.assert_one_warning(self.doctor(), "a disk that does not hold / is attached, vdaa (2T)")
+
+    def test_every_disk_under_a_root_that_spans_two_holds_it_and_memory_loops_and_drives_are_no_disks(self):
+        self.touch("lsblk-holds", "vg-root lvm\nvda3 part\nvda disk\nvg-root lvm\nvdb1 part\nvdb disk\n")
+        self.touch("lsblk-all", "vda disk 50G\nvdb disk 50G\nzram0 disk 8G\nloop0 loop 74M\nsr0 rom 1024M\n")
+        done = self.doctor()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_doctor_does_not_call_the_disks_fine_when_it_could_not_look(self):
+        for name, text in (("findmnt-broken", ""), ("lsblk-broken", ""), ("root-source", ""), ("lsblk-holds", ""), ("lsblk-holds", "overlay lvm\n"), ("lsblk-all", "")):
+            with self.subTest("%s %r" % (name, text)):
+                self.touch(name, text)
+                self.assert_one_warning(self.doctor(), "could not tell which disks this machine has beside the one that holds /")
+                os.remove(os.path.join(self.fake, name))
+        os.remove(os.path.join(self.bin, "findmnt"))
+        if not shutil.which("findmnt"):
+            self.assert_one_warning(self.doctor(), "could not tell which disks")
+
+    def test_doctor_says_that_the_network_is_not_checked_after_a_no_too(self):
+        os.remove(os.path.join(self.fake, "virt"))
+        done = self.doctor()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(NOT_CHECKED, done.stdout)
 
     def test_doctor_does_not_call_the_shares_fine_when_it_could_not_look(self):
         os.remove(os.path.join(self.host, "proc", "mounts"))

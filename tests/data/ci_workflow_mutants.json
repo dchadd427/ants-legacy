@@ -1380,10 +1380,10 @@
   {
    "id": "a_run_by_hand_records_too",
    "file": ".github/workflows/ci.yml",
-   "old": "      - name: Record what this run tests\n        if: ${{ github.event_name == 'pull_request' }}\n        env:\n          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: |\n          read -r merged base head rest <<< \"$(git rev-list --parents -n 1 HEAD)\"\n          [ -n \"$head\" ] && [ -z \"$rest\" ] && [ \"$head\" = \"$PR_HEAD_SHA\" ] || { echo \"the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA\"; exit 1; }\n          echo \"::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base\"\n\n      # The cache of the images",
+   "old": "      - name: Record what this run tests\n        if: ${{ github.event_name == 'pull_request' }}\n        env:\n          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}\n        run: |\n          read -r merged base head rest <<< \"$(git rev-list --parents -n 1 HEAD)\"\n          [ -n \"$head\" ] && [ -z \"$rest\" ] && [ \"$head\" = \"$PR_HEAD_SHA\" ] || { echo \"the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA\"; exit 1; }\n          echo \"::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF\"\n\n      # The cache of the images",
    "new": "      # The cache of the images",
    "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
-   "expect": "test_both_required_jobs_record_it"
+   "expect": "test_every_required_job_records_it"
   },
   {
    "id": "remove_keeps_the_builder",
@@ -1496,6 +1496,14 @@
    "new": "[ -e \"$HOST_ROOT/etc/unraid-version\" ]",
    "test": "python3 tests/scripts/test_ci_runner.py",
    "expect": "test_an_unraid_host_is_warned_of_and_start_refuses_it_unless_it_is_forced"
+  },
+  {
+   "id": "the_quick_tier_does_not_say_which_base_it_tested",
+   "file": ".github/workflows/quick.yml",
+   "old": "          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}\n",
+   "new": "          PR_BASE_REF: ${{ github.base_ref }}\n",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_every_required_job_records_it"
   }
  ]
 }

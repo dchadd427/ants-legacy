@@ -2,7 +2,8 @@
 # (the pull request that brings main back into home-next too), and a draft into `main`. A pull request into `main` that is not a draft gets the full checks, which hold the quick tier, so this job is
 # skipped for it. It has its own file so that a pull request into another branch reports no "Tests" and no "Web images" at all: a skipped check of that name would read as passed if the pull request
 # were moved to `main`. tests/scripts/test_ci_workflow_private.py holds the two files; the machine, the runners and what to do when a run does not start: docs/private/WORKFLOW_DEPLOY.md, "CI on the
-# maintainer's runner". The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it). Before a merge: tools/private/merge_check.py PR --base BRANCH.
+# maintainer's runner". The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it). Before a merge: tools/private/merge_check.py PR --base BRANCH,
+# which reads what the job records of itself (the step "Record what this run tests").
 #
 # Every action is pinned by the commit of its release (the release is in the comment after it; Dependabot raises the pair, .github/dependabot.yml).
 name: Quick
@@ -48,6 +49,19 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # What this run tests, as in ci.yml: for which pull request and which base branch it was made (a run's list of pull requests is made when it is asked for, and a new base starts no run, so
+      # nothing else says it). tools/private/merge_check.py --base reads this note back from the job (an annotation): a run of another pull request with the same head, or one made while the pull
+      # request had another base, does not count.
+      - name: Record what this run tests
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          read -r merged base head rest <<< "$(git rev-list --parents -n 1 HEAD)"
+          [ -n "$head" ] && [ -z "$rest" ] && [ "$head" = "$PR_HEAD_SHA" ] || { echo "the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA"; exit 1; }
+          echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF"
 
       # The default generator, as ./run_tests.sh configures: a test of the build files (tests/scripts/test_cmake_version.py) reads the ones that the Makefile generator writes
       - name: Install CMake, SDL2, SDL2_ttf, ccache, PyYAML, Pillow, NumPy

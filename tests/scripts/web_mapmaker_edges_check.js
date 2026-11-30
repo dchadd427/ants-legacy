@@ -395,7 +395,8 @@ function sameBytesChecks() {
 function stepSpeedChecks() {
     // a 512 x 512 map, a brush of 9 dragged 115 cells along the middle: each move is the stroke's own step (the ring, the plan and, when a piece is new, the dictionary). One move's time can be many times
     // its work (the clock counts every thread of the process, a collection of garbage too, and a busy machine slows a stretch of it), so the stroke is made in PASSES passes, each on a fresh map, and a
-    // move is held to the smallest of its times: what hits one pass drops out, a move that the code makes slow is slow in every pass.
+    // move is held to the smallest of its times: what hits one pass drops out, a move that the code makes slow is slow in every pass. Passes 2 and 3 run with the code warm, so the limit on the
+    // worst move is that much tighter than one pass could have: 20 ms.
     const n = 512, PASSES = 3;
     [[476, 'water'], [439, 'mud']].forEach(([tile, what]) => {
         let least = null, ed = null;
@@ -420,7 +421,7 @@ function stepSpeedChecks() {
         equal(done, Array(PASSES).fill(done[0]), 'every pass of the ' + what + ' stroke does the same work: it leaves the same bytes');
         const sorted = least.slice().sort((x, y) => x - y), median = sorted[sorted.length >> 1], worst = sorted[sorted.length - 1];
         console.log('    a stroke of ' + what + ' on a 512 x 512 map, brush 9: ' + least.length + ' moves, each the best of ' + PASSES + ' passes, median ' + median.toFixed(2) + ' ms, worst ' + worst.toFixed(2) + ' ms');
-        check(median < 5 && worst < 60, 'a move of a ' + what + ' stroke on a 512 x 512 map costs a few milliseconds at the most (median ' + median.toFixed(2) + ', worst ' + worst.toFixed(2) + ')');
+        check(median < 5 && worst < 20, 'a move of a ' + what + ' stroke on a 512 x 512 map costs a few milliseconds at the most (median ' + median.toFixed(2) + ', worst ' + worst.toFixed(2) + ')');
         equal(unnamed(ed.file).length, 0, 'and the 512 x 512 map has no unnamed piece');
     });
 }

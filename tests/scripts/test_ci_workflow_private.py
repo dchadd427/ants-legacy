@@ -435,21 +435,26 @@ class TheCaches(unittest.TestCase):
 
 
 class TheRecordForTheMergeCheck(unittest.TestCase):
-    """tools/private/merge_check.py reads what each of the two required jobs says that it tests; what the step prints, run on a real merge, is held by tests/scripts/test_merge_check.py."""
+    """tools/private/merge_check.py reads what each of the three required jobs says that it tests; what the step prints, run on a real merge, is held by tests/scripts/test_merge_check.py."""
 
     STEP = "Record what this run tests"
 
-    def test_both_required_jobs_record_it_right_after_the_checkout_before_any_code_of_the_pull_request_runs(self):
-        for job in ("tests", "web"):
-            steps = FULL.steps_of(job)
+    def test_every_required_job_records_it_right_after_the_checkout_before_any_code_of_the_pull_request_runs(self):
+        for workflow, job in ((FULL, "tests"), (FULL, "web"), (QUICK, "quick")):
+            steps = workflow.steps_of(job)
             self.assertTrue(steps[0][0].lstrip().startswith("- uses: actions/checkout@"), job)
             self.assertEqual(steps[1][0], "      - name: " + self.STEP, job)
             step = "\n".join(l for l in steps[1] if not l.lstrip().startswith("#"))
-            self.assertIn("        if: ${{ github.event_name == 'pull_request' }}\n", step, "a run by hand has no merge to record, and the check takes none of it")
-            self.assertIn("          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n", step)
-        for job in FULL.job_ids():
-            block = "\n".join(code_lines(FULL, job))
-            self.assertNotRegex(block, r"(?m)^          ref:", "%s: a checkout of another ref than the run's own would not be the merge" % job)
+            if workflow is FULL:
+                self.assertIn("        if: ${{ github.event_name == 'pull_request' }}\n", step, "a run by hand has no merge to record, and the check takes none of it")
+            else:
+                self.assertNotRegex(step, r"(?m)^        if:", "every run of the quick tier is a pull request's")
+            self.assertIn("          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n"
+                          "          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}\n", step)
+        for workflow in WORKFLOWS:
+            for job in workflow.job_ids():
+                block = "\n".join(code_lines(workflow, job))
+                self.assertNotRegex(block, r"(?m)^          ref:", "%s: a checkout of another ref than the run's own would not be the merge" % job)
 
     def test_the_names_that_the_check_asks_for_are_the_names_of_the_jobs_and_files(self):
         self.assertEqual(merge_check.FULL, ("ci.yml", ("Tests", "Web images")))
@@ -457,7 +462,8 @@ class TheRecordForTheMergeCheck(unittest.TestCase):
         self.assertEqual(merge_check.IMAGE_CHECK, IMAGE_CHECK)
         self.assertEqual(tuple(merge_check.QUICK[1] + merge_check.FULL[1]), REQUIRED)
         self.assertIn('REPO_URL="${ANTS_RUNNER_REPO:-https://github.com/%s}"' % merge_check.REPOSITORY, read(os.path.join(REPO, "tools", "private", "ci_runner.sh")))
-        self.assertIn("title=%s::" % merge_check.RECORD_TITLE, FULL.text)
+        for workflow in WORKFLOWS:
+            self.assertIn("title=%s::" % merge_check.RECORD_TITLE, workflow.text)
 
 
 class TheImageJob(unittest.TestCase):

@@ -12,8 +12,10 @@
 #   tools/private/ci_runner.sh doctor               check this host for what a runner must not have and what it needs (below); exit 1 if anything is wrong
 #   tools/private/ci_runner.sh prune                cut the build cache of the runners' builders and of Docker's own to 20 GB each (ANTS_RUNNER_CACHE_CAP), and say what Docker holds (not the compiler cache)
 #
-# `doctor` on Linux: Docker answers; the machine is a virtual machine (systemd-detect-virt), and no Unraid host; no share of the host or of another machine is mounted (/proc/mounts); at least
-# 12 GB of memory, and 40 GB of free disk where Docker stores its data. On a Mac: no container sees a file of the Mac in the folders that Docker Desktop shares by default, and Docker Desktop has 8 GB.
+# `doctor` on Linux: Docker answers; the machine is a virtual machine (systemd-detect-virt), and no Unraid host; no share of the host or of another machine is mounted (/proc/mounts); no folder of the
+# host is offered to it by a tag that is not mounted (9p, virtiofs; /sys); it has no disk but the ones that hold / (lsblk); at least 12 GB of memory, and 40 GB of free disk where Docker stores its data.
+# On a Mac: no container sees a file of the Mac in the folders that Docker Desktop shares by default, and Docker Desktop has 8 GB. On neither is the network checked: what a job reaches in the local
+# network is the network's to limit, and a job, which has the Docker socket, can mount a network share itself.
 #
 # Each runner is a container `ants-ci-runner-K` of the image that the file runner/Dockerfile beside this script pins by tag and digest (myoung34/github-runner: Ubuntu 24.04, as the jobs'
 # `ubuntu-latest` was; the Docker CLI, buildx and compose are in it; the pin names the image's index, so each host takes the build for its own processor) with
@@ -56,6 +58,7 @@ MIN_MEMORY_LINUX=12348030976            # (bytes, 11.5 GiB: a machine that was g
 MIN_FREE_DISK=40000000000               # (Linux; bytes: 40 GB)
 # the types in /proc/mounts of a folder that the host of a virtual machine, or another machine, shares with this one
 SHARE_TYPES="9p|virtiofs|cifs|smb3|nfs|nfs4|vboxsf|vmhgfs|fuse[.]vmhgfs-fuse|prl_fs|fuse[.]sshfs"
+NOT_CHECKED="NOT checked: what a job can reach in the local network. A job has the Docker socket, so it can mount a network share itself: only the network around this machine can stop it."
 COUNT=1
 TOKEN=""
 MARKER_TMP=""                           # (the files that `doctor` makes on the Mac to look for, and removes: in /private/tmp and in the user's temporary folder under /var/folders)
@@ -185,11 +188,17 @@ cmd_start() {
 }
 
 cmd_update() {
-    local name k runner
+    local name k runner force=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --force) force=1; shift ;;
+            *) die "update takes --force and nothing else, not $1" ;;
+        esac
+    done
     need_docker
     [ -n "$(names)" ] || die "there is no runner: start one first"
     for name in $(names); do
-        if busy "$name" && [ "${1:-}" != "--force" ]; then die "$name is running a job: wait for it, or pass --force"; fi
+        if busy "$name" && [ -z "$force" ]; then die "$name is running a job: wait for it, or pass --force"; fi
     done
     docker pull "$IMAGE" >/dev/null
     for name in $(names); do
@@ -204,19 +213,25 @@ cmd_update() {
 # The builder of the runner named $1, removed by the names that Docker's host knows it by (the builder's own configuration is inside the runner's container, which `update` replaces and `stop` stops): the
 # container of BuildKit and its volume, which holds the cache.
 remove_builder() {
-    local node="buildx_buildkit_ants-builder-${1}0"
-    if [ -n "$(docker ps -a --filter "name=^${node}\$" --format '{{.Names}}')" ]; then
+    local node="buildx_buildkit_ants-builder-${1}0" exact
+    exact="$(printf '%s' "$node" | sed 's/[.]/\\./g')"          # (Docker's filter is a regular expression, in which a dot of a runner's name would stand for any character)
+    if [ -n "$(docker ps -a --filter "name=^${exact}\$" --format '{{.Names}}')" ]; then
         docker rm -f "$node" >/dev/null || echo "$node: could not be removed" >&2
     fi
-    if [ -n "$(docker volume ls -q --filter "name=^${node}_state\$")" ]; then
+    if [ -n "$(docker volume ls -q --filter "name=^${exact}_state\$")" ]; then
         docker volume rm "${node}_state" >/dev/null || echo "${node}_state: could not be removed" >&2
     fi
 }
 
 cmd_stop() {
     local name k runner remove=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --remove) remove=1; shift ;;
+            *) die "stop takes --remove and nothing else, not $1" ;;
+        esac
+    done
     need_docker
-    [ "${1:-}" != "--remove" ] || remove=1
     [ -n "$(names)" ] || { echo "there is no runner container"; return 0; }
     for name in $(names); do
         k="${name#"${PREFIX}-"}"
@@ -332,13 +347,37 @@ doctor_mac() {
     else
         echo "ok: $memory bytes of memory (8 GB fits one runner)"
     fi
+    echo "$NOT_CHECKED"
     [ "$bad" = 0 ] || return 1
     echo "Docker Desktop shares no folder with the runners, and has the memory."
 }
 
+# The tags under which the host of a virtual machine offers it a folder, mounted or not (a job, which is root here, can mount any of them): of 9p in the folder of its driver, of virtiofs in its own.
+offered_tags() {
+    local file tag kind
+    for file in "$HOST_ROOT"/sys/bus/virtio/drivers/9pnet_virtio/*/mount_tag "$HOST_ROOT"/sys/fs/virtiofs/*/tag; do
+        [ -e "$file" ] || continue                 # (a pattern that matched nothing stays as it is written)
+        case "$file" in */mount_tag) kind=9p ;; *) kind=virtiofs ;; esac
+        if tag="$(tr -d '\000\n' < "$file" 2>/dev/null)" && [ -n "$tag" ]; then
+            printf '%s %s\n' "$kind" "$tag"
+        else
+            printf '%s (a tag that cannot be read)\n' "$kind"
+        fi
+    done
+}
+
+# Every disk of the machine that does not hold /, a line each (its name and size); fails when it cannot be told. A disk of zram is memory, not a disk that was attached.
+other_disks() {
+    local root own all
+    root="$(findmnt -nvo SOURCE / 2>/dev/null)" && [ -n "$root" ] || return 1
+    own="$(lsblk -snro NAME,TYPE "$root" 2>/dev/null | awk '$2 == "disk" { printf "%s ", $1 }')" && [ -n "$own" ] || return 1
+    all="$(lsblk -dnro NAME,TYPE,SIZE 2>/dev/null)" && [ -n "$all" ] || return 1
+    awk -v own="$own" 'BEGIN { count = split(own, names, " "); for (i = 1; i <= count; i++) holds[names[i]] = 1 } $2 == "disk" && $1 !~ /^zram/ && !($1 in holds) { print $1 " (" $3 ")" }' <<<"$all"
+}
+
 # A job has the Docker socket, which is root on this machine: so it must be a virtual machine that holds nothing else and has no folder of its host or of another machine.
 doctor_linux() {
-    local bad=0 kind shares line memory dir free
+    local bad=0 kind shares line memory dir free tags disks
     if is_unraid; then
         echo "WARNING: this is an Unraid host: a job has the Docker socket, so it controls the whole server and everything on its disks (\`start\` refuses here without --force)"
         bad=1
@@ -368,6 +407,26 @@ doctor_linux() {
         echo "WARNING: could not tell whether a share is mounted: /proc/mounts cannot be read"
         bad=1
     fi
+    tags="$(offered_tags)"
+    if [ -z "$tags" ]; then
+        echo "ok: no folder of the host is offered by a 9p or virtiofs tag"
+    else
+        while IFS= read -r line; do
+            echo "WARNING: the host offers this machine a folder, $line: a job can mount it and read or change everything in it (take it out of the virtual machine's settings)"
+        done <<<"$tags"
+        bad=1
+    fi
+    if ! disks="$(other_disks)"; then
+        echo "WARNING: could not tell which disks this machine has beside the one that holds / (findmnt and lsblk)"
+        bad=1
+    elif [ -z "$disks" ]; then
+        echo "ok: no disk but the one that holds /"
+    else
+        while IFS= read -r line; do
+            echo "WARNING: a disk that does not hold / is attached, $line: a job can mount it and read or change everything on it (take it out of the virtual machine's settings, unless it was made for the runner alone and is empty)"
+        done <<<"$disks"
+        bad=1
+    fi
     memory="$(docker info --format '{{.MemTotal}}')"
     if [ "$memory" -lt "$MIN_MEMORY_LINUX" ]; then
         echo "WARNING: this machine has $memory bytes of memory; give it at least 12 GB"
@@ -389,8 +448,9 @@ doctor_linux() {
                 echo "ok: $((free * 1024)) bytes free where Docker stores its data ($dir)"
             fi ;;
     esac
+    echo "$NOT_CHECKED"
     [ "$bad" = 0 ] || return 1
-    echo "A virtual machine with no share mounted, and the memory and the free disk that a runner needs."
+    echo "A virtual machine with no share mounted or offered by a tag and no other disk, and the memory and the free disk that a runner needs."
 }
 
 cmd_doctor() {

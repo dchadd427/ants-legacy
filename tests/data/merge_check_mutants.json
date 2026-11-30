@@ -1,5 +1,5 @@
 {
- "note": "Mutants of tools/private/merge_check.py, which says whether a pull request may be merged (and of the step of ci.yml that records what a run tests): each breaks one condition of the yes, and tests/scripts/test_merge_check.py must notice. No build: python3 tools/mutate.py tests/data/merge_check_mutants.json --keep-going, from the repository folder. Every mutant must be caught.",
+ "note": "Mutants of tools/private/merge_check.py, which says whether a pull request may be merged (and of the step of the workflows that records what a run tests): each breaks one condition of the yes, and tests/scripts/test_merge_check.py must notice. No build: python3 tools/mutate.py tests/data/merge_check_mutants.json --keep-going, from the repository folder. Every mutant must be caught.",
  "mutants": [
   {
    "id": "a_closed_pull_request",
@@ -52,16 +52,16 @@
   {
    "id": "skipped_is_a_pass",
    "file": "tools/private/merge_check.py",
-   "old": "if job[\"conclusion\"] != \"success\":",
-   "new": "if job[\"conclusion\"] not in (\"success\", \"skipped\"):",
+   "old": "        if job[\"conclusion\"] != \"success\":\n            return \"the job concluded",
+   "new": "        if job[\"conclusion\"] not in (\"success\", \"skipped\"):\n            return \"the job concluded",
    "test": "python3 -m unittest tests.scripts.test_merge_check",
    "expect": "test_a_check_that_is_skipped_cancelled_failed_or_still_running"
   },
   {
    "id": "cancelled_is_a_pass",
    "file": "tools/private/merge_check.py",
-   "old": "if job[\"conclusion\"] != \"success\":",
-   "new": "if job[\"conclusion\"] not in (\"success\", \"cancelled\"):",
+   "old": "        if job[\"conclusion\"] != \"success\":\n            return \"the job concluded",
+   "new": "        if job[\"conclusion\"] not in (\"success\", \"cancelled\"):\n            return \"the job concluded",
    "test": "python3 -m unittest tests.scripts.test_merge_check",
    "expect": "test_a_check_that_is_skipped_cancelled_failed_or_still_running"
   },
@@ -84,8 +84,8 @@
   {
    "id": "only_the_first_job_of_a_name",
    "file": "tools/private/merge_check.py",
-   "old": "for job in found:\n        if job[\"status\"]",
-   "new": "for job in found[:1]:\n        if job[\"status\"]",
+   "old": "    for job in found:\n        if job[\"status\"] != \"completed\":\n            return",
+   "new": "    for job in found[:1]:\n        if job[\"status\"] != \"completed\":\n            return",
    "test": "python3 -m unittest tests.scripts.test_merge_check",
    "expect": "test_a_check_that_is_missing"
   },
@@ -100,8 +100,8 @@
   {
    "id": "main_may_have_moved",
    "file": "tools/private/merge_check.py",
-   "old": "if found.group(3) != main:",
-   "new": "if not found.group(3):",
+   "old": "if main is not None and found.group(3) != main:",
+   "new": "if main is not None and not found.group(3):",
    "test": "python3 -m unittest tests.scripts.test_merge_check",
    "expect": "test_main_that_moved_after_the_run"
   },
@@ -124,8 +124,8 @@
   {
    "id": "no_record_is_a_pass",
    "file": "tools/private/merge_check.py",
-   "old": "return \"the run did not record what it tested (the step \\\"Record what this run tests\\\" of ci.yml): run it again from a new push\"",
-   "new": "return None",
+   "old": "why = why or record_problem(record, number, head, base, main)",
+   "new": "why = record and record_problem(record, number, head, base, main)",
    "test": "python3 -m unittest tests.scripts.test_merge_check",
    "expect": "test_the_record_that_is_missing_doubled"
   },
@@ -172,8 +172,8 @@
   {
    "id": "the_skipped_run_of_the_other_pull_request_hides_the_quick_tier",
    "file": "tools/private/merge_check.py",
-   "old": "            if not skipped:\n",
-   "new": "            if True:\n",
+   "old": "            if any(j[\"conclusion\"] == \"skipped\" for j in mine):\n",
+   "new": "            if False:\n",
    "test": "python3 -m unittest tests.scripts.test_merge_check",
    "expect": "test_the_skipped_run_of_a_second_pull_request"
   },
@@ -194,20 +194,148 @@
    "expect": "test_it_says_yes"
   },
   {
-   "id": "the_image_check_is_silent",
-   "file": "tools/private/merge_check.py",
-   "old": "if job[\"name\"] == IMAGE_CHECK and (",
-   "new": "if job[\"name\"] == \"\" and (",
-   "test": "python3 -m unittest tests.scripts.test_merge_check",
-   "expect": "test_a_red_or_unfinished_image_check"
-  },
-  {
    "id": "the_record_names_the_commit_that_was_merged",
    "file": ".github/workflows/ci.yml",
-   "old": "          fetch-depth: 0\n          persist-credentials: false\n\n      # What this run tests: the checkout of a pull request is the merge of the commit that `main` was at when the run started into the pull request's head. tools/private/merge_check.py reads this note\n      # back from the job (an annotation) and refuses a merge when `main` or the head has moved since. (The event's own `base.sha` is not that commit: it is not renewed when `main` moves.)\n      - name: Record what this run tests\n        if: ${{ github.event_name == 'pull_request' }}\n        env:\n          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: |\n          read -r merged base head rest <<< \"$(git rev-list --parents -n 1 HEAD)\"\n          [ -n \"$head\" ] && [ -z \"$rest\" ] && [ \"$head\" = \"$PR_HEAD_SHA\" ] || { echo \"the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA\"; exit 1; }\n          echo \"::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base\"\n\n      # python3-yaml",
-   "new": "          fetch-depth: 0\n          persist-credentials: false\n\n      - name: Record what this run tests\n        if: ${{ github.event_name == 'pull_request' }}\n        env:\n          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n        run: |\n          read -r merged base head rest <<< \"$(git rev-list --parents -n 1 HEAD)\"\n          [ -n \"$head\" ] && [ -z \"$rest\" ] && [ \"$head\" = \"$PR_HEAD_SHA\" ] || { echo \"the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA\"; exit 1; }\n          echo \"::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$merged\"\n\n      # python3-yaml",
+   "old": "          echo \"::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF\"\n\n      # python3-yaml",
+   "new": "          echo \"::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$merged ref=$PR_BASE_REF\"\n\n      # python3-yaml",
    "test": "python3 -m unittest tests.scripts.test_merge_check",
-   "expect": "test_both_jobs_write_the_record_that_the_script_reads"
+   "expect": "test_every_job_writes_the_record_that_the_script_reads"
+  },
+  {
+   "id": "an_unfinished_image_check_is_a_pass",
+   "file": "tools/private/merge_check.py",
+   "old": "        if job[\"status\"] != \"completed\":\n            reasons.append(",
+   "new": "        if job[\"status\"] != \"completed\":\n            continue\n            reasons.append(",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_one_that_has_not_finished_or_did_not_conclude_success"
+  },
+  {
+   "id": "a_cancelled_image_check_is_a_pass",
+   "file": "tools/private/merge_check.py",
+   "old": "        elif job[\"conclusion\"] != \"success\":\n            reasons.append(",
+   "new": "        elif job[\"conclusion\"] not in (\"success\", \"cancelled\"):\n            reasons.append(",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_one_that_has_not_finished_or_did_not_conclude_success"
+  },
+  {
+   "id": "a_missing_image_check_is_a_pass",
+   "file": "tools/private/merge_check.py",
+   "old": "    if not found:\n        return [\"\\\"%s\\\": %s (run %d)\" % (IMAGE_CHECK,",
+   "new": "    if not found:\n        return [], []\n        return [\"\\\"%s\\\": %s (run %d)\" % (IMAGE_CHECK,",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_a_run_that_does_not_have_it"
+  },
+  {
+   "id": "a_red_image_check_needs_no_reader",
+   "file": "tools/private/merge_check.py",
+   "old": "elif job[\"conclusion\"] == \"failure\" and difference_read:",
+   "new": "elif job[\"conclusion\"] == \"failure\":",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_a_red_one_is_refused_until_a_person_says"
+  },
+  {
+   "id": "the_word_that_it_was_read_passes_any_end",
+   "file": "tools/private/merge_check.py",
+   "old": "elif job[\"conclusion\"] == \"failure\" and difference_read:",
+   "new": "elif difference_read:",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_one_that_has_not_finished_or_did_not_conclude_success"
+  },
+  {
+   "id": "the_image_check_is_not_asked_for",
+   "file": "tools/private/merge_check.py",
+   "old": "        reasons += image_reasons\n",
+   "new": "",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "TheImageCheck"
+  },
+  {
+   "id": "the_record_of_another_base",
+   "file": "tools/private/merge_check.py",
+   "old": "if found.group(4) != base:",
+   "new": "if not found.group(4):",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_a_run_that_was_made_while_the_pull_request_had_another_base"
+  },
+  {
+   "id": "the_run_of_another_pull_request_is_not_passed_over",
+   "file": "tools/private/merge_check.py",
+   "old": "            if read and all(",
+   "new": "            if False and all(",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_it_neither_hides_nor_replaces"
+  },
+  {
+   "id": "a_run_with_no_record_is_passed_over",
+   "file": "tools/private/merge_check.py",
+   "old": "all(record is not None and int(record.group(1)) != number for record, _ in read.values())",
+   "new": "all(record is None or int(record.group(1)) != number for record, _ in read.values())",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_a_record_that_is_missing_doubled_unreadable"
+  },
+  {
+   "id": "no_note_for_a_change_of_the_checks",
+   "file": "tools/private/merge_check.py",
+   "old": "    if guards:\n        notes.append(",
+   "new": "    if not guards:\n        notes.append(",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_every_file_of_the_checks_gets_the_note"
+  },
+  {
+   "id": "the_workflows_are_not_guarded",
+   "file": "tools/private/merge_check.py",
+   "old": "if p in GUARD_FILES or p.startswith(GUARD_FOLDERS)))",
+   "new": "if p in GUARD_FILES))",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_every_file_of_the_checks_gets_the_note"
+  },
+  {
+   "id": "the_script_itself_is_not_guarded",
+   "file": "tools/private/merge_check.py",
+   "old": "\"tools/private/merge_check.py\", \"tests/suites_server.sh\"",
+   "new": "\"tests/suites_server.sh\"",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_every_file_of_the_checks_gets_the_note"
+  },
+  {
+   "id": "a_moved_file_is_not_seen",
+   "file": "tools/private/merge_check.py",
+   "old": " + ([entry[\"previous_filename\"]] if entry.get(\"previous_filename\") else [])",
+   "new": "",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_a_file_that_was_moved_away"
+  },
+  {
+   "id": "only_the_first_page_of_the_files",
+   "file": "tools/private/merge_check.py",
+   "old": "        if len(found) < 100:\n            break\n",
+   "new": "        break\n",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_the_second_page_of_the_files_is_read"
+  },
+  {
+   "id": "a_cut_list_of_files_is_not_said",
+   "file": "tools/private/merge_check.py",
+   "old": "    if not whole:\n",
+   "new": "    if not whole and whole:\n",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_a_list_of_files_that_is_not_whole_is_said"
+  },
+  {
+   "id": "a_file_name_writes_its_own_lines",
+   "file": "tools/private/merge_check.py",
+   "old": "% \", \".join(printable(p) for p in guards))",
+   "new": "% \", \".join(guards))",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_a_name_of_a_file_cannot_write_a_line"
+  },
+  {
+   "id": "the_quick_tier_records_another_name_of_a_base",
+   "file": ".github/workflows/quick.yml",
+   "old": "      - name: Record what this run tests\n        env:\n          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}",
+   "new": "      - name: Record what this run tests\n        env:\n          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          PR_BASE_REF: ${{ github.event.pull_request.head.ref }}",
+   "test": "python3 -m unittest tests.scripts.test_merge_check",
+   "expect": "test_the_name_of_the_base_is_the_pull_requests"
   }
  ]
 }

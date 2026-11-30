@@ -5,7 +5,8 @@
 # or not, gets the quick tier of .github/workflows/quick.yml, which has no name of these two: a pull request into another branch reports neither. A release is merged only when both say *success* on
 # its last commit: a check that is skipped or missing is not a pass (a pull request that is moved to `main` after its last push has neither: push to it, or make it a draft and mark it ready).
 # GitHub's page does not show which commit of `main` a run merged the pull request into, and shows the green names of a run by hand like any other: tools/private/merge_check.py says whether a pull
-# request may be merged. For it, each of the two jobs records what it tests (the step "Record what this run tests").
+# request may be merged. For it, each of the two jobs records what it tests and for which pull request and base (the step "Record what this run tests"); it refuses a merge too while the image check
+# has not succeeded (a red one: only with --image-difference-read, which says that a person has read it).
 # The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it: the branch protection of a private repository needs a paid plan; until then the
 # person who merges reads them). What to do, and what to do when it does not run: docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's runner"; tests/scripts/test_ci_workflow_private.py holds
 # this file and quick.yml to what they promise. The five-platform workflow (export/overlay/.github/workflows/ci.yml) is the public repository's, where the platforms are free; the macOS and Windows
@@ -80,10 +81,11 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           read -r merged base head rest <<< "$(git rev-list --parents -n 1 HEAD)"
           [ -n "$head" ] && [ -z "$rest" ] && [ "$head" = "$PR_HEAD_SHA" ] || { echo "the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA"; exit 1; }
-          echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base"
+          echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF"
 
       # python3-yaml: the tests of the workflows read them with PyYAML (their checks are skipped without it, and a test fails on these machines when it is missing)
       # python3-pil, python3-numpy: the tests of the pictures, the HUD art, the image converter and the 3D ant models run their real decoders (a machine without them skips those tests)
@@ -158,10 +160,11 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           read -r merged base head rest <<< "$(git rev-list --parents -n 1 HEAD)"
           [ -n "$head" ] && [ -z "$rest" ] && [ "$head" = "$PR_HEAD_SHA" ] || { echo "the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA"; exit 1; }
-          echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base"
+          echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF"
 
       # The cache of the images is the runner's own builder: a container of the host's Docker, with a volume of its own, that is made once and found again by every later run. It keeps the layers and
       # the BuildKit cache mounts of the Dockerfiles (their ccache), so no cache is exported to a folder and none goes through GitHub's cache: that would only be a second copy of what the builder
