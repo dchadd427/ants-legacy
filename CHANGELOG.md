@@ -29,7 +29,7 @@ Work that is not released yet is written in the same template under a heading th
 ## Next
 
 **For players:**
-- A computer player that brings food or stolen loot near its hill, where it stops while nobody is going in, now sends it in after about 2 seconds instead of 45.
+- A computer player that brings food or stolen loot near its hill, where it stops while nobody is going in, now sends it in within a few seconds (longer for easier computer players) instead of up to 45.
 
 **Fixes:**
 - A computer player no longer thinks it is stuck, and gives up its raids for minutes, after clicking quickly or again and again on an ant that cannot move.

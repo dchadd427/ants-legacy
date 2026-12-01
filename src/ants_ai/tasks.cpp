@@ -409,8 +409,7 @@ void HarvestTask::step(TaskContext& c) {
         if (hill.present) {
             rescue_tile_ = hill.entrance;                                                   // (a refused click onto it stops the rescue, whoever gave it: the aid of a hit carrier too)
             for (const AntView& a : v.mine()) {
-                const bool pooled = in_pool_type(a.type, v.default_ant_type()) || (params_.bank_quiet && a.type == sim::AntType::Thief);
-                if (!pooled || !a.idle() || !(a.holding || a.carried_points > 0)) continue;
+                if (!in_pool_type(a.type, v.default_ant_type()) || !a.idle() || !(a.holding || a.carried_points > 0)) continue;
                 idle_carriers.push_back(&a);
                 queued += far_from_hill(hill, a.tile, params_.ring_tiles) ? 0u : 1u;
             }
@@ -423,11 +422,16 @@ void HarvestTask::step(TaskContext& c) {
         // stirs it: 12 to 24 workers on one hill scored up to 10 percent less with rescues than without)
         const bool saturated = idle_carriers.size() >= params_.rescue_max_carriers;
         const bool refused = now < rescue_blocked_until_;                                   // the controller refused a click onto the entrance lately: it is not tried again before the time is up
+        // an ant that another task holds with a high rank (a fight, a stand), or the island guard, gets no early click: it is left to the clock
+        const auto held_elsewhere = [&](uint32_t ant) {
+            const TaskId owner = c.ledger.owner(ant);
+            return owner != kNoTask && owner != id() && (owner == params_.quiet_skip || c.ledger.rank(owner) > params_.quiet_max_rank);
+        };
         for (const AntView* a : idle_carriers) {
             if (saturated || refused) break;
             const uint64_t since = stuck_now[a->id];
             // far from the hill, with nobody queueing at the gate, an idle carrier cannot be waiting for its turn
-            const bool far_alone = far_from_hill(hill, a->tile, params_.ring_tiles) && queued == 0;
+            const bool far_alone = far_from_hill(hill, a->tile, params_.ring_tiles) && queued == 0 && !held_elsewhere(a->id);
             const uint64_t need = far_alone ? params_.rescue_far_ticks : params_.rescue_after_ticks;
             if (now < since + need || v.has_pending_path(a->id)) continue;
             const auto last = rescued_.find(a->id);
@@ -440,9 +444,7 @@ void HarvestTask::step(TaskContext& c) {
         if (params_.bank_quiet && home.empty() && !saturated && !refused && now >= quiet_next_) {
             const AntView* longest = nullptr;
             for (const AntView* a : idle_carriers) {
-                if (now < std::max(stuck_now[a->id], gate_used_at_) + params_.rescue_far_ticks || v.has_pending_path(a->id)) continue;
-                const TaskId owner = c.ledger.owner(a->id);
-                if (owner != kNoTask && owner != id() && (owner == params_.quiet_skip || c.ledger.rank(owner) > params_.quiet_max_rank)) continue;
+                if (now < std::max(stuck_now[a->id], gate_used_at_) + params_.rescue_far_ticks || v.has_pending_path(a->id) || held_elsewhere(a->id)) continue;
                 const auto last = rescued_.find(a->id);
                 if (last != rescued_.end() && now < last->second + params_.rescue_cooldown_ticks) continue;
                 if (longest == nullptr || stuck_now[a->id] < stuck_now[longest->id]) longest = a;

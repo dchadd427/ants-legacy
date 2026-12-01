@@ -173,10 +173,10 @@ public:
         bool cantgo_aware{false};            // true (the standard bot: LevelPlan::cantgo_aware): a carrier that no walk joins to the hill (a ring of fire walls, a pocket) is not sent home; the worker bot keeps sending it
         int32_t ring_tiles{4};               // "far from the hill" is more than this many tiles from the 4 x 4 mound (the queue stands within 3 with up to 8 ants on a hill)
         /// The standard bot's quick bank (docs/BOT_UNSTUCK.md, "Loot and food that wait"): while NOBODY USES THE GATE (no own ant in the hill's enter clip or on the entrance, no carrier walking near the mound) an
-        /// idle carrier is in no queue, so it is sent in after rescue_far_ticks, a loaded Thief included whatever extra_types says; one click at a time. false (the worker bot): the clock alone, as above.
+        /// idle carrier is in no queue, so it is sent in after rescue_far_ticks; one click at a time. false (the worker bot): the clock alone, as above.
         bool bank_quiet{false};
         int32_t gate_near_tiles{8};          // ... a carrier that walks within this many tiles of the mound is on its way to the gate
-        uint8_t quiet_max_rank{4};           // ... an ant that a task of a higher rank holds (a fight, a heal, a gate goal, a stand) is left to the clock
+        uint8_t quiet_max_rank{4};           // ... an ant that a task of a higher rank holds (a fight, a heal, a gate goal, a stand) is left to the clock: no click after rescue_far_ticks, not for a lone far carrier either
         TaskId quiet_skip{kNoTask};          // ... and so is one that this task holds (the island guard: it decides whether the ant walks over a bridge)
         /// Ants of these types (bit t = AntType t) join the pool besides the level's default type: a typed ant harvests like a worker (a Combat Ant punches the enemy that comes within
         /// two tiles of its way as well), so the standard bot lets its Fire and Bomber ants harvest between their jobs. 0 (the worker bot): the default type only.

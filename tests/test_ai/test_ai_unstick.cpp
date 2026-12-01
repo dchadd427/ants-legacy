@@ -15,6 +15,7 @@
 //           away under the rules number 14, and is sent home when a walk opens; under the rules before 14, with the rule off, or below Hard it stays
 //   AI57.11 clicks that are no loop of the bot's do not make it think that it is stuck (two volleys, a walled-in carrier that is clicked again and again), and an order loop still does
 //   AI57.12 loot and food that wait by the hill while nobody uses the gate are banked within seconds; a gate that is in use is left to its queue and no crowd is clicked at once
+//   AI57.13 an ant that the island guard (or a task of a high rank) holds is left to the 45 s clock, near the mound and far from it, with the bot's own economy and with the fallback's
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -78,7 +79,7 @@ struct Deaf {
         p.repeat_window = 1200;
         return p;
     }
-    explicit Deaf(sim::SimulationEngine& s) : sim(s), map(s), bot(plan()) {
+    explicit Deaf(sim::SimulationEngine& s, const LevelPlan& played = plan()) : sim(s), map(s), bot(played) {
         bot.start(BotContext{0, profile_for(Level::Hard), 1, &map});
         look();
     }
@@ -106,7 +107,7 @@ struct Banker {
     Profile profile{profile_for(Level::Medium)};
     HarvestTask harvest;
     std::vector<std::pair<uint64_t, Command>> sent;
-    explicit Banker(sim::SimulationEngine& s) : sim(s), map(s), harvest(1, params()) {}
+    explicit Banker(sim::SimulationEngine& s, const HarvestTask::Params& played = params()) : sim(s), map(s), harvest(1, played) {}
     static HarvestTask::Params params() {
         HarvestTask::Params p;
         p.bank_quiet = true;
@@ -884,7 +885,7 @@ void run_unstick_tests() {
                     rig.tick();
                     if (sim.get_player_score(0) >= 50) banked = sim.current_tick();
                 }
-                ASSERT_TRUE(banked != 0 && banked <= 300);                                            // (15 s with the walk and the enter clip; the wait alone was 45 s)
+                ASSERT_TRUE(banked != 0 && banked <= 300);                                            // (15 s with the walk and the enter clip)
             }
         }
         const auto carriers = [](sim::SimulationEngine& world, int n) {
@@ -933,6 +934,50 @@ void run_unstick_tests() {
             ASSERT_TRUE(banker.ledger.claim(held, 7));
             banker.run(400);
             ASSERT_TRUE(banker.sent.empty());
+        }
+    } TEST_END();
+
+    TEST_CASE("AI57.13 An Ant That The Island Guard Holds Is Left To The 45 s Clock, Near The Mound And Far From It, With The Bot's Own Economy And With The Fallback's; A Task Of A High Rank Holds It The Same Way") {
+        for (const bool fallback : {false, true}) {
+            // the harvest as the whole bot plays it: its own economy (Medium: no gate task, the economy looks after the carriers), or the one that a stall puts it into
+            HarvestTask::Params played;
+            uint8_t guard_rank = 0;
+            {
+                sim::SimulationEngine sim;
+                empty_field(sim, 39);
+                const uint32_t ant = sim.spawn_unit(0, sim::AntType::Worker, TileCoord{20, 20});
+                Deaf deaf(sim, fallback ? Deaf::plan() : peace_plan(Level::Medium));
+                for (uint64_t t = 1300; fallback && t < 2000 && !deaf.bot.in_fallback(); t += 20) {
+                    deaf.run_to(t);
+                    deaf.send(command_of(CommandType::GroupMove, 0, {ant}, 30, 30));
+                }
+                deaf.run_to(sim.current_tick() + 4);
+                ASSERT_EQ(deaf.bot.in_fallback(), fallback);
+                played = deaf.bot.harvest().params();
+                guard_rank = deaf.bot.ledger().rank(StandardBot::kIslands);
+            }
+            ASSERT_TRUE(played.rescue && played.bank_quiet);
+            ASSERT_TRUE(guard_rank == 3 && guard_rank <= played.quiet_max_rank);                    // (the premise: the rank alone would not protect the guard's ant)
+            for (const int32_t x : {9, 30}) {                                                      // on the ring of the gate; far from the mound with nobody queueing (the 40-tick click)
+                for (const int holder : {0, 1, 2}) {                                               // nobody; the island guard; a task of a high rank
+                    sim::SimulationEngine sim;
+                    empty_field(sim, 40);
+                    const uint32_t carrier = sim.spawn_unit(0, sim::AntType::Worker, TileCoord{x, x});
+                    sim.get_unit(carrier).pick_up_food(1, 25);
+                    Banker banker(sim, played);
+                    const TaskId task = holder == 1 ? StandardBot::kIslands : TaskId{7};
+                    banker.ledger.set_rank(task, holder == 1 ? guard_rank : uint8_t{6});
+                    if (holder != 0) ASSERT_TRUE(banker.ledger.claim(carrier, task));
+                    banker.run(880);
+                    if (holder == 0) {
+                        ASSERT_TRUE(!banker.sent.empty() && banker.sent.front().first <= 80);       // (the premise: an ant that nobody holds is clicked at once)
+                        continue;
+                    }
+                    ASSERT_TRUE(banker.sent.empty());
+                    banker.run(120);
+                    ASSERT_TRUE(!banker.sent.empty() && banker.sent.front().first >= 900);          // (the clock still helps it)
+                }
+            }
         }
     } TEST_END();
 }
