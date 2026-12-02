@@ -1259,7 +1259,8 @@
   let lastTs = performance.now(), fpsAccum = 0, fpsFrames = 0;
   let lowFpsStreak = 0, highFpsStreak = 0;
   function frame(ts) {
-    const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) * 0.001));
+    const rawDt = Math.max(0.001, (ts - lastTs) * 0.001);
+    const dt = Math.min(0.05, rawDt);
     lastTs = ts;
     updateCamera(dt);
     updateSimulation(dt);
@@ -1288,8 +1289,10 @@
       });
     }
 
-    fpsAccum += dt;
-    fpsFrames++;
+    if (rawDt < 1.0) {
+      fpsAccum += rawDt;
+      fpsFrames++;
+    }
     if (fpsAccum >= 0.5) {
       const fps = Math.round(fpsFrames / fpsAccum);
       const fpsText = `${fps} fps`;
