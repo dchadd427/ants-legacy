@@ -49,7 +49,7 @@ class Stages:
                 self.names[step.stage] = step.words[2] if len(step.words) >= 3 and step.words[1].upper() == "AS" else str(step.stage)
 
     def stage(self, name):
-        return [s for s in self.steps if self.names[s.stage] == name]
+        return [s for s in self.steps if self.names.get(s.stage) == name]
 
     @staticmethod
     def copies(steps):
@@ -99,15 +99,28 @@ class TheWebImage(unittest.TestCase):
         self.assertEqual(len(hits), 2, "one compile with the stubs and one link with the real files")
         return hits[nth]
 
-    def test_the_stages_are_the_warm_one_the_builder_and_the_runner_in_that_order(self):
-        self.assertEqual([self.docker.names[i] for i in sorted(self.docker.names)], ["emsdk-warm", "builder", "ant-models-env", "ant-models", "runner"])
+    def test_the_stages_are_the_two_compiler_images_the_warm_one_the_builder_the_3d_models_and_the_runner_in_that_order(self):
+        self.assertEqual([self.docker.names[i] for i in sorted(self.docker.names)], ["emsdk-amd64", "emsdk-arm64", "emsdk-warm", "builder", "ant-models-env", "ant-models", "runner"])
         self.assertEqual(self.builder[0].words[0], "emsdk-warm", "the builder starts from the stage that has Emscripten's libraries")
-        self.assertRegex(self.warm[0].words[0], r"^emscripten/emsdk:\d+\.\d+\.\d+(@sha256:[0-9a-f]{64})?$")
         self.assertNotIn("python3-numpy", self.warm[1].text, "the Emscripten warm stage stays untouched by the 3D models stage")
         self.assertNotIn("python3-pil", self.warm[1].text, "the Emscripten warm stage stays untouched by the 3D models stage")
         self.assertRegex(self.ant_models_env[0].words[0], r"^debian:\d+-slim@sha256:[0-9a-f]{64}$")
         self.assertEqual(self.ant_models[0].words[0], "ant-models-env", "the 3D models stage starts from its own small environment stage")
         self.assertRegex(self.runner[0].words[0], r"^nginx:alpine(@sha256:[0-9a-f]{64})?$")
+
+    def test_the_compiler_image_is_the_same_release_for_each_processor_pinned_by_two_digests_and_the_warm_stage_takes_the_one_of_the_machine_that_builds(self):
+        """An arm64 machine (an Apple-silicon Mac) and an x86-64 one (the host of the site) each need an image of Emscripten of their own to compile without emulation: the same release of both. The tag of the
+        arm64 image has `-arm64` after the release (the registry has no one tag for both), and the stage `emsdk-warm` picks by TARGETARCH, which BuildKit sets from the platform of the build."""
+        first = [s for s in self.docker.steps if s.stage < 0]
+        self.assertEqual([(s.op, s.text.strip()) for s in first], [("ARG", "TARGETARCH")])
+        amd64, arm64 = self.docker.stage("emsdk-amd64"), self.docker.stage("emsdk-arm64")
+        self.assertEqual((len(amd64), len(arm64)), (1, 1), "a stage that only names an image")
+        one = re.fullmatch(r"emscripten/emsdk:(\d+\.\d+\.\d+)@(sha256:[0-9a-f]{64})", amd64[0].words[0])
+        two = re.fullmatch(r"emscripten/emsdk:(\d+\.\d+\.\d+)-arm64@(sha256:[0-9a-f]{64})", arm64[0].words[0])
+        self.assertTrue(one and two, (amd64[0].words, arm64[0].words))
+        self.assertEqual(one.group(1), two.group(1), "the same release of Emscripten on both processors: the games that they compile must not differ by the compiler")
+        self.assertNotEqual(one.group(2), two.group(2), "two images: the digest of one cannot be the other's")
+        self.assertEqual(self.warm[0].words, ["emsdk-${TARGETARCH}", "AS", "emsdk-warm"])
 
     def test_the_warm_stage_depends_on_the_version_and_one_program_only(self):
         self.assertEqual(self.docker.copies(self.warm), [(["docker/emsdk_warm.cpp"], "/warm/emsdk_warm.cpp")])
@@ -200,6 +213,8 @@ class TheWebImage(unittest.TestCase):
     def test_no_build_argument_and_no_page_is_known_before_the_link(self):
         link = self.compile_index(1)
         for step in self.docker.steps[:self.docker.steps.index(self.builder[link])]:
+            if step.stage < 0:
+                continue                                                           # (the argument that stands before the first FROM only chooses the compiler's image: it is in no layer)
             self.assertNotEqual(step.op, "ARG", "an ARG before the link would put the build argument in the compile layers")
         for step in self.builder[:link]:
             self.assertNotIn("ANTS_BUILD_ID", step.text)

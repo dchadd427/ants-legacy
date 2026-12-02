@@ -1,48 +1,44 @@
-# Continuous integration: every pull request, every push to main, and every manual run is built and tested on Windows (MSVC), macOS (Apple clang) and Linux (GCC),
-# and the web image (Emscripten, the beta site's Docker build) and the game server's image are built once. main is protected: it takes a change only through a pull request whose five
-# checks pass, and these five checks are the jobs "Linux (GCC)", "macOS (Apple clang)", "Windows (MSVC 2022)", "Windows (MSVC 2026)" and "Web (Emscripten, Docker image)": rename or split
-# none of them without changing the branch protection in the same release (tests/scripts/test_ci_workflow.py keeps the names). What runs where is listed in docs/TESTING.md ("Continuous
-# Integration"); the tiers of tests and the release procedure: docs/WORKFLOW.md.
+# The full checks of the work repository: Linux only, on the maintainer's own runner. They run once for each release: for a pull request into `main` that is not a draft (a draft that is marked ready starts
+# them: `ready_for_review`) and for a run by hand (`gh workflow run ci.yml --ref BRANCH`, for a risky change: the protocol, the rules, fairness). Two checks: "Tests" (the game is built once, with
+# warnings as errors, and every test of the tree runs once: ./run_tests.sh, the one table of every suite) and "Web images" (the Docker images and their checks); and one job that is not one of the
+# required names, "Image files unchanged by a Dockerfile change" (a person reads it when it is red). Every other pull request, a draft
+# or not, gets the quick tier of .github/workflows/quick.yml, which has no name of these two: a pull request into another branch reports neither. A release is merged only when both say *success* on
+# its last commit: a check that is skipped or missing is not a pass (a pull request that is moved to `main` after its last push has neither: push to it, or make it a draft and mark it ready).
+# GitHub's page does not show which commit of `main` a run merged the pull request into, and shows the green names of a run by hand like any other: tools/private/merge_check.py says whether a pull
+# request may be merged. For it, each of the two jobs records what it tests and for which pull request and base (the step "Record what this run tests"); it refuses a merge too while the image check
+# has not succeeded (a red one: only with --image-difference-read, which says that a person has read it).
+# The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it: the branch protection of a private repository needs a paid plan; until then the
+# person who merges reads them). What to do, and what to do when it does not run: docs/private/WORKFLOW_DEPLOY.md, "CI on the maintainer's runner"; tests/scripts/test_ci_workflow_private.py holds
+# this file and quick.yml to what they promise. The five-platform workflow (export/overlay/.github/workflows/ci.yml) is the public repository's, where the platforms are free; the macOS and Windows
+# builds of the private code run nowhere.
 #
-# The Linux and macOS work is shared between jobs that run side by side (the tests, not the build, take the time), behind the same two names:
-#   - `linux_tests` and `macos_tests` build and test. Each is a matrix of legs: ctest in parts (Linux), the tool self-tests and the script suites, the python tests (in slices on Linux, the
-#     groups that depend on the system on macOS: tests/scripts/run_python_tests.py). Every leg builds what it needs from the compiler cache (about a minute).
-#   - `linux`, `macos`, `windows_2022`, `windows_2026` and `web` are small jobs that carry the required names. Each looks at the result of the jobs behind it and at the job `changes`, and it
-#     passes only when `changes` succeeded and every job behind it passed, or (macOS and the two Windows names only) when `changes` said that the change needs none of them and they were skipped.
-#     They run whatever the legs did (`if: always()`), because a job whose needs failed would otherwise be skipped, and a skipped job counts as passing for a required check: the explicit test is what
-#     keeps a failed leg, a cancelled one, or a job that failed to decide, from passing. `windows_tests` is one matrix of four legs behind the two names (MSVC 2022 and MSVC 2026, each in two
-#     halves, see the job), so a failed Windows leg turns both names red; `web_image` and `web_stack` are the two legs behind the Web name (the web image and its checks; the game server and hub
-#     images and the stack files), which run side by side.
-#   - `changes`, the first job, decides for a pull request (never for a push or a manual run) whether the change is of documents, web pages and page tests only, apart from the few files that the C++ tests
-#     and the macOS script suite read (tools/ci_light.sh; the rules are in docs/WORKFLOW.md). It judges the change against the base branch of the pull request (not against main), and a run starts again
-#     when a pull request is edited (`edited`: a new base branch is one of the edits), so that the decision is made for the base that the pull request has now. Then `macos_tests` and `windows_tests` are
-#     skipped (their small jobs say so and pass); Linux and the web legs run in full for every change. If `changes` itself fails, none of the five names passes.
+# There is one runner, so the jobs (and every other run's) take turns: on a Linux virtual machine of its own with 16 GB, or, as the fallback, in the 8 GB that Docker Desktop is given on a Mac
+# (what was measured, on the Mac only: the page above). The runner shares the
+# host's Docker (the socket is mounted into it), so every image, container and volume that the web job makes carries the number of its run and the name of its job (`RUN_TAG`: a re-run or a second
+# runner, if one is started, does not meet them) and is removed by a step that names exactly what the job makes, and a container is reached by its address on Docker's network, never by a published
+# port (a port is published on the host, not in the runner). Caches live on the runner's machine, not in GitHub's cache (with no run for a push, an entry of it could be read only by the pull request that made
+# it, so that every release would compile from nothing): the compiler cache in a folder of the runner's work volume, outside the checkout (CCACHE_DIR, with a size cap), and the layers and cache
+# mounts of the images in the runner's own builder (`ants-builder-` and the runner's name), which lives from run to run. The last step of each job that builds images cuts the build cache to
+# 20 GB, so that the machine's disk does not fill up.
 #
-# The suites are the ones run_tests.sh runs (a test compares the two lists): ctest runs every test program that the CMake project registers (assets, simulation, network, server, bots,
-# application), then the self-tests of the four tools (map_sweep, bot_arena, replay_tool, lvl_tool; bot_watch and gen_food_footprints are only built, so that no change breaks them unseen; on Linux and macOS also a sweep of Community-Maps, checked by tools/community_maps.py), the opaque-box E2E runner and, where bash and python3 exist (macOS, Linux), the two script suites
-# (start_game.sh --dry-run; ants_server with headless clients, its six parts, five at a time) and the repository checks (the version and changelog consistency check and the python
-# tests of tests/scripts). The web legs also build the game server's image and the hub's. There is no sanitizer job (AddressSanitizer and UBSan: ./run_tests.sh
-# --asan, locally) and the browser-based checks are opt-in (docs/TESTING.md).
+# Every action is pinned by the commit of its release (the release is in the comment after it; Dependabot raises the pair, .github/dependabot.yml).
 #
-# CI does not deploy: the site follows main through the host's own automatic update (docs/private/WORKFLOW_DEPLOY.md, "Deploy").
-#
-# The job `export_dry_run` is the one that is not a leg of the five names: it makes the tree that the public repository gets (export/dry_run.sh) and builds and tests it, so that a change of this repository that breaks that tree fails here (docs/private/WORKFLOW_DEPLOY.md, "The dry run of the export"). It is not a required check. The workflow that the work repository will keep on the day it is made private is staged in export/cutover/ci.yml.
+# CI does not deploy: the site follows main through the host's own automatic update (docs/private/WORKFLOW_DEPLOY.md, "Deploy"). There is no deploy job here, no secret and no repository variable.
 name: CI
 
 on:
   pull_request:
-    # the default types, and `edited` (a pull request that gets another base branch is judged again; so is one whose title or text is edited, which costs a run and is never less checked)
-    types: [opened, synchronize, reopened, edited]
-  push:
     branches: [main]
+    # the default types, and `ready_for_review` (a draft that is marked ready gets the full checks). Not `edited`: a new title or text of the pull request would cancel a run that takes an hour
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
-# One run per pull request (or branch, for a push or a manual run): a newer push cancels the run of the older one. Two pull requests of one branch do not cancel each other.
+# One run per pull request (or branch, for a run by hand): a newer push cancels the run of the older one.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-# The token is read-only, and every checkout keeps no credentials (`persist-credentials: false`): no job pushes, and the code of a pull request runs in them (tests/scripts/test_ci_workflow.py).
+# The token is read-only, and every checkout keeps no credentials (`persist-credentials: false`): no job pushes, and the code of a pull request runs in them (tests/scripts/test_ci_workflow_private.py).
 permissions:
   contents: read
 
@@ -50,574 +46,158 @@ env:
   # The tests choose SDL's dummy drivers themselves; this is for the game binary that the script suites start (no window, no sound card on a runner).
   SDL_VIDEODRIVER: dummy
   SDL_AUDIODRIVER: dummy
-  CTEST_OUTPUT_ON_FAILURE: "1"
-  # How the Linux legs share ctest (names of tests, as regular expressions; the times are those of a run of the whole of ctest, in seconds): test_engine_lookups takes 530 and decides the time of a
-  # leg that has it, so it runs alone; the next legs take the five tests that take 160 to 290 seconds, and every other test (test_server, test_network_app and the 95 that are short: a new test lands
-  # here, and a name that matches nothing is an error because of --no-tests=error).
-  CTEST_ALONE: "^test_engine_lookups$"
-  CTEST_LONG: "^(test_ai|test_ai_part2|test_lockstep|test_ai_worker|test_engine_copy)$"
-  # How the two Windows legs of each compiler share ctest (the times are those of a run of the whole of ctest on a Windows runner, in seconds): test_ai_part2 takes 620 and decides the time of the
-  # leg that has it; that leg takes the eight tests that take 90 to 620 seconds (together 2,070), and the other one takes every other test (test_engine_lookups, 550, and the 120 that are short: a new
-  # test lands there, which has the room, and a name that matches nothing is an error because of --no-tests=error), the tool self-tests and the E2E runner.
-  CTEST_WINDOWS_LONG: "^(test_ai|test_ai_part2|test_lockstep|test_network_app|test_server|test_app_integration|test_replay_app|test_ai_worker)$"
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  changes:
-    name: Which checks does this change need?
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      light: ${{ steps.decide.outputs.light }}
+  # Every test of the tree, once. ./run_tests.sh is the table of every suite (the test programs, the tool self-tests and the sweep of Community-Maps, the E2E runner, the start script's suite, the server's
+  # script suites and checks, the python tests of every file, the version check and the lists of the export), so a test that is added to the table is run here without a change of this file
+  # (tests/scripts/test_ci_workflow_private.py holds the table to every test that CMake registers). Four suites at a time (as the legs of the older layout ran ctest on the runner), and
+  # the python tests alone (--alone 5.2: they run eight processes side by side, and the suites that wait for a clock must not wait for a busy machine).
+  tests:
+    name: Tests
+    runs-on: [self-hosted, linux, ants-ci]
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 150
+    env:
+      # The compiler cache of both workflows: a folder of the runner's work volume (tools/private/ci_runner.sh mounts it at /_work), outside the checkout, so that a clean checkout keeps it; ccache
+      # keeps it under its cap by itself
+      CCACHE_DIR: /_work/_ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
-      # The whole history, for the merge base of a pull request and its base. Nothing is pushed from here: the checkout keeps no credentials.
-      - uses: actions/checkout@v7
+      # The history, for the base that the classes that break the code on purpose compare with (tests/scripts/break_checks.py)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      # The decision and every changed file are printed. The commit ids and the name of the base branch come through the environment; no other text of the pull request (title, head branch, body) is read by this job, and the base name is only compared with a literal, never evaluated or printed by the script. The change is judged
-      # against the base of the pull request (the commit that its base branch is at in this run: an `edited` run, which a new base branch starts, has the new one). A pull request into main is always full (the script compares BASE_REF with the literal main and prints nothing of it).
-      - name: Light checks or all of them?
-        id: decide
+      # What this run tests: the checkout of a pull request is the merge of the commit that `main` was at when the run started into the pull request's head. tools/private/merge_check.py reads this note
+      # back from the job (an annotation) and refuses a merge when `main` or the head has moved since. (The event's own `base.sha` is not that commit: it is not renewed when `main` moves.)
+      - name: Record what this run tests
+        if: ${{ github.event_name == 'pull_request' }}
         env:
-          EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash tools/ci_light.sh
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          read -r merged base head rest <<< "$(git rev-list --parents -n 1 HEAD)"
+          [ -n "$head" ] && [ -z "$rest" ] && [ "$head" = "$PR_HEAD_SHA" ] || { echo "the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA"; exit 1; }
+          echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF"
 
-  linux_tests:
-    name: Linux tests (${{ matrix.name }})
-    # pinned: the compiler under the required check changes only with this file (the default image has GCC 15 now, which the code also builds with)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        # The legs are chosen so that none takes much longer than the longest test or group (docs/TESTING.md has the times): ctest in three parts, the tool self-tests with the E2E runner and the
-        # script suites, and the python tests in three slices (`run_python_tests.py --shard`; the three groups of the page tests that take minutes each are in different slices). Every leg builds
-        # everything: with the compiler cache that is about a minute, and the python tests use some built programs (bot_arena, ants_server), which they skip when they are not there.
-        include:
-          - id: ctest-lookups
-            name: "ctest: test_engine_lookups alone"
-            part: ctest-lookups
-          - id: ctest-long
-            name: "ctest: the next longest tests"
-            part: ctest-long
-          - id: ctest-rest
-            name: "ctest: all the other tests"
-            part: ctest-rest
-          - id: scripts
-            name: "tool self-tests, E2E runner, script suites"
-            part: scripts
-          - id: python-1
-            name: "python tests, slice 1 of 3"
-            part: python
-            slice: 1/3
-          - id: python-2
-            name: "python tests, slice 2 of 3"
-            part: python
-            slice: 2/3
-          - id: python-3
-            name: "python tests, slice 3 of 3"
-            part: python
-            slice: 3/3
-    env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 400M
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # python3-yaml: tests/scripts/test_ci_workflow.py reads this file with PyYAML (its checks of the legs are skipped without it, and a test fails on these machines when it is missing)
-      # python3-pil: tests/scripts/test_img_converter.py runs the image converter's real decoder (docs/HUB_IMAGES.md); this leg requires it (ANTS_REQUIRE_PILLOW below), a machine without it skips those tests
-      # python3-numpy: tests/scripts/test_ant_models.py, test_audio_remaster.py, and test_web_without_docker.py (replaying Dockerfile) build the 3D assets with NumPy
-      - name: Install SDL2, SDL2_ttf, ccache, Ninja, PyYAML, Pillow, NumPy
+      # python3-yaml: the tests of the workflows read them with PyYAML (their checks are skipped without it, and a test fails on these machines when it is missing)
+      # python3-pil, python3-numpy: the tests of the pictures, the HUD art, the image converter and the 3D ant models run their real decoders (a machine without them skips those tests)
+      # git-filter-repo: export/first_export.sh and its test (tests/scripts/test_export_first.py), which the step of the tests requires: where it is missing the test is skipped
+      - name: Install CMake, SDL2, SDL2_ttf, ccache, PyYAML, Pillow, NumPy, git-filter-repo
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev ccache ninja-build python3-yaml python3-pil python3-numpy
+          sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy git-filter-repo
 
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-${{ runner.os }}-${{ github.sha }}
-          restore-keys: ccache-${{ runner.os }}-
+      - name: The privacy check of the export (export/dry_run.sh --gate)
+        run: bash export/dry_run.sh --gate
 
+      # The default generator, as ./run_tests.sh configures (it finds this folder configured and has nothing left to build); the optional targets that no suite builds are built here, so that
+      # every program of the tree compiles with warnings as errors
       - name: Configure (Release, warnings are errors)
         run: |
           gcc --version | head -1
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON
 
-      - name: Build the game, the server and the test programs
-        id: build
+      - name: Build the game, the server, the tools and the test programs
         run: |
-          cmake --build build -- -k 0
-          cmake --build build --target map_sweep bot_arena replay_tool lvl_tool bot_watch gen_food_footprints -- -k 0
+          cmake --build build -j "$(nproc)"
+          cmake --build build -j "$(nproc)" --target map_sweep bot_arena replay_tool lvl_tool bot_watch gen_food_footprints
           ccache -s
 
-      - name: Build the E2E runner
-        id: build_e2e
-        if: ${{ matrix.part == 'scripts' }}
-        run: |
-          cmake -S tests/e2e -B build_e2e -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build_e2e
-
-      - name: Test programs (ctest, test_engine_lookups alone)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-lookups' }}
-        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -R "$CTEST_ALONE"
-
-      - name: Test programs (ctest, the next longest tests)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-long' }}
-        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -R "$CTEST_LONG"
-
-      - name: Test programs (ctest, all the other tests)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest-rest' }}
-        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -E "${CTEST_ALONE}|${CTEST_LONG}"
-
-      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool) and the community maps
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts' }}
-        run: |
-          status=0
-          build/map_sweep --selftest || status=1
-          build/map_sweep Community-Maps --ticks 600 --jobs 2 --out build/community_sweep.json > build/community_sweep.log 2>&1 || { grep -q '^Findings$' build/community_sweep.log && sed -n '/^Findings$/,$p' build/community_sweep.log || tail -40 build/community_sweep.log; status=1; }
-          python3 tools/community_maps.py verify Community-Maps build/community_sweep.json || status=1
-          build/bot_arena --selftest || status=1
-          build/replay_tool --selftest || status=1
-          build/lvl_tool --selftest || status=1
-          exit $status
-
-      - name: Opaque-box E2E runner
-        if: ${{ !cancelled() && steps.build_e2e.conclusion == 'success' && matrix.part == 'scripts' }}
-        run: build_e2e/e2e_runner --all
-
-      - name: Script suites (start script, dedicated server with two headless clients)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts' }}
-        run: |
-          status=0
-          bash tests/scripts/test_start_game.sh || status=1
-          # the server end-to-end script is six parts (its own --list-parts names them) that need no port or folder in common: they run side by side, five at a time
-          export BUILD_DIR=build
-          bash tests/scripts/test_ants_server.sh --list-parts | xargs -P 5 -I{} bash tests/scripts/test_ants_server.sh --part {} || status=1
-          exit $status
-
-      # Every slice runs the version check and the export lists (a second each), so that each leg of the python tests ends with the same repository checks as before.
-      - name: Repository checks (version and changelog consistency, the export lists, python tests of the tools and the tiers)
-        if: ${{ !cancelled() && matrix.part == 'python' }}
+      # ANTS_BREAKS_SINCE: the classes that break the code on purpose run when what they check changed since the base (for a release, since the last release); a run by hand has no base, so all run
+      # --suite-limit: a suite that hangs is stopped with every process it started, and fails by its name, instead of holding the one machine for the rest of the job's time (900 s, or the longer
+      # limit= of the suite's line in the table). What the run prints is kept in a file for the step that follows (the shell's pipefail keeps the run's own status)
+      - name: Every test of the tree, once (./run_tests.sh)
         env:
-          SLICE: ${{ matrix.slice }}
           ANTS_REQUIRE_PILLOW: "1"
-        run: |
-          status=0
-          python3 tools/check_version_consistency.py || status=1
-          python3 export/classify.py || status=1
-          python3 export/check_export.py || status=1
-          python3 tests/scripts/run_python_tests.py --shard "$SLICE" || status=1
-          exit $status
+          ANTS_REQUIRE_FILTER_REPO: "1"
+          ANTS_BREAKS_SINCE: ${{ github.event.pull_request.base.sha }}
+        run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log
 
-      - name: Keep the test logs of a failed run
-        if: failure()
-        uses: actions/upload-artifact@v7
+      - name: Keep the logs of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: linux-test-logs-${{ matrix.id }}
-          path: build/Testing/Temporary/
+          name: tests-logs-${{ github.run_attempt }}
+          path: |
+            build/run_tests.log
+            build/community_sweep.log
+            build/community_sweep.json
+            build/Testing/Temporary/
+          retention-days: 7
           if-no-files-found: ignore
 
-  # The required check "Linux (GCC)": it passes when every leg of linux_tests passed. It runs whatever the legs did (a job whose needs failed would be skipped, and a skipped job counts as passing).
-  linux:
-    name: Linux (GCC)
-    needs: [changes, linux_tests]
-    if: ${{ always() }}
-    # pinned like linux_tests (its legs), for the same reason
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Did every Linux job pass?
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          RESULT: ${{ needs.linux_tests.result }}
-        run: |
-          echo "the job that decides what runs: $CHANGES; the Linux test jobs: $RESULT"
-          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
-          [ "$RESULT" = success ] || { echo "a Linux test job failed, was cancelled or did not run: this check fails"; exit 1; }
-
-  macos_tests:
-    name: macOS tests (${{ matrix.name }})
-    needs: changes
-    # Skipped for a change of web pages, documents and page tests only (the job `changes`); it does not run when that job failed (the small job `macos` then fails).
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}
-    runs-on: macos-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        # Two legs: ctest, which takes as long as its longest test (about 410 seconds), and the rest. Of the python tests the leg runs the groups that depend on the system (servers, sockets, HTTP,
-        # clocks, shells, file names and paths, compilers; run_python_tests.py --skip-linux-only): Linux runs every python test.
-        include:
-          - id: ctest
-            name: ctest
-            part: ctest
-          - id: scripts-python
-            name: tool self-tests, script suites, python tests
-            part: scripts-python
+  # The Docker images and their checks, one after the other: the web image (the beta site's Docker build) and its checks, then the game server's, the chat hub's and the image converter's images and
+  # the stack file. A failure of the first part does not keep the second from running (`!cancelled()`),
+  # and the job is red when any step failed. Each step that builds has a time limit of its own, so that a build that hangs does not hold the one machine for long. The limits of the builds are about 1.5 times
+  # what they took on the Mac (arm64; cold, with no layer cache, an idle Docker Desktop): the web image 249 seconds, the three others 263 in all, with the compiler's image for that processor
+  # (Dockerfile picks it by TARGETARCH: `emsdk-arm64` there, `emsdk-amd64` on an x86-64 machine; under emulation of x86-64 the Mac's web build took 666 seconds, which is what a build that took the
+  # wrong image would cost). Nothing is measured on the virtual machine yet.
+  web:
+    name: Web images
+    runs-on: [self-hosted, linux, ants-ci]
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 90
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 400M
+      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           persist-credentials: false
 
-      # Not `brew install sdl2`: Homebrew's sdl2 is now sdl2-compat (the SDL2 interface on top of SDL3), under which eight test programs failed in the first run of this job
-      # (pointer, window and canvas checks, pixel fingerprints, one crash). The game is written for SDL2, so SDL2 and SDL2_ttf (with HarfBuzz, as Homebrew's and the distributions'
-      # SDL2_ttf have: the text widths that some tests pin to the pixel depend on it) are built from the release sources, the versions of a developer's Mac, and cached.
-      - name: Install ccache and Ninja
-        run: brew install ccache ninja
-
-      - name: Restore SDL2 and SDL2_ttf
-        id: sdl
-        uses: actions/cache@v6
-        with:
-          path: ~/sdl2
-          key: sdl2-${{ runner.os }}-${{ runner.arch }}-2.32.10-ttf-2.24.0-harfbuzz-v2
-
-      - name: Build SDL2 2.32.10 and SDL2_ttf 2.24.0 from source
-        if: steps.sdl.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p "$RUNNER_TEMP/sdl-src" && cd "$RUNNER_TEMP/sdl-src"
-          curl -fsSL -o SDL2.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
-          curl -fsSL -o SDL2_ttf.tar.gz https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.tar.gz
-          printf '%s  %s\n' \
-            '5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165' 'SDL2.tar.gz' \
-            '0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd' 'SDL2_ttf.tar.gz' | shasum -a 256 -c -
-          tar xzf SDL2.tar.gz && tar xzf SDL2_ttf.tar.gz
-          cmake -S SDL2-2.32.10 -B sdl2-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl2" -DSDL_TEST=OFF
-          cmake --build sdl2-build
-          cmake --install sdl2-build
-          cmake -S SDL2_ttf-2.24.0 -B ttf-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl2" -DCMAKE_PREFIX_PATH="$HOME/sdl2" -DSDL2TTF_VENDORED=ON -DSDL2TTF_HARFBUZZ=ON -DSDL2TTF_SAMPLES=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-          cmake --build ttf-build
-          cmake --install ttf-build
-
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-${{ runner.os }}-${{ github.sha }}
-          restore-keys: ccache-${{ runner.os }}-
-
-      - name: Configure (Release, warnings are errors)
-        run: |
-          clang --version | head -1
-          cmake --version | head -1
-          "$HOME/sdl2/bin/sdl2-config" --version
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="$HOME/sdl2"
-
-      - name: Build the game, the server and the test programs
-        id: build
-        run: |
-          cmake --build build -- -k 0
-          cmake --build build --target map_sweep bot_arena replay_tool lvl_tool bot_watch gen_food_footprints -- -k 0
-          ccache -s
-
-      - name: Build the E2E runner
-        id: build_e2e
-        if: ${{ matrix.part == 'scripts-python' }}
-        run: |
-          cmake -S tests/e2e -B build_e2e -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build_e2e
-
-      - name: Test programs (ctest)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'ctest' }}
-        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error
-
-      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool) and the community maps
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts-python' }}
-        run: |
-          status=0
-          build/map_sweep --selftest || status=1
-          build/map_sweep Community-Maps --ticks 600 --jobs 2 --out build/community_sweep.json > build/community_sweep.log 2>&1 || { grep -q '^Findings$' build/community_sweep.log && sed -n '/^Findings$/,$p' build/community_sweep.log || tail -40 build/community_sweep.log; status=1; }
-          python3 tools/community_maps.py verify Community-Maps build/community_sweep.json || status=1
-          build/bot_arena --selftest || status=1
-          build/replay_tool --selftest || status=1
-          build/lvl_tool --selftest || status=1
-          exit $status
-
-      - name: Opaque-box E2E runner
-        if: ${{ !cancelled() && steps.build_e2e.conclusion == 'success' && matrix.part == 'scripts-python' }}
-        run: build_e2e/e2e_runner --all
-
-      - name: Script suites (start script, dedicated server with two headless clients)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'scripts-python' }}
-        run: |
-          status=0
-          bash tests/scripts/test_start_game.sh || status=1
-          # the server end-to-end script is six parts (its own --list-parts names them) that need no port or folder in common: they run side by side, five at a time
-          export BUILD_DIR=build
-          bash tests/scripts/test_ants_server.sh --list-parts | xargs -P 5 -I{} bash tests/scripts/test_ants_server.sh --part {} || status=1
-          exit $status
-
-      - name: Repository checks (version and changelog consistency, python tests of the tools and the tiers that depend on the system)
-        if: ${{ !cancelled() && matrix.part == 'scripts-python' }}
-        run: |
-          status=0
-          python3 tools/check_version_consistency.py || status=1
-          python3 tests/scripts/run_python_tests.py --skip-linux-only || status=1
-          exit $status
-
-      - name: Keep the test logs of a failed run
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: macos-test-logs-${{ matrix.id }}
-          path: build/Testing/Temporary/
-          if-no-files-found: ignore
-
-  # The required check "macOS (Apple clang)": it passes when every leg of macos_tests passed, or when `changes` succeeded and said that the change is of pages, documents and page tests only
-  # and the legs were skipped. It runs whatever the legs did, and fails when `changes` did not succeed.
-  macos:
-    name: macOS (Apple clang)
-    needs: [changes, macos_tests]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Did every macOS job pass (or was it right to skip them)?
+      # What this run tests: the checkout of a pull request is the merge of the commit that `main` was at when the run started into the pull request's head. tools/private/merge_check.py reads this note
+      # back from the job (an annotation) and refuses a merge when `main` or the head has moved since. (The event's own `base.sha` is not that commit: it is not renewed when `main` moves.)
+      - name: Record what this run tests
+        if: ${{ github.event_name == 'pull_request' }}
         env:
-          CHANGES: ${{ needs.changes.result }}
-          LIGHT: ${{ needs.changes.outputs.light }}
-          RESULT: ${{ needs.macos_tests.result }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          echo "the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the macOS test jobs: $RESULT"
-          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
-          [ "$RESULT" = success ] && exit 0
-          [ "$RESULT" = skipped ] && [ "$LIGHT" = true ] && { echo "skipped for a change of pages, documents and page tests only"; exit 0; }
-          echo "a macOS test job failed, was cancelled or did not run: this check fails"
-          exit 1
+          read -r merged base head rest <<< "$(git rev-list --parents -n 1 HEAD)"
+          [ -n "$head" ] && [ -z "$rest" ] && [ "$head" = "$PR_HEAD_SHA" ] || { echo "the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA"; exit 1; }
+          echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF"
 
-  # The legs behind the required names "Windows (MSVC 2022)" and "Windows (MSVC 2026)" (the jobs windows_2022 and windows_2026 below carry the names, as `linux` and `macos` do for theirs).
-  # Each compiler runs in two legs side by side (one job that built and then ran all of ctest took 30 to 39 of its 40 minutes): `long` runs ctest for the tests of CTEST_WINDOWS_LONG, `rest` runs ctest
-  # for every other test, the tool self-tests and the E2E runner, so every test runs once on each compiler. As on Linux, every leg builds everything and passes nothing on: a build handed over as an
-  # artifact would start the tests later than a second build beside it does. A Windows build takes 13 to 22 minutes (the compiler cache hits about a third of the compiles), the tests of a leg about ten.
-  windows_tests:
-    name: Windows tests (${{ matrix.name }})
-    needs: changes
-    # Skipped for a change of web pages, documents and page tests only (the job `changes`): there is nothing to build. A matrix job that is skipped is reported once, under the unexpanded template
-    # of its name, which is why the required names are carried by the small jobs below, and not by these legs. It does not run when `changes` failed (the small jobs then fail).
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        # Visual Studio 2022 (MSVC 19.4x) is what developers build with (windows-2022); windows-latest (and windows-2025) have Visual Studio 2026, the newest compiler.
-        # Both compilers run for every event, so that neither required name can pass without its compiler. The `part` of a leg says which of the two halves it runs (the steps below ask for it).
-        include:
-          - id: msvc2022-long
-            name: "MSVC 2022: ctest, the long tests"
-            os: windows-2022
-            part: long
-          - id: msvc2022-rest
-            name: "MSVC 2022: ctest, all the other tests, tool self-tests, E2E runner"
-            os: windows-2022
-            part: rest
-          - id: msvc2026-long
-            name: "MSVC 2026: ctest, the long tests"
-            os: windows-latest
-            part: long
-          - id: msvc2026-rest
-            name: "MSVC 2026: ctest, all the other tests, tool self-tests, E2E runner"
-            os: windows-latest
-            part: rest
-    env:
-      # The compiler cache: sccache (with the Ninja generator under the MSVC environment, as the Visual Studio generators cannot use a launcher), its folder cached like the
-      # ccache folder of the Linux job (keyed by the runner image and the commit, restored from the latest older one).
-      SCCACHE_DIR: ${{ github.workspace }}/.sccache
-      SCCACHE_CACHE_SIZE: 600M
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .sccache
-          key: sccache-${{ matrix.os }}-${{ github.sha }}
-          restore-keys: sccache-${{ matrix.os }}-
-
-      # sccache: a pinned release of Mozilla's compiler cache, its SHA-256 checked (the digest is the one that GitHub shows for the release asset).
-      - name: Install sccache 0.14.0
-        shell: pwsh
-        run: |
-          $ProgressPreference = 'SilentlyContinue'
-          $version = '0.14.0'
-          $sha256 = '74a3ffd4207e8e0e62af7747bd03b42deab0f6dabc7ef0a8cdd950f83f1037c8'
-          $zip = Join-Path $env:RUNNER_TEMP "sccache-v$version.zip"
-          Invoke-WebRequest -Uri "https://github.com/mozilla/sccache/releases/download/v$version/sccache-v$version-x86_64-pc-windows-msvc.zip" -OutFile $zip
-          if ((Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLower() -ne $sha256) { throw 'sccache: the checksum of the download is not the pinned one' }
-          $folder = Join-Path $env:RUNNER_TEMP 'sccache'
-          Expand-Archive -Path $zip -DestinationPath $folder
-          $exe = Get-ChildItem -Path $folder -Recurse -Filter sccache.exe | Select-Object -First 1
-          Add-Content -Path $env:GITHUB_PATH -Value $exe.DirectoryName
-          & $exe.FullName --version
-
-      # The Visual C++ environment (cl, link, the include and library paths) for the steps below; the action is pinned to the commit of its tag v1.13.0.
-      - name: Set up the MSVC environment (x64)
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-        with:
-          arch: x64
-
-      # SDL2 and SDL2_ttf are not installed: CMakeLists.txt downloads the prebuilt Visual C++ packages itself (FetchContent), as it does on a developer's PC.
-      - name: Configure (Ninja, Release, warnings are errors, sccache)
-        run: |
-          cmake --version | head -1
-          cl 2>&1 | head -1 || true
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-
-      - name: Build the game, the server and the test programs (Release)
-        id: build
-        run: |
-          cmake --build build
-          cmake --build build --target map_sweep bot_arena replay_tool lvl_tool bot_watch gen_food_footprints
-
-      - name: Build the E2E runner (Release)
-        id: build_e2e
-        if: ${{ matrix.part == 'rest' }}
-        run: |
-          cmake -S tests/e2e -B build_e2e -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-          cmake --build build_e2e
-
-      - name: Compiler cache statistics
-        if: ${{ !cancelled() }}
-        run: |
-          sccache --show-stats || true
-          sccache --stop-server || true
-
-      - name: Test programs (ctest, the long tests)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'long' }}
-        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -R "$CTEST_WINDOWS_LONG"
-
-      - name: Test programs (ctest, all the other tests)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'rest' }}
-        run: ctest --test-dir build --output-on-failure --timeout 900 --parallel 4 --no-tests=error -E "$CTEST_WINDOWS_LONG"
-
-      - name: Tool self-tests (map_sweep, bot_arena, replay_tool, lvl_tool)
-        if: ${{ !cancelled() && steps.build.conclusion == 'success' && matrix.part == 'rest' }}
-        run: |
-          status=0
-          build/map_sweep.exe --selftest || status=1
-          build/bot_arena.exe --selftest || status=1
-          build/replay_tool.exe --selftest || status=1
-          build/lvl_tool.exe --selftest || status=1
-          exit $status
-
-      - name: Opaque-box E2E runner
-        if: ${{ !cancelled() && steps.build_e2e.conclusion == 'success' && matrix.part == 'rest' }}
-        run: build_e2e/e2e_runner.exe --all
-
-      - name: Keep the test logs of a failed run
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-${{ matrix.id }}-test-logs
-          path: build/Testing/Temporary/
-          if-no-files-found: ignore
-
-  # The required checks "Windows (MSVC 2022)" and "Windows (MSVC 2026)": each passes when every leg of windows_tests passed, or when `changes` succeeded and said that the change is of pages,
-  # documents and page tests only and the legs were skipped. They run whatever the legs did, and fail when `changes` did not succeed. The legs are one matrix, so a failed leg of either compiler
-  # fails both checks.
-  windows_2022:
-    name: Windows (MSVC 2022)
-    needs: [changes, windows_tests]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Did every Windows job pass (or was it right to skip them)?
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          LIGHT: ${{ needs.changes.outputs.light }}
-          RESULT: ${{ needs.windows_tests.result }}
-        run: |
-          echo "the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the Windows test jobs: $RESULT"
-          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
-          [ "$RESULT" = success ] && exit 0
-          [ "$RESULT" = skipped ] && [ "$LIGHT" = true ] && { echo "skipped for a change of pages, documents and page tests only"; exit 0; }
-          echo "a Windows test job failed, was cancelled or did not run: this check fails"
-          exit 1
-
-  windows_2026:
-    name: Windows (MSVC 2026)
-    needs: [changes, windows_tests]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Did every Windows job pass (or was it right to skip them)?
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          LIGHT: ${{ needs.changes.outputs.light }}
-          RESULT: ${{ needs.windows_tests.result }}
-        run: |
-          echo "the job that decides what runs: $CHANGES (light: ${LIGHT:-nothing}); the Windows test jobs: $RESULT"
-          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
-          [ "$RESULT" = success ] && exit 0
-          [ "$RESULT" = skipped ] && [ "$LIGHT" = true ] && { echo "skipped for a change of pages, documents and page tests only"; exit 0; }
-          echo "a Windows test job failed, was cancelled or did not run: this check fails"
-          exit 1
-
-  # The leg of the required check "Web (Emscripten, Docker image)" that builds the web image (the beta site's Docker build) and checks it: the job `web` below carries the name.
-  web_image:
-    name: Web leg (the web image and its checks)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # The Docker layer cache: a buildx builder of its own (the default builder cannot keep a cache in a folder) with the cache in a folder that actions/cache keeps. The key is a hash of the files that
-      # the compile layers read (the Dockerfile, the build files and the sources; a change of the pages, VERSION, web/shell.html or Original-Ants/ does not change it, because the Dockerfile copies them
-      # after the compile). A run with the same files finds the cache and has nothing to save; another one starts from the latest older cache and saves its own. The BuildKit cache mounts of the
-      # Dockerfile (ccache) are not part of this cache: they are empty in every run here. The image is the same as `docker build` makes: only layers whose inputs are the same are taken from the cache.
-      # The builder image is pinned to a release (the default is a moving tag).
-      - name: Restore the Docker layer cache of the web image
-        uses: actions/cache@v6
-        with:
-          path: /tmp/docker-cache/web
-          key: docker-web-${{ hashFiles('Dockerfile', '.dockerignore', 'docker/emsdk_warm.cpp', 'CMakeLists.txt', 'cmake/**', 'include/**', 'src/**') }}
-          restore-keys: docker-web-
-
+      # The cache of the images is the runner's own builder: a container of the host's Docker, with a volume of its own, that is made once and found again by every later run. It keeps the layers and
+      # the BuildKit cache mounts of the Dockerfiles (their ccache), so no cache is exported to a folder and none goes through GitHub's cache: that would only be a second copy of what the builder
+      # holds. A change that leaves the files of the compile layers alone (the pages, VERSION, web/shell.html, Original-Ants/; for the server image tools/ too) reuses the compiled game, and a change of
+      # C++ recompiles the files that changed. The image is the same as `docker build` makes: only layers whose inputs are the same are taken from the cache. The builder image is pinned to a release
+      # (the default is a moving tag). After the builder is lost (`ci_runner.sh stop --remove`, another machine, a reset of Docker) the first run builds from nothing.
       - name: Create the buildx builder
+        id: builder
         run: |
-          mkdir -p /tmp/docker-cache/web
-          docker buildx create --name ants-builder --driver docker-container --driver-opt image=moby/buildkit:v0.19.0 --use
+          builder="ants-builder-$RUNNER_NAME"
+          docker buildx inspect "$builder" > /dev/null 2>&1 || docker buildx create --name "$builder" --driver docker-container --driver-opt image=moby/buildkit:v0.19.0
+          docker buildx use "$builder"
 
       # The same build as the beta site's image (Dockerfile: emsdk, the WebAssembly game, the page, nginx). Nothing is pushed or run anywhere.
       - name: Build the web image
+        timeout-minutes: 9
         run: |
-          docker buildx build --load -t ants-beta --cache-from type=local,src=/tmp/docker-cache/web --cache-to type=local,dest=/tmp/docker-cache/web-new,mode=max .
-          rm -rf /tmp/docker-cache/web && mv /tmp/docker-cache/web-new /tmp/docker-cache/web
+          docker buildx build --load -t ants-beta:ci-$RUN_TAG .
 
       - name: Check the image (nginx accepts its configuration, the game's files are in it, the page names the version and the build)
         run: |
-          docker run --rm ants-beta sh /etc/nginx/ants-web-log.sh nginx -t
-          docker run --rm ants-beta sh -c 'cd /usr/share/nginx/html && ls -l index.html play.html lobby.html matches.html match.html matches.css history_page.js replay_stats.css replay_page.js map_files.js index.js index.wasm index.data match_stats.js match_stats.css countdown_button.js changelog.html touch_keys.js touch_keys.css whats_new.json update_notice.css update_notice.js analytics.js admin_analytics.js admin_analytics.css site_nav.css site_nav.js game_bar.css game_bar.js hud_fullscreen.js wake_lock.js local_time.js rejoin_key.js hub_here.js death_map.js death_map.css replay_activity.js replay_activity.css replay_plays.js replay_likes.js site_hooks.js mapmaker_site.js front/logo.png front/LibreFranklin-Medium.ttf front/ants.png front/lobby_rules.js front/lobby_net.js front/lobby_chat.js front/lobby_chat.css front/map_picker.css front/classic.css front/name_letters.js front/name_parts.css front/rematch.js front/rematch.css front/game_modes.js front/game_type.js front/game_type.css mapmaker.html front/mapmaker.css front/mapmaker_file.js front/mapmaker_tiles.js front/mapmaker_solid.js front/mapmaker_palette.js front/mapmaker_edit.js front/mapmaker_blocks.js front/mapmaker_objects.js front/mapmaker_view.js front/mapmaker_sizes.js front/mapmaker_checks.js front/mapmaker_dialog.js front/mapmaker_props.js front/mapmaker_crop.js front/mapmaker_convert.js front/mapmaker_minimap.js front/mapmaker_canvas.js front/mapmaker_tools.js front/mapmaker_app.js front/mapmaker_ground.js front/mapmaker_sprites.js front/mapmaker_edges.js front/mapmaker_ants.js front/mapmaker_ants.css front/mapmaker_pickup.js front/mapmaker_pickup.css front/mapmaker_play.js front/mapmaker_play.css front/mapmaker_store.js front/mapmaker_mine.js front/mapmaker_submit.js front/mapmaker_ai.js front/mapmaker_ai_tools.js front/mapmaker_ai.css front/mapmaker_fill.js front/mapmaker_fill.css front/test_game.js manifest.webmanifest app/icon-192.png app/icon-512.png app/icon-maskable-512.png app/apple-touch-icon.png home/home.js home/home.css home/chat.js home/chat.css home/games.js home/games.css home/players.js home/players.css home/talk.js home/talk.css home/pics.js home/pics.css home/post.js home/post.css home/mod.js home/mod.css home/messages.js home/messages.css home/cmds.js home/cmds.css home/split.js home/split.css home/room.css home/roomchat.js home/roomchat.css home/alerts.js home/alerts.css home/names.js home/names.css alert_core.js home/vp.js mapmaker_atlas/atlas.json mapmaker_atlas/ground.png mapmaker_atlas/objects.png asset_catalog/sprites/sprite_0726.png test_3d/compare.html test_3d/viewer.html test_3d/items.html test_3d/demo.html test_3d/play.html test_3d/audio_compare.html test_3d/viewer.css test_3d/items.css test_3d/demo.css test_3d/play.css test_3d/compare.js test_3d/viewer.js test_3d/viewer_actions.js test_3d/viewer_gltf.js test_3d/viewer_render.js test_3d/viewer_fx.js test_3d/viewer_touch.js test_3d/viewer_version.js test_3d/items.js test_3d/demo.js test_3d/demo_actions.js test_3d/demo_atmo.js test_3d/demo_border.js test_3d/demo_explosion.js test_3d/demo_heist.js test_3d/play.js test_3d/play_hud.js test_3d/play_audio.js test_3d/models/manifest.json test_3d/models/orig_sprites.json test_3d/models/worker.glb test_3d/models/combat.glb test_3d/models/thief.glb test_3d/models/bomber.glb test_3d/models/swimmer.glb test_3d/models/fire.glb test_3d/models/items/manifest.json test_3d/models/items/orig_items.json test_3d/models/demo/maps.json test_3d/models/demo/ground.png test_3d/models/demo/ground_masks.png test_3d/models/audio/manifest.json lvl_core.js lvl_core.wasm lvl_core_api.js shapes.js shape_picker.js admin.html admin.css admin_map_pick.js admin_bots.js admin_page.js game_menu.js game_menu.css && cmp index.html play.html'
-          docker run --rm ants-beta sh -c 'cd /usr/share/nginx/html && for page in index.html play.html lobby.html; do grep -Eo "id=.?game-version.?>[^<]*<" $page && grep -Eo "id=.?game-build-id.?>[^<]*<" $page && grep -Eo "id=.?game-build-date.?>[^<]*<" $page && ! grep -q "@@" $page || exit 1; done; for page in matches.html match.html legal.html mapmaker.html changelog.html; do grep -Eo "data-version=.v[0-9][^ >]*" $page && grep -Eo "data-build=.[^ >]*" $page && grep -Eo "data-built=.[^>]*PT" $page && ! grep -q "@@" $page || exit 1; done'
+          docker run --rm ants-beta:ci-$RUN_TAG sh /etc/nginx/ants-web-log.sh nginx -t
+          docker run --rm ants-beta:ci-$RUN_TAG sh -c 'cd /usr/share/nginx/html && ls -l index.html play.html lobby.html matches.html match.html matches.css history_page.js replay_stats.css replay_page.js map_files.js index.js index.wasm index.data match_stats.js match_stats.css countdown_button.js changelog.html touch_keys.js touch_keys.css whats_new.json update_notice.css update_notice.js analytics.js admin_analytics.js admin_analytics.css site_nav.css site_nav.js game_bar.css game_bar.js hud_fullscreen.js wake_lock.js local_time.js rejoin_key.js hub_here.js death_map.js death_map.css replay_activity.js replay_activity.css replay_plays.js replay_likes.js site_hooks.js mapmaker_site.js front/logo.png front/LibreFranklin-Medium.ttf front/ants.png front/lobby_rules.js front/lobby_net.js front/lobby_chat.js front/lobby_chat.css front/map_picker.css front/classic.css front/name_letters.js front/name_parts.css front/rematch.js front/rematch.css front/game_modes.js front/game_type.js front/game_type.css mapmaker.html front/mapmaker.css front/mapmaker_file.js front/mapmaker_tiles.js front/mapmaker_solid.js front/mapmaker_palette.js front/mapmaker_edit.js front/mapmaker_blocks.js front/mapmaker_objects.js front/mapmaker_view.js front/mapmaker_sizes.js front/mapmaker_checks.js front/mapmaker_dialog.js front/mapmaker_props.js front/mapmaker_crop.js front/mapmaker_convert.js front/mapmaker_minimap.js front/mapmaker_canvas.js front/mapmaker_tools.js front/mapmaker_app.js front/mapmaker_ground.js front/mapmaker_sprites.js front/mapmaker_edges.js front/mapmaker_ants.js front/mapmaker_ants.css front/mapmaker_pickup.js front/mapmaker_pickup.css front/mapmaker_play.js front/mapmaker_play.css front/mapmaker_store.js front/mapmaker_mine.js front/mapmaker_submit.js front/mapmaker_ai.js front/mapmaker_ai_tools.js front/mapmaker_ai.css front/mapmaker_fill.js front/mapmaker_fill.css front/test_game.js manifest.webmanifest app/icon-192.png app/icon-512.png app/icon-maskable-512.png app/apple-touch-icon.png home/home.js home/home.css home/chat.js home/chat.css home/games.js home/games.css home/players.js home/players.css home/talk.js home/talk.css home/pics.js home/pics.css home/post.js home/post.css home/mod.js home/mod.css home/messages.js home/messages.css home/cmds.js home/cmds.css home/split.js home/split.css home/room.css home/roomchat.js home/roomchat.css home/alerts.js home/alerts.css home/names.js home/names.css alert_core.js mapmaker_atlas/atlas.json mapmaker_atlas/ground.png mapmaker_atlas/objects.png asset_catalog/sprites/sprite_0726.png lvl_core.js lvl_core.wasm lvl_core_api.js shapes.js shape_picker.js admin.html admin.css admin_map_pick.js admin_bots.js admin_page.js game_menu.js game_menu.css test_3d/compare.html test_3d/viewer.html test_3d/items.html test_3d/demo.html test_3d/viewer.css test_3d/items.css test_3d/demo.css test_3d/compare.js test_3d/viewer.js test_3d/viewer_actions.js test_3d/viewer_gltf.js test_3d/viewer_render.js test_3d/viewer_fx.js test_3d/viewer_touch.js test_3d/viewer_version.js test_3d/items.js test_3d/demo.js test_3d/demo_actions.js test_3d/demo_atmo.js test_3d/demo_border.js test_3d/demo_explosion.js test_3d/demo_heist.js test_3d/models/manifest.json test_3d/models/orig_sprites.json test_3d/models/worker.glb test_3d/models/combat.glb test_3d/models/thief.glb test_3d/models/bomber.glb test_3d/models/swimmer.glb test_3d/models/fire.glb test_3d/models/items/manifest.json test_3d/models/items/orig_items.json test_3d/models/demo/maps.json test_3d/models/demo/ground.png test_3d/models/demo/ground_masks.png && cmp index.html play.html'
+          docker run --rm ants-beta:ci-$RUN_TAG sh -c 'cd /usr/share/nginx/html && for page in index.html play.html lobby.html; do grep -Eo "id=.?game-version.?>[^<]*<" $page && grep -Eo "id=.?game-build-id.?>[^<]*<" $page && grep -Eo "id=.?game-build-date.?>[^<]*<" $page && ! grep -q "@@" $page || exit 1; done; for page in matches.html match.html legal.html mapmaker.html changelog.html; do grep -Eo "data-version=.v[0-9][^ >]*" $page && grep -Eo "data-build=.[^ >]*" $page && grep -Eo "data-built=.[^>]*PT" $page && ! grep -q "@@" $page || exit 1; done'
 
       # The map core's module (docs/MAP_FORMAT.md, "In the browser"), taken out of the image that was just built and run in node on the library's maps: its answers are the native core's, byte
       # for byte (tests/scripts/lvl_core_check.js; --require makes a missing module a failure). The sizes are in the log.
       - name: Run the map core's browser module in node
         run: |
           mkdir -p lvl_core_from_image
-          docker create --name ants-lvl-core ants-beta
-          for f in lvl_core.js lvl_core.wasm; do docker cp "ants-lvl-core:/usr/share/nginx/html/$f" lvl_core_from_image/; done
-          docker rm ants-lvl-core
+          docker create --name ants-lvl-core-$RUN_TAG ants-beta:ci-$RUN_TAG
+          for f in lvl_core.js lvl_core.wasm; do docker cp "ants-lvl-core-$RUN_TAG:/usr/share/nginx/html/$f" lvl_core_from_image/; done
+          docker rm ants-lvl-core-$RUN_TAG
           ls -l lvl_core_from_image web/lvl_core_api.js
           node --version
           node tests/scripts/lvl_core_check.js --module lvl_core_from_image --require
@@ -629,159 +209,112 @@ jobs:
       # the revalidation headers (tests/scripts/web_routes_check.py). The game server is not needed: nginx starts without it.
       - name: Check the routes of the site (the front page, the game page's addresses, the redirect of the old Play online address, the six original maps)
         run: |
-          docker run -d --name ants-routes -p 127.0.0.1:18080:80 ants-beta
-          for i in $(seq 1 50); do curl -fs -o /dev/null http://127.0.0.1:18080/ && break; sleep 0.2; done
-          python3 tests/scripts/web_routes_check.py --web http://127.0.0.1:18080/ || { docker logs ants-routes; docker exec ants-routes sh -c 'cat /var/log/ants/web*.log'; docker rm -f ants-routes; exit 1; }
+          docker run -d --name ants-routes-$RUN_TAG ants-beta:ci-$RUN_TAG
+          site="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' ants-routes-$RUN_TAG)"
+          for i in $(seq 1 50); do curl -fs -o /dev/null http://$site/ && break; sleep 0.2; done
+          python3 tests/scripts/web_routes_check.py --web http://$site/ || { docker logs ants-routes-$RUN_TAG; docker exec ants-routes-$RUN_TAG sh -c 'cat /var/log/ants/web*.log'; docker rm -f ants-routes-$RUN_TAG; exit 1; }
           # the six original maps are served like every map file (the Map Maker opens one as a starting point): byte for byte the files of Original-Ants/Maps
           for n in TINY SMALL MEDIUM GAUNTLET TREASURE ISLANDS; do
-            curl -fsS "http://127.0.0.1:18080/maps/files/$n.LVL" | cmp - "Original-Ants/Maps/$n.LVL" || { docker logs ants-routes; docker exec ants-routes sh -c 'cat /var/log/ants/web*.log'; docker rm -f ants-routes; exit 1; }
+            curl -fsS "http://$site/maps/files/$n.LVL" | cmp - "Original-Ants/Maps/$n.LVL" || { docker logs ants-routes-$RUN_TAG; docker exec ants-routes-$RUN_TAG sh -c 'cat /var/log/ants/web*.log'; docker rm -f ants-routes-$RUN_TAG; exit 1; }
           done
-          docker rm -f ants-routes
-
-  # The other leg of the required check "Web (Emscripten, Docker image)", side by side with the web image: the game server's image, the chat hub's image and the stack files.
-  web_stack:
-    name: Web leg (the server and hub images, the stack files)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # The Docker layer cache: a buildx builder of its own (the default builder cannot keep a cache in a folder) with the cache in a folder that actions/cache keeps. The key is a hash of the files that
-      # the compile layers read (the Dockerfile, the build files, the sources and third_party/; a change of VERSION or of tools/ does not change it: the Dockerfile copies VERSION after the first compile and
-      # not tools/ at all, and the image has no page). A run with the same files finds the cache and has nothing to save; another one starts from the latest older cache and saves its own. The BuildKit cache mounts of the
-      # Dockerfile (ccache) are not part of this cache: they are empty in every run here. The image is the same as `docker build` makes: only layers whose inputs are the same are taken from the cache.
-      # The builder image is pinned to a release (the default is a moving tag).
-      - name: Restore the Docker layer cache of the server image
-        uses: actions/cache@v6
-        with:
-          path: /tmp/docker-cache/server
-          key: docker-server-${{ hashFiles('Dockerfile.server', '.dockerignore', 'CMakeLists.txt', 'cmake/**', 'include/**', 'src/**', 'third_party/**') }}
-          restore-keys: docker-server-
-
-      - name: Create the buildx builder
-        run: |
-          mkdir -p /tmp/docker-cache/server
-          docker buildx create --name ants-builder --driver docker-container --driver-opt image=moby/buildkit:v0.19.0 --use
+          docker rm -f ants-routes-$RUN_TAG
 
       # The game server's image (Dockerfile.server): built the same way as the stack's, and it must say which build it is.
       - name: Build the game server image and run its --version
+        if: ${{ !cancelled() && steps.builder.conclusion == 'success' }}
+        timeout-minutes: 7
         run: |
-          docker buildx build --load -f Dockerfile.server -t ants-server --cache-from type=local,src=/tmp/docker-cache/server --cache-to type=local,dest=/tmp/docker-cache/server-new,mode=max .
-          rm -rf /tmp/docker-cache/server && mv /tmp/docker-cache/server-new /tmp/docker-cache/server
-          docker run --rm --entrypoint /usr/local/bin/ants_server ants-server --version
+          docker buildx build --load -f Dockerfile.server -t ants-server:ci-$RUN_TAG .
+          docker run --rm --entrypoint /usr/local/bin/ants_server ants-server:ci-$RUN_TAG --version
 
       # The chat hub's image (Dockerfile.hub, docs/HUB.md): built the way the stacks build it, and started the way they start it (read only, no capabilities, no new privileges, 32 processes, 256 MB, a
-      # tmpfs for /tmp, a volume for the database): its health check must say healthy, its command line tool must open the database, and a socket from the wrong site must be refused. (No sixth
-      # required check: this is a step of a leg of the Web job.)
+      # tmpfs for /tmp, a volume for the database): its health check must say healthy, its command line tool must open the database, and a socket from the wrong site must be refused.
       - name: Build the chat hub image and start it with the stack's hardening
+        if: ${{ !cancelled() && steps.builder.conclusion == 'success' }}
+        timeout-minutes: 5
         run: |
-          docker buildx build --load -f Dockerfile.hub -t ants-hub .
-          docker run -d --name ants-hub-check --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --memory 256m --tmpfs /tmp --health-interval 2s --health-start-period 2s -v ants-hub-check-data:/data \
-            -e ANTS_HUB_PUBLIC_URL=https://chat.example.org ants-hub
+          docker buildx build --load -f Dockerfile.hub -t ants-hub:ci-$RUN_TAG .
+          docker run -d --name ants-hub-check-$RUN_TAG --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --memory 256m --tmpfs /tmp --health-interval 2s --health-start-period 2s -v ants-hub-check-$RUN_TAG-data:/data \
+            -e ANTS_HUB_PUBLIC_URL=https://chat.example.org ants-hub:ci-$RUN_TAG
           ok=
           for i in $(seq 1 40); do
-            [ "$(docker inspect --format '{{.State.Health.Status}}' ants-hub-check)" = healthy ] && ok=1 && break
+            [ "$(docker inspect --format '{{.State.Health.Status}}' ants-hub-check-$RUN_TAG)" = healthy ] && ok=1 && break
             sleep 2
           done
-          docker logs ants-hub-check
-          [ -n "$ok" ] || { docker rm -f ants-hub-check; exit 1; }
-          docker exec ants-hub-check python -m hub.admin list
-          docker exec ants-hub-check python -c "import http.client as h; c = h.HTTPConnection('127.0.0.1', 4040); c.request('GET', '/hub/ws', headers={'Origin': 'https://evil.example', 'Upgrade': 'websocket', 'Connection': 'Upgrade', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13'}); r = c.getresponse(); print(r.status, r.read()); raise SystemExit(0 if r.status == 403 else 1)" || { docker rm -f ants-hub-check; exit 1; }
-          docker rm -f ants-hub-check
-          docker volume rm ants-hub-check-data
+          docker logs ants-hub-check-$RUN_TAG
+          [ -n "$ok" ] || { docker rm -f ants-hub-check-$RUN_TAG; exit 1; }
+          docker exec ants-hub-check-$RUN_TAG python -m hub.admin list
+          docker exec ants-hub-check-$RUN_TAG python -c "import http.client as h; c = h.HTTPConnection('127.0.0.1', 4040); c.request('GET', '/hub/ws', headers={'Origin': 'https://evil.example', 'Upgrade': 'websocket', 'Connection': 'Upgrade', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13'}); r = c.getresponse(); print(r.status, r.read()); raise SystemExit(0 if r.status == 403 else 1)" || { docker rm -f ants-hub-check-$RUN_TAG; exit 1; }
+          docker rm -f ants-hub-check-$RUN_TAG
+          docker volume rm ants-hub-check-$RUN_TAG-data
 
       # The image converter's image (Dockerfile.img, docs/HUB_IMAGES.md): started the way the stack starts it (read only, no capabilities, no new privileges, 16 processes, 768 MB, one processor, a tmpfs for /tmp, no
       # volume, no variable but its port): its health check must say healthy, and it must turn a small PNG that this step makes into a new image (the answer's first line says the type) and refuse a file that is not an image.
       - name: Build the image converter and start it with the stack's hardening
+        if: ${{ !cancelled() && steps.builder.conclusion == 'success' }}
+        timeout-minutes: 7
         run: |
-          docker buildx build --load -f Dockerfile.img -t ants-img .
-          docker run -d --name ants-img-check --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 16 --memory 768m --cpus 1 --tmpfs /tmp --health-interval 2s --health-start-period 2s ants-img
+          docker buildx build --load -f Dockerfile.img -t ants-img:ci-$RUN_TAG .
+          docker run -d --name ants-img-check-$RUN_TAG --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 16 --memory 768m --cpus 1 --tmpfs /tmp --health-interval 2s --health-start-period 2s ants-img:ci-$RUN_TAG
           ok=
           for i in $(seq 1 40); do
-            [ "$(docker inspect --format '{{.State.Health.Status}}' ants-img-check)" = healthy ] && ok=1 && break
+            [ "$(docker inspect --format '{{.State.Health.Status}}' ants-img-check-$RUN_TAG)" = healthy ] && ok=1 && break
             sleep 2
           done
-          docker logs ants-img-check
-          [ -n "$ok" ] || { docker rm -f ants-img-check; exit 1; }
-          docker exec ants-img-check python -c "import http.client as h, struct, zlib; raw = b''.join(b'\x00' + b'\x10\x20\x30' * 8 for _ in range(8)); chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''); c = h.HTTPConnection('127.0.0.1', 4050); c.request('POST', '/convert', body=png); r = c.getresponse(); body = r.read(); assert r.status == 200 and body.startswith(b'{\"x\":\"png\"'), (r.status, body[:60]); c = h.HTTPConnection('127.0.0.1', 4050); c.request('POST', '/convert', body=b'<svg/>'); r = c.getresponse(); assert r.status == 422, r.status"
+          docker logs ants-img-check-$RUN_TAG
+          [ -n "$ok" ] || { docker rm -f ants-img-check-$RUN_TAG; exit 1; }
+          docker exec ants-img-check-$RUN_TAG python -c "import http.client as h, struct, zlib; raw = b''.join(b'\x00' + b'\x10\x20\x30' * 8 for _ in range(8)); chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''); c = h.HTTPConnection('127.0.0.1', 4050); c.request('POST', '/convert', body=png); r = c.getresponse(); body = r.read(); assert r.status == 200 and body.startswith(b'{\"x\":\"png\"'), (r.status, body[:60]); c = h.HTTPConnection('127.0.0.1', 4050); c.request('POST', '/convert', body=b'<svg/>'); r = c.getresponse(); assert r.status == 422, r.status"
           # the most that is let in: 4898 x 4898 is 23.99 megapixels of RGBA (96 MB of pixels), which the converter must turn into a new image inside the container's memory; the container must not have been killed
-          docker exec ants-img-check python -c "from PIL import Image; import http.client as h, io; im = Image.new('RGBA', (4898, 4898), (10, 20, 30, 128)); png = io.BytesIO(); im.save(png, 'PNG'); del im; c = h.HTTPConnection('127.0.0.1', 4050); c.request('POST', '/convert', body=png.getvalue()); r = c.getresponse(); body = r.read(); assert r.status == 200 and body.startswith(b'{\"x\":\"png\"'), (r.status, body[:60])"
-          [ "$(docker inspect --format '{{.State.OOMKilled}}' ants-img-check)" = false ]
-          [ "$(docker inspect --format '{{.State.Health.Status}}' ants-img-check)" = healthy ]
-          docker rm -f ants-img-check
+          docker exec ants-img-check-$RUN_TAG python -c "from PIL import Image; import http.client as h, io; im = Image.new('RGBA', (4898, 4898), (10, 20, 30, 128)); png = io.BytesIO(); im.save(png, 'PNG'); del im; c = h.HTTPConnection('127.0.0.1', 4050); c.request('POST', '/convert', body=png.getvalue()); r = c.getresponse(); body = r.read(); assert r.status == 200 and body.startswith(b'{\"x\":\"png\"'), (r.status, body[:60])"
+          [ "$(docker inspect --format '{{.State.OOMKilled}}' ants-img-check-$RUN_TAG)" = false ]
+          [ "$(docker inspect --format '{{.State.Health.Status}}' ants-img-check-$RUN_TAG)" = healthy ]
+          docker rm -f ants-img-check-$RUN_TAG
 
       # The stack file (docker-compose.stack.yml) must render.
       - name: Check the stack file
+        if: ${{ !cancelled() && steps.builder.conclusion == 'success' }}
         run: |
           docker compose -f docker-compose.stack.yml config --quiet
 
-  # The required check "Web (Emscripten, Docker image)": it passes when both legs passed. It runs whatever the legs did, and fails when `changes` did not succeed. (The two legs always run: nothing
-  # of a change makes the web checks unnecessary.)
-  web:
-    name: Web (Emscripten, Docker image)
-    needs: [changes, web_image, web_stack]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Did both web jobs pass?
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          IMAGE: ${{ needs.web_image.result }}
-          STACK: ${{ needs.web_stack.result }}
+      # The runner shares the host's Docker with the other runners, so what this run made is removed here, whatever happened before (a cancelled run does not leave a container that answers on a name). The tag
+      # of the run names its job (`RUN_TAG`), and each filter names what this job's own steps make and nothing else: another run's containers and images do not match it. One step for each part, so
+      # that a removal that fails does not keep the next from running.
+      - name: Remove this run's web containers and image
+        if: ${{ always() }}
         run: |
-          echo "the job that decides what runs: $CHANGES; the web image job: $IMAGE; the server, hub and stack job: $STACK"
-          [ "$CHANGES" = success ] || { echo "the job that decides what runs did not succeed: this check fails"; exit 1; }
-          [ "$IMAGE" = success ] && [ "$STACK" = success ] || { echo "a web job failed, was cancelled or did not run: this check fails"; exit 1; }
+          docker ps -aq --filter "name=^ants-(lvl-core|routes)-${RUN_TAG}\$" | xargs -r docker rm -f
+          docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-beta:ci-${RUN_TAG}" | xargs -r docker rmi -f
 
-  # The dry run of the export (export/dry_run.sh): every file on one list, the links and the words of the public tree, and that tree, made in a folder of the workspace, configures, builds with warnings as errors and
-  # passes its own quick tier. A change of this repository that breaks the public tree fails here, in the pull request, and not in the public repository's CI after the release. It is not one of the five required checks.
-  export_dry_run:
-    name: Export dry run
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 400M
-      CCACHE_BASEDIR: ${{ github.workspace }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # The default generator, as the python tests of the legs configure with: a test of the build files (tests/scripts/test_cmake_version.py) reads the ones that the Makefile generator writes
-      # git-filter-repo: export/first_export.sh and its test (tests/scripts/test_export_first.py), which this job requires (ANTS_REQUIRE_FILTER_REPO below): where it is missing the test is skipped
-      - name: Install SDL2, SDL2_ttf, ccache, PyYAML, Pillow, NumPy, git-filter-repo
+      - name: Remove this run's server, hub and converter containers, volume and images
+        if: ${{ always() }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy git-filter-repo
+          docker ps -aq --filter "name=^ants-(hub|img)-check-${RUN_TAG}\$" | xargs -r docker rm -f
+          docker volume ls -q --filter "name=^ants-hub-check-${RUN_TAG}-data\$" | xargs -r docker volume rm
+          docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-server:ci-${RUN_TAG}" --filter "reference=ants-hub:ci-${RUN_TAG}" --filter "reference=ants-img:ci-${RUN_TAG}" | xargs -r docker rmi -f
 
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-export-${{ runner.os }}-${{ github.sha }}
-          restore-keys: ccache-export-${{ runner.os }}-
+      # The build cache of the runner's builder and of Docker's own grows with every run on the machine's disk: it is cut to 20 GB, what was used last is kept.
+      - name: Cut the build cache to 20 GB
+        if: ${{ always() }}
+        run: |
+          docker buildx prune --builder "ants-builder-$RUNNER_NAME" --max-used-space 20gb -f
+          docker builder prune --max-used-space 20gb -f
 
-      - name: Dry run of the export (the lists, the links, the public tree, the commit of a release made from it, the tests of the export, the tree built and its quick tier)
-        env:
-          ANTS_REQUIRE_FILTER_REPO: "1"
-        run: bash export/dry_run.sh "$GITHUB_WORKSPACE/public_tree"
-
-  # Not one of the five required checks: it runs for a pull request that changes a Dockerfile or this check, and proves that the images did not change with it (tools/image_files_diff.sh builds the web image and the
-  # game server's image from the pull request's base Dockerfiles and from this tree's, with one build context and one build id, and compares every file and the image's configuration, and for the web image what its
-  # link reads; about 25 minutes). A change that moves what the build copies in is told apart from a difference that nothing explains: a file that only the new image has and that a COPY line of the change accounts for
-  # is a note, and a base Dockerfile that cannot build this tree because the change adds or drops a copied file (a new input of the link) is a note and that image is not compared; a file that both images have and that
-  # differs, a file that only the base image has, an unexplained new file and a base build that fails with no such change are red (docs/BUILD_AND_RUN.md, "The check that the images did not change"). It is behind no
-  # required name, on purpose: only a person can say that a change of the images was meant, and the small job of a name can say "skipped is fine" only for all the jobs behind it together, never for one of them.
+  # Not one of the required checks: it runs when the full checks run and compares only for a pull request that changes a Dockerfile or this check. It proves that the images did not change with such a
+  # change: tools/image_files_diff.sh builds the web image and the game server's image from the pull request's base Dockerfiles and from this tree's, with one build context and one build id, and
+  # compares every file and the image's configuration, and for the web image what its link reads (about 25 minutes). A change that moves what the build copies in is told apart from a difference that
+  # nothing explains: a file that only the new image has and that a COPY line of the change accounts for is a note, and a base Dockerfile that cannot build this tree because the change adds or drops a
+  # copied file (a new input of the link) is a note and that image is not compared; a file that both images have and that differs, a file that only the base image has, an unexplained new file and a
+  # base build that fails with no such change are red (docs/BUILD_AND_RUN.md, "The check that the images did not change"). It is a job of its own and none of the required names, on purpose: every
+  # intended change of an image makes it red, and only a person can say that a change was meant. It builds with Docker's default builder, which loads what it builds into the host's Docker.
   image_files:
     name: Image files unchanged by a Dockerfile change
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: [self-hosted, linux, ants-ci]
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 70
+    env:
+      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -805,6 +338,19 @@ jobs:
 
       - name: Build the images from the pull request's base Dockerfiles and from this tree's, and compare their files
         if: steps.decide.outputs.run == 'true'
+        timeout-minutes: 60
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BUILDX_BUILDER: default
         run: bash tools/image_files_diff.sh --base "$PR_BASE_SHA" --diagnose
+
+      # The script removes its images and containers when it ends; a run that was cancelled or killed did not get there. They carry the tag of the run (the script names its images by `RUN_TAG`).
+      - name: Remove this run's images and containers of the image check
+        if: ${{ always() }}
+        run: |
+          for image in $(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-image-diff-${RUN_TAG}-*"); do docker ps -aq --filter "ancestor=$image"; done | xargs -r docker rm -f
+          docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=ants-image-diff-${RUN_TAG}-*" | xargs -r docker rmi -f
+
+      - name: Cut the build cache to 20 GB
+        if: ${{ always() }}
+        run: docker builder prune --max-used-space 20gb -f

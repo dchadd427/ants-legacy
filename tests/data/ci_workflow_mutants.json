@@ -1,5 +1,5 @@
 {
- "note": "Mutants of the CI workflows: slips of the pen that a reader of the file could make (a typo in the part or the conclusion that a step asks for, a name used twice, a renamed check, a small job that does not always run, a ctest that may find no test (also in the two Windows halves, which must be every test once on each compiler), the light checks, the Linux jobs back on the default image, the Emscripten image of the web check unpinned, the private ctest leg that runs every test, a python slice that runs the public tests too). The file is the public repository's workflow (export/overlay/.github/workflows/ci.yml, held by tests/scripts/test_ci_workflow.py), the live one's image legs (.github/workflows/ci.yml, held by tests/scripts/test_ci_workflow_private.py) or the staged private workflow (export/cutover/ci.yml, the same test); each must be noticed by the test that the mutant names. No build: python3 tools/mutate.py tests/data/ci_workflow_mutants.json --keep-going --jobs 1, from the repository folder (a few seconds for each mutant). Every mutant must be caught; the first ones are the four that used to pass unnoticed.",
+ "note": "Mutants of the CI workflows: slips of the pen that a reader of the file could make (a typo in the part or the conclusion that a step asks for, a name used twice, a renamed check, a small job that does not always run, a ctest that may find no test (also in the two Windows halves, which must be every test once on each compiler), the light checks, the Linux jobs back on the default image, the Emscripten image of the web check unpinned, the private ctest leg that runs every test, a python slice that runs the public tests too). The file is the public repository's workflow (export/overlay/.github/workflows/ci.yml, held by tests/scripts/test_ci_workflow.py) or the private workflows of this repository (.github/workflows/ci.yml and quick.yml, with export/dry_run.sh, tests/scripts/break_checks.py and run_tests.sh, held by tests/scripts/test_ci_workflow_private.py, test_break_checks.py and test_run_tests.py: what runs when, every test once, the privacy check of the export, the break checks that fail safe, the machine of every job, the numbers of a run in the shared Docker and the images); each must be noticed by the test that the mutant names. No build: python3 tools/mutate.py tests/data/ci_workflow_mutants.json --keep-going --jobs 1, from the repository folder (a few seconds for each mutant). Every mutant must be caught; the first ones are the four that used to pass unnoticed.",
  "mutants": [
   {
    "id": "typo_part_of_ctest_long",
@@ -498,14 +498,6 @@
    "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
   },
   {
-   "id": "web_check_ignores_the_stack_leg",
-   "file": ".github/workflows/ci.yml",
-   "old": "[ \"$IMAGE\" = success ] && [ \"$STACK\" = success ] ||",
-   "new": "[ \"$IMAGE\" = success ] ||",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
-  },
-  {
    "id": "macos_runs_when_the_first_job_fails",
    "file": "export/overlay/.github/workflows/ci.yml",
    "old": "    # Skipped for a change of web pages, documents and page tests only (the job `changes`); it does not run when that job failed (the small job `macos` then fails).\n    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.light != 'true' }}",
@@ -548,50 +540,26 @@
   {
    "id": "the_web_image_is_built_by_the_classic_builder",
    "file": ".github/workflows/ci.yml",
-   "old": "          docker buildx build --load -t ants-beta --cache-from",
-   "new": "          docker build -t ants-beta --cache-from",
+   "old": "          docker buildx build --load -t ants-beta:ci-$RUN_TAG .\n",
+   "new": "          docker build -t ants-beta:ci-$RUN_TAG .\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
+   "expect": "test_the_images_are_built_whole_by_buildx_in_a_builder_that_keeps_its_cache_on_the_mac"
   },
   {
-   "id": "the_web_cache_is_not_keyed_by_the_files",
+   "id": "the_web_cache_is_exported_to_a_folder",
    "file": ".github/workflows/ci.yml",
-   "old": "          key: docker-web-${{ hashFiles('Dockerfile', '.dockerignore', 'docker/emsdk_warm.cpp', 'CMakeLists.txt', 'cmake/**', 'include/**', 'src/**') }}",
-   "new": "          key: docker-web-${{ hashFiles('Dockerfile') }}",
+   "old": "          docker buildx build --load -t ants-beta:ci-$RUN_TAG .\n",
+   "new": "          docker buildx build --load -t ants-beta:ci-$RUN_TAG --cache-to type=local,dest=/tmp/docker-cache,mode=max .\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
+   "expect": "test_no_job_uses_githubs_cache"
   },
   {
-   "id": "the_web_cache_key_changes_with_every_page",
+   "id": "a_cache_of_githubs_is_back",
    "file": ".github/workflows/ci.yml",
-   "old": "'cmake/**', 'include/**', 'src/**') }}\n          restore-keys: docker-web-",
-   "new": "'cmake/**', 'include/**', 'src/**', 'web/**') }}\n          restore-keys: docker-web-",
+   "old": "      - name: Create the buildx builder\n",
+   "new": "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6\n        with:\n          path: /tmp/docker-cache\n          key: docker\n\n      - name: Create the buildx builder\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
-  },
-  {
-   "id": "the_web_cache_key_misses_the_warm_program",
-   "file": ".github/workflows/ci.yml",
-   "old": "'.dockerignore', 'docker/emsdk_warm.cpp', ",
-   "new": "'.dockerignore', ",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
-  },
-  {
-   "id": "the_server_cache_key_changes_with_every_tool",
-   "file": ".github/workflows/ci.yml",
-   "old": "'src/**', 'third_party/**') }}\n          restore-keys: docker-server-",
-   "new": "'src/**', 'third_party/**', 'tools/**') }}\n          restore-keys: docker-server-",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
-  },
-  {
-   "id": "the_server_cache_key_changes_with_every_release",
-   "file": ".github/workflows/ci.yml",
-   "old": "docker-server-${{ hashFiles('Dockerfile.server', '.dockerignore', 'CMakeLists.txt', ",
-   "new": "docker-server-${{ hashFiles('Dockerfile.server', '.dockerignore', 'CMakeLists.txt', 'VERSION', ",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
+   "expect": "test_no_job_uses_githubs_cache"
   },
   {
    "id": "the_image_check_decision_swallows_a_failed_git",
@@ -599,7 +567,7 @@
    "old": "tools/relink_outputs.sh)\n              echo",
    "new": "tools/relink_outputs.sh) || true\n              echo",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+   "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
   },
   {
    "id": "the_image_check_decision_is_an_if",
@@ -607,23 +575,15 @@
    "old": "              [ -z \"$changed\" ] || run=true\n",
    "new": "              if [ -n \"$changed\" ]; then run=true; fi\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+   "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
   },
   {
    "id": "the_image_is_not_loaded",
    "file": ".github/workflows/ci.yml",
-   "old": "docker buildx build --load -f Dockerfile.hub -t ants-hub .",
-   "new": "docker buildx build -f Dockerfile.hub -t ants-hub .",
+   "old": "docker buildx build --load -f Dockerfile.hub -t ants-hub:ci-$RUN_TAG .",
+   "new": "docker buildx build -f Dockerfile.hub -t ants-hub:ci-$RUN_TAG .",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
-  },
-  {
-   "id": "the_web_legs_wait_for_each_other",
-   "file": ".github/workflows/ci.yml",
-   "old": "  web_stack:\n    name: Web leg (the server and hub images, the stack files)\n    runs-on: ubuntu-latest\n",
-   "new": "  web_stack:\n    name: Web leg (the server and hub images, the stack files)\n    needs: web_image\n    runs-on: ubuntu-latest\n",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_web_legs_build_the_three_images_and_check_the_stack_file"
+   "expect": "test_the_images_are_built_whole_by_buildx_in_a_builder_that_keeps_its_cache_on_the_mac"
   },
   {
    "id": "a_leg_may_fail_without_failing",
@@ -634,27 +594,11 @@
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
-   "id": "a_gate_step_may_fail_without_failing",
-   "file": ".github/workflows/ci.yml",
-   "old": "      - name: Did both web jobs pass?\n",
-   "new": "      - name: Did both web jobs pass?\n        continue-on-error: true\n",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
-  },
-  {
    "id": "the_python_step_swallows_the_failure",
    "file": "export/overlay/.github/workflows/ci.yml",
    "old": "python3 tests/scripts/run_python_tests.py --shard \"$SLICE\" || status=1",
    "new": "python3 tests/scripts/run_python_tests.py --shard \"$SLICE\" || true",
    "test": "python3 tests/scripts/test_ci_workflow.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
-  },
-  {
-   "id": "a_gate_step_is_skipped_by_an_if",
-   "file": ".github/workflows/ci.yml",
-   "old": "      - name: Did both web jobs pass?\n",
-   "new": "      - name: Did both web jobs pass?\n        if: ${{ failure() }}\n",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
@@ -671,7 +615,7 @@
    "old": "node tests/scripts/lvl_core_check.js --module lvl_core_from_image --require\n",
    "new": "node tests/scripts/lvl_core_check.js --module lvl_core_from_image --require || true\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+   "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
   },
   {
    "id": "the_stack_file_check_swallows_the_failure",
@@ -679,7 +623,7 @@
    "old": "docker compose -f docker-compose.stack.yml config --quiet\n",
    "new": "docker compose -f docker-compose.stack.yml config --quiet || :\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+   "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
   },
   {
    "id": "a_test_command_only_says_that_it_failed",
@@ -730,20 +674,12 @@
    "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
   },
   {
-   "id": "a_gate_step_has_a_shell_that_does_not_stop",
-   "file": ".github/workflows/ci.yml",
-   "old": "      - name: Did both web jobs pass?\n",
-   "new": "      - name: Did both web jobs pass?\n        shell: bash --noprofile --norc {0}\n",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
-  },
-  {
    "id": "the_stack_file_step_has_a_shell_that_does_not_stop",
    "file": ".github/workflows/ci.yml",
    "old": "      - name: Check the stack file\n",
    "new": "      - name: Check the stack file\n        shell: bash --noprofile --norc {0}\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+   "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
   },
   {
    "id": "the_default_shell_does_not_stop_on_error",
@@ -768,14 +704,6 @@
    "new": "github.head_ref || github.ref }}",
    "test": "python3 tests/scripts/test_ci_workflow.py",
    "expect": "test_only_the_workflow_has_a_concurrency_group_and_it_is_the_runs_own"
-  },
-  {
-   "id": "the_web_builder_is_a_moving_tag",
-   "file": ".github/workflows/ci.yml",
-   "old": "mkdir -p /tmp/docker-cache/web\n          docker buildx create --name ants-builder --driver docker-container --driver-opt image=moby/buildkit:v0.19.0 --use",
-   "new": "mkdir -p /tmp/docker-cache/web\n          docker buildx create --name ants-builder --driver docker-container --use",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_images_are_built_by_buildx_with_a_layer_cache_in_a_folder_and_built_whole"
   },
   {
    "id": "the_web_image_is_a_moving_tag",
@@ -810,100 +738,772 @@
    "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
   },
   {
-   "id": "staged_ctest_runs_every_test",
-   "file": "export/cutover/ci.yml",
-   "old": "--no-tests=error -L private",
-   "new": "--no-tests=error",
+   "id": "a_draft_that_is_marked_ready_starts_no_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "types: [opened, synchronize, reopened, ready_for_review]",
+   "new": "types: [opened, synchronize, reopened]",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_legs_run_only_the_parts_of_this_repository_and_the_scripts_leg_runs_every_part_of_the_server_script"
+   "expect": "test_the_triggers_and_the_concurrency"
   },
   {
-   "id": "staged_ctest_may_find_no_test",
-   "file": "export/cutover/ci.yml",
-   "old": "--parallel 4 --no-tests=error -L private",
-   "new": "--parallel 4 -L private",
+   "id": "a_container_of_a_run_has_no_number",
+   "file": ".github/workflows/ci.yml",
+   "old": "docker run -d --name ants-routes-$RUN_TAG ants-beta:ci-$RUN_TAG\n",
+   "new": "docker run -d --name ants-routes ants-beta:ci-$RUN_TAG\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_checks_of_the_legs_the_names_and_the_small_jobs"
+   "expect": "test_what_a_run_makes_in_the_hosts_docker_carries_its_number_is_reached_by_its_address_and_is_removed_whatever_happened"
   },
   {
-   "id": "staged_python_slice_runs_the_public_tests_too",
-   "file": "export/cutover/ci.yml",
-   "old": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
-   "new": "run_python_tests.py --shard \"$SLICE\" || status=1",
+   "id": "a_run_publishes_a_port_of_the_host",
+   "file": ".github/workflows/ci.yml",
+   "old": "docker run -d --name ants-routes-$RUN_TAG ants-beta:ci-$RUN_TAG\n",
+   "new": "docker run -d --name ants-routes-$RUN_TAG -p 127.0.0.1:18080:80 ants-beta:ci-$RUN_TAG\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_python_slices_are_the_test_files_that_stay_private_each_group_once"
+   "expect": "test_what_a_run_makes_in_the_hosts_docker_carries_its_number_is_reached_by_its_address_and_is_removed_whatever_happened"
   },
   {
-   "id": "staged_python_slice_swallows_the_failure",
-   "file": "export/cutover/ci.yml",
-   "old": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || status=1",
-   "new": "run_python_tests.py --only \"$only\" --shard \"$SLICE\" || true",
+   "id": "an_edited_pull_request_starts_a_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "types: [opened, synchronize, reopened, ready_for_review]",
+   "new": "types: [opened, synchronize, reopened, edited, ready_for_review]",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+   "expect": "test_the_triggers_and_the_concurrency"
   },
   {
-   "id": "staged_a_python_slice_is_missing",
-   "file": "export/cutover/ci.yml",
-   "old": "          - id: python-3\n            name: \"private python tests, slice 3 of 3\"\n            part: python\n            slice: 3/3\n",
+   "id": "the_stack_cleanup_takes_the_containers_of_every_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "name=^ants-(hub|img)-check-${RUN_TAG}\\$\"",
+   "new": "name=^ants-(hub|img)-check-\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_jobs_of_one_run_and_the_runs_of_one_job_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_web_image_cleanup_takes_the_containers_of_every_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "name=^ants-(lvl-core|routes)-${RUN_TAG}\\$\"",
+   "new": "name=^ants-(lvl-core|routes)-\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_jobs_of_one_run_and_the_runs_of_one_job_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_web_image_cleanup_takes_every_container_of_the_machine",
+   "file": ".github/workflows/ci.yml",
+   "old": "name=^ants-(lvl-core|routes)-${RUN_TAG}\\$\"",
+   "new": "name=^ants-\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_jobs_of_one_run_and_the_runs_of_one_job_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_stack_cleanup_takes_the_images_of_every_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "--filter \"reference=ants-hub:ci-${RUN_TAG}\"",
+   "new": "--filter \"reference=ants-hub:ci-*\"",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_jobs_of_one_run_and_the_runs_of_one_job_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_stack_cleanup_leaves_the_volume",
+   "file": ".github/workflows/ci.yml",
+   "old": "docker volume ls -q --filter \"name=^ants-hub-check-${RUN_TAG}-data\\$\" | xargs -r docker volume rm\n",
+   "new": "docker volume ls -q --filter \"name=^ants-hub-check-${RUN_TAG}-dat\\$\" | xargs -r docker volume rm\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_jobs_of_one_run_and_the_runs_of_one_job_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_image_check_cleanup_takes_the_images_of_every_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "--filter \"reference=ants-image-diff-${RUN_TAG}-*\" | xargs -r docker rmi -f",
+   "new": "--filter \"reference=ants-image-diff-*\" | xargs -r docker rmi -f",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_jobs_of_one_run_and_the_runs_of_one_job_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_runner_script_starts_two_runners_by_default",
+   "file": "tools/private/ci_runner.sh",
+   "old": "COUNT=1\nTOKEN=\"\"",
+   "new": "COUNT=2\nTOKEN=\"\"",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_token_from_the_standard_input_registers_the_runner_through_the_environment_and_the_container_that_stays_has_none"
+  },
+  {
+   "id": "the_runner_script_wants_12_gb_of_docker_desktop",
+   "file": "tools/private/ci_runner.sh",
+   "old": "MIN_MEMORY=8053063680",
+   "new": "MIN_MEMORY=12000000000",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
+  },
+  {
+   "id": "the_runner_script_warns_at_the_8_gb_setting_that_reports_7_72_gib",
+   "file": "tools/private/ci_runner.sh",
+   "old": "MIN_MEMORY=8053063680",
+   "new": "MIN_MEMORY=8589934592",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
+  },
+  {
+   "id": "the_runner_script_lets_7_gib_of_docker_desktop_pass",
+   "file": "tools/private/ci_runner.sh",
+   "old": "MIN_MEMORY=8053063680",
+   "new": "MIN_MEMORY=7000000000",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_memory_that_is_under_what_the_8_gb_setting_gives"
+  },
+  {
+   "id": "doctor_calls_a_mount_that_works_shared_though_no_file_of_the_mac_is_seen",
+   "file": "tools/private/ci_runner.sh",
+   "old": "if grep -qx 'ants-doctor-seen' <<<\"$out\"; then",
+   "new": "if grep -q 'ants-doctor' <<<\"$out\"; then",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
+  },
+  {
+   "id": "doctor_does_not_warn_of_a_file_that_is_seen",
+   "file": "tools/private/ci_runner.sh",
+   "old": "if grep -qx 'ants-doctor-seen' <<<\"$out\"; then",
+   "new": "if grep -qx 'ants-doctor-never' <<<\"$out\"; then",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_each_folder_in_which_a_container_sees_a_file_of_the_mac"
+  },
+  {
+   "id": "doctor_looks_for_the_marker_of_tmp_in_the_wrong_place",
+   "file": "tools/private/ci_runner.sh",
+   "old": "/tmp) file=\"$MARKER_TMP\"; base=\"$HOST_ROOT/private/tmp\" ;;",
+   "new": "/tmp) file=\"$MARKER_TMP\" ;;",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
+  },
+  {
+   "id": "doctor_mounts_the_folders_of_the_mac_writable",
+   "file": "tools/private/ci_runner.sh",
+   "old": "-v \"$path:/x:ro\"",
+   "new": "-v \"$path:/x\"",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_passes_when_no_container_sees_a_file_of_the_mac_even_where_the_mount_works"
+  },
+  {
+   "id": "doctor_passes_when_it_could_not_look_into_a_folder",
+   "file": "tools/private/ci_runner.sh",
+   "old": "$(head -n 1 <<<\"$out\")\"\n            bad=1",
+   "new": "$(head -n 1 <<<\"$out\")\"",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_does_not_call_a_folder_unshared_when_it_could_not_look"
+  },
+  {
+   "id": "doctor_passes_when_it_found_no_file_to_look_for",
+   "file": "tools/private/ci_runner.sh",
+   "old": "found no file of the Mac in it to look for\"\n            bad=1",
+   "new": "found no file of the Mac in it to look for\"",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_does_not_call_a_folder_unshared_when_it_could_not_look"
+  },
+  {
+   "id": "doctor_leaves_its_markers_when_it_is_interrupted",
+   "file": "tools/private/ci_runner.sh",
+   "old": "    trap remove_markers EXIT\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_removes_its_markers_when_it_is_interrupted"
+  },
+  {
+   "id": "status_is_silent_about_two_runners_in_8_gb",
+   "file": "tools/private/ci_runner.sh",
+   "old": "-gt 1 ]; then\n        echo \"NOTE: $(names",
+   "new": "-gt 2 ]; then\n        echo \"NOTE: $(names",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_status_says_when_there_are_more_runners_than_the_memory_of_docker_desktop_fits"
+  },
+  {
+   "id": "a_draft_into_main_gets_the_full_checks",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
+  },
+  {
+   "id": "dependabot_is_left_out_of_a_release",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
+  },
+  {
+   "id": "a_ready_pull_request_into_home_next_gets_the_full_checks",
+   "file": ".github/workflows/ci.yml",
+   "old": "    branches: [main]\n",
    "new": "",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_legs_run_only_the_parts_of_this_repository_and_the_scripts_leg_runs_every_part_of_the_server_script"
+   "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
   },
   {
-   "id": "staged_server_script_swallows_the_failure",
-   "file": "export/cutover/ci.yml",
-   "old": "--part {} || status=1",
-   "new": "--part {} || echo failed",
+   "id": "a_push_runs_the_full_checks",
+   "file": ".github/workflows/ci.yml",
+   "old": "  workflow_dispatch:\n",
+   "new": "  workflow_dispatch:\n  push:\n    branches: [main, home-next]\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
+   "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
   },
   {
-   "id": "staged_quick_tier_swallows_the_failure",
-   "file": "export/cutover/ci.yml",
-   "old": "        run: ./run_tests.sh --fast\n",
-   "new": "        run: ./run_tests.sh --fast || true\n",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
-  },
-  {
-   "id": "staged_dry_run_swallows_the_failure",
-   "file": "export/cutover/ci.yml",
-   "old": "        run: bash export/dry_run.sh \"$GITHUB_WORKSPACE/public_tree\"\n",
-   "new": "        run: bash export/dry_run.sh \"$GITHUB_WORKSPACE/public_tree\" || exit 0\n",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_failure_is_swallowed_in_a_job_a_leg_a_step_or_a_gate"
-  },
-  {
-   "id": "staged_linux_check_passes_without_a_failure",
-   "file": "export/cutover/ci.yml",
-   "old": "[ \"$RESULT\" = success ] ||",
-   "new": "[ \"$RESULT\" != cancelled ] ||",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_small_jobs_pass_for_exactly_the_results_that_the_rule_lets_through"
-  },
-  {
-   "id": "staged_has_a_job_that_decides_what_runs",
-   "file": "export/cutover/ci.yml",
-   "old": "jobs:\n  # The quick tier",
-   "new": "jobs:\n  changes:\n    name: Which checks does this change need?\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - run: true\n\n  # The quick tier",
-   "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_it_is_not_where_github_runs_workflows_and_it_has_the_names_of_the_private_checks"
-  },
-  {
-   "id": "staged_image_job_drifts_from_the_live_one",
-   "file": "export/cutover/ci.yml",
-   "old": "          docker volume rm ants-hub-check-data\n",
+   "id": "a_run_by_hand_is_not_possible",
+   "file": ".github/workflows/ci.yml",
+   "old": "  workflow_dispatch:\n",
    "new": "",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_image_jobs_and_the_dry_run_are_the_same_in_both"
+   "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
   },
   {
-   "id": "staged_dry_run_is_not_the_live_one",
-   "file": "export/cutover/ci.yml",
-   "old": "        run: bash export/dry_run.sh \"$GITHUB_WORKSPACE/public_tree\"\n",
-   "new": "        run: bash export/dry_run.sh\n",
+   "id": "the_web_images_wait_for_the_tests",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Web images\n",
+   "new": "    name: Web images\n    needs: tests\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_the_image_jobs_and_the_dry_run_are_the_same_in_both"
+   "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
+  },
+  {
+   "id": "a_release_also_takes_the_quick_tier",
+   "file": ".github/workflows/quick.yml",
+   "old": "    if: ${{ github.base_ref != 'main' || github.event.pull_request.draft }}\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
+  },
+  {
+   "id": "a_draft_into_main_gets_no_quick_tier",
+   "file": ".github/workflows/quick.yml",
+   "old": "    if: ${{ github.base_ref != 'main' || github.event.pull_request.draft }}\n",
+   "new": "    if: ${{ github.base_ref != 'main' }}\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
+  },
+  {
+   "id": "the_tests_check_has_another_name",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Tests\n",
+   "new": "    name: All tests\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_there_are_the_three_checks_the_image_check_and_no_job_that_decides_what_runs"
+  },
+  {
+   "id": "the_full_checks_run_the_quick_tier_only",
+   "file": ".github/workflows/ci.yml",
+   "old": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "new": "run: ./run_tests.sh --fast --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
+  },
+  {
+   "id": "the_full_checks_leave_out_a_tier",
+   "file": ".github/workflows/ci.yml",
+   "old": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "new": "run: ./run_tests.sh --sim --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
+  },
+  {
+   "id": "the_python_tests_run_beside_the_other_suites",
+   "file": ".github/workflows/ci.yml",
+   "old": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "new": "run: ./run_tests.sh --jobs 4 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
+  },
+  {
+   "id": "the_first_export_test_may_be_skipped",
+   "file": ".github/workflows/ci.yml",
+   "old": "          ANTS_REQUIRE_FILTER_REPO: \"1\"\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
+  },
+  {
+   "id": "the_pictures_tests_may_be_skipped",
+   "file": ".github/workflows/ci.yml",
+   "old": "          ANTS_REQUIRE_PILLOW: \"1\"\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
+  },
+  {
+   "id": "the_full_checks_compare_the_break_checks_with_the_head",
+   "file": ".github/workflows/ci.yml",
+   "old": "ANTS_BREAKS_SINCE: ${{ github.event.pull_request.base.sha }}\n",
+   "new": "ANTS_BREAKS_SINCE: HEAD\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
+  },
+  {
+   "id": "a_warning_is_no_error_in_the_full_checks",
+   "file": ".github/workflows/ci.yml",
+   "old": "-DCMAKE_BUILD_TYPE=Release -DANTS_WERROR=ON\n",
+   "new": "-DCMAKE_BUILD_TYPE=Release\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_game_is_built_once_with_warnings_as_errors_and_every_program_of_the_tree_is_compiled"
+  },
+  {
+   "id": "the_programs_that_no_suite_builds_are_not_compiled",
+   "file": ".github/workflows/ci.yml",
+   "old": " bot_watch gen_food_footprints\n",
+   "new": "\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_game_is_built_once_with_warnings_as_errors_and_every_program_of_the_tree_is_compiled"
+  },
+  {
+   "id": "the_tests_swallow_a_failure",
+   "file": ".github/workflows/ci.yml",
+   "old": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "new": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log || true\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
+  },
+  {
+   "id": "the_quick_tier_swallows_a_failure",
+   "file": ".github/workflows/quick.yml",
+   "old": "        run: ./run_tests.sh --fast --suite-limit 900\n",
+   "new": "        run: ./run_tests.sh --fast --suite-limit 900 || true\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
+  },
+  {
+   "id": "the_full_checks_have_no_privacy_check",
+   "file": ".github/workflows/ci.yml",
+   "old": "        run: bash export/dry_run.sh --gate\n",
+   "new": "        run: echo no privacy check\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_both_run_the_gate_before_their_tests_and_neither_builds_the_public_tree"
+  },
+  {
+   "id": "the_quick_tier_has_no_privacy_check",
+   "file": ".github/workflows/quick.yml",
+   "old": "        run: bash export/dry_run.sh --gate\n",
+   "new": "        run: echo no privacy check\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_both_run_the_gate_before_their_tests_and_neither_builds_the_public_tree"
+  },
+  {
+   "id": "the_privacy_check_swallows_a_failure",
+   "file": ".github/workflows/quick.yml",
+   "old": "        run: bash export/dry_run.sh --gate\n",
+   "new": "        run: bash export/dry_run.sh --gate || exit 0\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
+  },
+  {
+   "id": "the_gate_goes_on_to_build_the_public_tree",
+   "file": "export/dry_run.sh",
+   "old": "the full run, without --gate, also tests the export and builds the tree)\"\n    exit 0\n",
+   "new": "the full run, without --gate, also tests the export and builds the tree)\"\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_gate_is_the_lists_the_links_and_the_release_through_the_gate_of_the_tree_and_the_full_run_goes_on_to_the_build"
+  },
+  {
+   "id": "the_gate_skips_the_release",
+   "file": "export/dry_run.sh",
+   "old": "python3 export/sync.py --release \"v$(tr -d '[:space:]' < VERSION)\" --public-repo \"$seed\" --dry-run\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_gate_is_the_lists_the_links_and_the_release_through_the_gate_of_the_tree_and_the_full_run_goes_on_to_the_build"
+  },
+  {
+   "id": "a_job_of_the_private_workflow_runs_on_a_github_machine",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Web images\n    runs-on: [self-hosted, linux, ants-ci]\n",
+   "new": "    name: Web images\n    runs-on: ubuntu-latest\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_job_runs_on_the_maintainers_runner_and_on_nothing_else"
+  },
+  {
+   "id": "a_job_that_configures_a_build_has_no_cmake",
+   "file": ".github/workflows/quick.yml",
+   "old": "apt-get install -y --no-install-recommends cmake libsdl2-dev",
+   "new": "apt-get install -y --no-install-recommends libsdl2-dev",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_jobs_that_build_install_what_the_runners_image_lacks"
+  },
+  {
+   "id": "the_break_checks_have_no_history_to_compare_with",
+   "file": ".github/workflows/quick.yml",
+   "old": "          fetch-depth: 0\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_no_deploy_no_secret_no_repository_variable_and_no_more_permissions_than_it_needs"
+  },
+  {
+   "id": "an_action_is_pinned_to_a_tag",
+   "file": ".github/workflows/quick.yml",
+   "old": "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n",
+   "new": "uses: actions/checkout@v7\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_action_is_pinned_to_the_commit_of_a_release_that_the_comment_after_it_names"
+  },
+  {
+   "id": "an_action_has_no_release_comment",
+   "file": ".github/workflows/quick.yml",
+   "old": "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n",
+   "new": "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_action_is_pinned_to_the_commit_of_a_release_that_the_comment_after_it_names"
+  },
+  {
+   "id": "the_server_images_wait_for_a_green_web_image",
+   "file": ".github/workflows/ci.yml",
+   "old": "        if: ${{ !cancelled() && steps.builder.conclusion == 'success' }}\n        timeout-minutes: 7\n        run: |\n          docker buildx build --load -f Dockerfile.server",
+   "new": "        timeout-minutes: 7\n        run: |\n          docker buildx build --load -f Dockerfile.server",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_a_failure_of_the_web_image_does_not_keep_the_other_images_from_being_checked"
+  },
+  {
+   "id": "the_web_builder_is_a_moving_tag",
+   "file": ".github/workflows/ci.yml",
+   "old": " --driver-opt image=moby/buildkit:v0.19.0\n",
+   "new": "\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_images_are_built_whole_by_buildx_in_a_builder_that_keeps_its_cache_on_the_mac"
+  },
+  {
+   "id": "a_runner_makes_its_builder_every_time",
+   "file": ".github/workflows/ci.yml",
+   "old": "docker buildx inspect \"$builder\" > /dev/null 2>&1 || docker buildx create",
+   "new": "docker buildx create",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_each_runner_has_a_builder_of_its_own_that_a_later_run_finds_again"
+  },
+  {
+   "id": "the_image_check_builds_with_the_job_builder",
+   "file": ".github/workflows/ci.yml",
+   "old": "          BUILDX_BUILDER: default\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_images_are_built_whole_by_buildx_in_a_builder_that_keeps_its_cache_on_the_mac"
+  },
+  {
+   "id": "a_web_check_may_run_for_ever",
+   "file": ".github/workflows/ci.yml",
+   "old": "      - name: Build the web image\n        timeout-minutes: 9\n",
+   "new": "      - name: Build the web image\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_every_step_that_builds_has_a_time_limit_so_that_a_build_that_hangs_does_not_hold_the_one_machine"
+  },
+  {
+   "id": "a_removal_of_the_web_job_does_not_always_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "      - name: Remove this run's web containers and image\n        if: ${{ always() }}\n",
+   "new": "      - name: Remove this run's web containers and image\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_what_a_run_makes_in_the_hosts_docker_carries_its_number_is_reached_by_its_address_and_is_removed_whatever_happened"
+  },
+  {
+   "id": "the_web_job_shares_its_tag_with_a_re_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "    timeout-minutes: 90\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}\n",
+   "new": "    timeout-minutes: 90\n    env:\n      RUN_TAG: ${{ github.run_id }}-${{ github.job }}\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_jobs_of_one_run_and_the_runs_of_one_job_have_names_that_the_cleanup_of_no_other_matches"
+  },
+  {
+   "id": "the_cache_is_not_cut_to_a_size",
+   "file": ".github/workflows/ci.yml",
+   "old": "          docker builder prune --max-used-space 20gb -f\n",
+   "new": "          docker builder prune -f\n",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_last_step_of_each_docker_job_cuts_the_build_cache_to_a_size_whatever_happened"
+  },
+  {
+   "id": "the_web_job_keeps_a_flag_that_was_renamed",
+   "file": ".github/workflows/ci.yml",
+   "old": "docker buildx prune --builder \"ants-builder-$RUNNER_NAME\" --max-used-space 20gb -f",
+   "new": "docker buildx prune --builder \"ants-builder-$RUNNER_NAME\" --keep-storage 20gb -f",
+   "test": "python3 tests/scripts/test_ci_workflow_private.py",
+   "expect": "test_the_last_step_of_each_docker_job_cuts_the_build_cache_to_a_size_whatever_happened"
+  },
+  {
+   "id": "an_unmapped_break_check_is_left_out",
+   "file": "tests/scripts/break_checks.py",
+   "old": "    if patterns is None:\n        return True\n",
+   "new": "    if patterns is None:\n        return False\n",
+   "test": "python3 tests/scripts/test_break_checks.py",
+   "expect": "test_a_class_that_is_not_in_the_map_runs_and_so_does_every_class_when_what_chooses_them_changed"
+  },
+  {
+   "id": "a_change_of_what_chooses_the_checks_does_not_run_them",
+   "file": "tests/scripts/break_checks.py",
+   "old": "for pattern in patterns + MACHINERY)",
+   "new": "for pattern in patterns)",
+   "test": "python3 tests/scripts/test_break_checks.py",
+   "expect": "test_a_class_that_is_not_in_the_map_runs_and_so_does_every_class_when_what_chooses_them_changed"
+  },
+  {
+   "id": "an_empty_diff_leaves_the_break_checks_out",
+   "file": "tests/scripts/break_checks.py",
+   "old": "    if not changed:\n        return None, \"git says that nothing changed since %s\" % base\n",
+   "new": "",
+   "test": "python3 tests/scripts/test_break_checks.py",
+   "expect": "test_without_a_base_that_git_can_compare_with_every_class_runs"
+  },
+  {
+   "id": "a_run_without_a_merge_base_leaves_them_out",
+   "file": "tests/scripts/break_checks.py",
+   "old": "        if merge.returncode != 0 or not merge.stdout.strip():\n            return None, \"git finds no merge base of %s and HEAD\" % base\n",
+   "new": "        if merge.returncode != 0 or not merge.stdout.strip():\n            return [], None\n",
+   "test": "python3 tests/scripts/test_break_checks.py",
+   "expect": "test_without_a_base_that_git_can_compare_with_every_class_runs"
+  },
+  {
+   "id": "a_run_by_hand_leaves_them_out",
+   "file": "tests/scripts/break_checks.py",
+   "old": "    if not base:\n        return None, \"no base",
+   "new": "    if not base:\n        return [], None\n    if not base:\n        return None, \"no base",
+   "test": "python3 tests/scripts/test_break_checks.py",
+   "expect": "test_without_a_base_that_git_can_compare_with_every_class_runs"
+  },
+  {
+   "id": "the_base_is_compared_without_the_merge_base",
+   "file": "tests/scripts/break_checks.py",
+   "old": "\"-z\", merge.stdout.strip(), \"--\")",
+   "new": "\"-z\", base, \"--\")",
+   "test": "python3 tests/scripts/test_break_checks.py",
+   "expect": "test_without_a_base_that_git_can_compare_with_every_class_runs"
+  },
+  {
+   "id": "a_plain_run_of_run_tests_leaves_the_break_checks_out",
+   "file": "run_tests.sh",
+   "old": "${ANTS_BREAKS_SINCE+--breaks-since=\"$ANTS_BREAKS_SINCE\"}",
+   "new": "--breaks-since=\"$ANTS_BREAKS_SINCE\"",
+   "test": "python3 tests/scripts/test_break_checks.py",
+   "expect": "test_run_tests_hands_the_base_of_ci_to_the_python_tests_and_a_plain_run_runs_them_all"
+  },
+  {
+   "id": "the_python_tests_have_the_common_limit",
+   "file": "run_tests.sh",
+   "old": "weight=2 limit=2700",
+   "new": "weight=2",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_no_suite_that_ctest_ran_has_less_time"
+  },
+  {
+   "id": "the_lookups_have_less_than_ctest_gave",
+   "file": "run_tests.sh",
+   "old": "cost=300 limit=1800",
+   "new": "cost=300",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_no_suite_that_ctest_ran_has_less_time"
+  },
+  {
+   "id": "the_full_checks_have_no_suite_limit",
+   "file": ".github/workflows/ci.yml",
+   "old": " --alone 5.2 --suite-limit 900 2>&1",
+   "new": " --alone 5.2 2>&1",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_every_test_of_the_tree_runs_once"
+  },
+  {
+   "id": "the_quick_tier_has_no_suite_limit",
+   "file": ".github/workflows/quick.yml",
+   "old": "./run_tests.sh --fast --suite-limit 900",
+   "new": "./run_tests.sh --fast",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_both_run_the_gate_before_their_tests"
+  },
+  {
+   "id": "the_log_swallows_the_status",
+   "file": ".github/workflows/ci.yml",
+   "old": "2>&1 | tee build/run_tests.log",
+   "new": "2>&1 | tee build/run_tests.log || true",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_the_run_keeps_what_it_prints"
+  },
+  {
+   "id": "the_logs_are_uploaded_of_no_failed_run",
+   "file": ".github/workflows/ci.yml",
+   "old": "        if: ${{ failure() }}\n",
+   "new": "        if: ${{ success() }}\n",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_the_run_keeps_what_it_prints"
+  },
+  {
+   "id": "a_new_runner_image_selects_nothing",
+   "file": "tests/scripts/break_checks.py",
+   "old": ", \"tools/private/runner/Dockerfile\")",
+   "new": ")",
+   "test": "python3 -m unittest tests.scripts.test_break_checks",
+   "expect": "test_a_class_that_is_not_in_the_map_runs"
+  },
+  {
+   "id": "the_image_check_is_part_of_the_web_images",
+   "file": ".github/workflows/ci.yml",
+   "old": "  image_files:\n    name: Image files unchanged by a Dockerfile change\n",
+   "new": "  image_files:\n    name: Web images\n",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_there_are_the_three_checks"
+  },
+  {
+   "id": "the_image_check_runs_for_a_draft",
+   "file": ".github/workflows/ci.yml",
+   "old": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-ci]\n",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_the_full_checks_run_once_for_each_release"
+  },
+  {
+   "id": "the_image_check_may_fail_quietly",
+   "file": ".github/workflows/ci.yml",
+   "old": "run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose\n",
+   "new": "run: bash tools/image_files_diff.sh --base \"$PR_BASE_SHA\" --diagnose || true\n",
+   "test": "python3 -m unittest tests.scripts.test_image_files_diff.TheCiJob",
+   "expect": "test_it_cannot_be_made_to_pass"
+  },
+  {
+   "id": "the_compiler_cache_is_in_the_checkout",
+   "file": ".github/workflows/ci.yml",
+   "old": "      CCACHE_DIR: /_work/_ccache\n",
+   "new": "      CCACHE_DIR: ${{ github.workspace }}/.ccache\n",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_every_job_that_compiles_on_the_runner_uses_one_compiler_cache"
+  },
+  {
+   "id": "the_quick_tier_trims_the_shared_cache",
+   "file": ".github/workflows/quick.yml",
+   "old": "      CCACHE_MAXSIZE: 2G\n",
+   "new": "      CCACHE_MAXSIZE: 400M\n",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_every_job_that_compiles_on_the_runner_uses_one_compiler_cache"
+  },
+  {
+   "id": "the_web_job_removes_its_builder",
+   "file": ".github/workflows/ci.yml",
+   "old": "          docker buildx use \"$builder\"\n",
+   "new": "          docker buildx use \"$builder\"\n          docker buildx rm \"$builder\"\n",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_no_job_removes_the_builder"
+  },
+  {
+   "id": "a_run_by_hand_records_too",
+   "file": ".github/workflows/ci.yml",
+   "old": "      - name: Record what this run tests\n        if: ${{ github.event_name == 'pull_request' }}\n        env:\n          PR_NUMBER: ${{ github.event.pull_request.number }}\n          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}\n        run: |\n          read -r merged base head rest <<< \"$(git rev-list --parents -n 1 HEAD)\"\n          [ -n \"$head\" ] && [ -z \"$rest\" ] && [ \"$head\" = \"$PR_HEAD_SHA\" ] || { echo \"the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA\"; exit 1; }\n          echo \"::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF\"\n\n      # The cache of the images",
+   "new": "      # The cache of the images",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_every_required_job_records_it"
+  },
+  {
+   "id": "remove_keeps_the_builder",
+   "file": "tools/private/ci_runner.sh",
+   "old": "            remove_builder \"$runner\"\n",
+   "new": "",
+   "test": "python3 -m unittest tests.scripts.test_ci_runner",
+   "expect": "test_remove_deletes_each_runners_builder"
+  },
+  {
+   "id": "the_runner_registers_with_a_label_of_the_mac_that_no_job_asks_for",
+   "file": "tools/private/ci_runner.sh",
+   "old": "LABELS=\"ants-ci\"",
+   "new": "LABELS=\"ants-mac\"",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_mac_and_a_linux_host_register_runners_with_names_of_their_own_and_one_label"
+  },
+  {
+   "id": "a_linux_host_names_its_runners_as_a_mac_does",
+   "file": "tools/private/ci_runner.sh",
+   "old": "Linux) HOST=linux; NAME_DEFAULT=ants-vm ;;",
+   "new": "Linux) HOST=linux; NAME_DEFAULT=ants-mac ;;",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_mac_and_a_linux_host_register_runners_with_names_of_their_own_and_one_label"
+  },
+  {
+   "id": "update_gives_a_runner_the_name_that_the_host_has_now",
+   "file": "tools/private/ci_runner.sh",
+   "old": "        launch \"$k\" \"$runner\"\n",
+   "new": "        launch \"$k\" \"$NAME_PREFIX-$k\"\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_runner_keeps_the_name_that_it_was_made_with_through_update_prune_and_remove"
+  },
+  {
+   "id": "a_piped_token_with_no_final_newline_is_dropped",
+   "file": "tools/private/ci_runner.sh",
+   "old": "IFS= read -rs TOKEN || true",
+   "new": "IFS= read -rs TOKEN || TOKEN=\"\"",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_a_piped_token_with_no_final_newline_is_not_dropped"
+  },
+  {
+   "id": "doctor_does_not_know_a_virtiofs_share",
+   "file": "tools/private/ci_runner.sh",
+   "old": "SHARE_TYPES=\"9p|virtiofs|",
+   "new": "SHARE_TYPES=\"9p|",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_each_kind_of_share_that_is_mounted_and_names_where"
+  },
+  {
+   "id": "doctor_passes_with_a_share_mounted",
+   "file": "tools/private/ci_runner.sh",
+   "old": "            done <<<\"$shares\"\n            bad=1\n",
+   "new": "            done <<<\"$shares\"\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_each_kind_of_share_that_is_mounted_and_names_where"
+  },
+  {
+   "id": "doctor_passes_when_the_mounts_cannot_be_read",
+   "file": "tools/private/ci_runner.sh",
+   "old": "/proc/mounts cannot be read\"\n        bad=1\n",
+   "new": "/proc/mounts cannot be read\"\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_does_not_call_the_shares_fine_when_it_could_not_look"
+  },
+  {
+   "id": "doctor_passes_on_bare_metal",
+   "file": "tools/private/ci_runner.sh",
+   "old": "so it controls the whole machine\"\n        bad=1\n",
+   "new": "so it controls the whole machine\"\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_a_machine_that_is_no_virtual_machine"
+  },
+  {
+   "id": "doctor_takes_a_container_for_a_virtual_machine",
+   "file": "tools/private/ci_runner.sh",
+   "old": "elif kind=\"$(systemd-detect-virt --container 2>/dev/null)\"; then",
+   "new": "elif false; then",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_warns_of_a_machine_that_is_no_virtual_machine"
+  },
+  {
+   "id": "doctor_lets_a_linux_machine_with_8_gb_pass",
+   "file": "tools/private/ci_runner.sh",
+   "old": "MIN_MEMORY_LINUX=12348030976",
+   "new": "MIN_MEMORY_LINUX=8000000000",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_wants_12_gb_of_memory"
+  },
+  {
+   "id": "doctor_lets_a_nearly_full_disk_pass",
+   "file": "tools/private/ci_runner.sh",
+   "old": "MIN_FREE_DISK=40000000000",
+   "new": "MIN_FREE_DISK=4000000000",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_doctor_wants_40_gb_free_where_docker_stores_its_data"
+  },
+  {
+   "id": "start_runs_on_unraid_without_force",
+   "file": "tools/private/ci_runner.sh",
+   "old": "    if [ \"$HOST\" = linux ] && [ -z \"$force\" ] && is_unraid; then\n",
+   "new": "    if false; then\n",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_an_unraid_host_is_warned_of_and_start_refuses_it_unless_it_is_forced"
+  },
+  {
+   "id": "unraid_is_known_by_its_file_only",
+   "file": "tools/private/ci_runner.sh",
+   "old": "[ -e \"$HOST_ROOT/etc/unraid-version\" ] || uname -r | grep -qi unraid",
+   "new": "[ -e \"$HOST_ROOT/etc/unraid-version\" ]",
+   "test": "python3 tests/scripts/test_ci_runner.py",
+   "expect": "test_an_unraid_host_is_warned_of_and_start_refuses_it_unless_it_is_forced"
+  },
+  {
+   "id": "the_quick_tier_does_not_say_which_base_it_tested",
+   "file": ".github/workflows/quick.yml",
+   "old": "          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}\n",
+   "new": "          PR_BASE_REF: ${{ github.base_ref }}\n",
+   "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
+   "expect": "test_every_required_job_records_it"
   }
  ]
 }

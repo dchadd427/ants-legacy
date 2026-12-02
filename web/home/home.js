@@ -70,12 +70,6 @@
         } catch (e) { /* no events here */ }
         return { fit: fit };
     }
-    // The address "/?vp" shows the numbers of the window (home/vp.js, loaded only for this address)
-    function readout(win, doc) {
-        if (!/[?&]vp(&|=|$)/.test((win.location && win.location.search) || '')) return false;
-        try { var js = doc.createElement('script'); js.src = 'home/vp.js'; js.async = true; js.onload = function () { if (win.AntsHomeVp) win.AntsHomeVp.mount({ doc: doc, win: win }); }; (doc.head || doc.body).appendChild(js); } catch (e) { /* none */ }
-        return true;
-    }
 
     // ---- the screens ----
     // mount({ doc, win, host (Home's div), room (the page's room: it goes into Home's body, in the games' place while the Room shows), page: { info() -> { client, model, offline }, make(), leave(), how(), stalled(words) (optional), ... } })
@@ -305,7 +299,6 @@
             wantGames();
             win.addEventListener('popstate', function () { var name = screenOf(holds()); show(name, 'pop'); if (name === 'room') mark('room'); });
             fitting = heightGuard(win, doc, function () { return true; });
-            readout(win, doc);
             win.addEventListener('resize', function () { if (menuOpen) placeMenu(); var ph = phone(); if (dock && ph !== was) dock.open(ph ? tab === 'chat' : (win.innerHeight || 0) >= 601); was = ph; });
         }
         // START reached this page: it is on its way to the game page, so both bars take no press, and Home says so
@@ -426,5 +419,5 @@
             tell: function (kind, text, tone, actions) { try { return !!games && games.told(kind, text, tone, actions) === true; } catch (e) { return false; } } }; // (the Room's Fog of War question)
     }
 
-    return { HASH: HASH, TEXT: TEXT, MENU_MAIN: MENU_MAIN, MENU_SMALL: MENU_SMALL, fitHeight: fitHeight, heightGuard: heightGuard, readout: readout, screenOf: screenOf, firstScreen: firstScreen, mount: mount };
+    return { HASH: HASH, TEXT: TEXT, MENU_MAIN: MENU_MAIN, MENU_SMALL: MENU_SMALL, fitHeight: fitHeight, heightGuard: heightGuard, screenOf: screenOf, firstScreen: firstScreen, mount: mount };
 });

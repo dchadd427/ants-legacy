@@ -45,6 +45,9 @@ def unpinned_images(text):
         if not match:
             continue
         image, stage = match.group(1), match.group(2)
+        by_argument = re.fullmatch(r"([a-z0-9._-]+)\$\{[A-Za-z_]+\}", image)                  # (`emsdk-${TARGETARCH}`: the name of a stage that an argument completes, so that every stage that it can name is checked too)
+        if by_argument and any(name.startswith(by_argument.group(1)) for name in stages):
+            image = next(name for name in sorted(stages) if name.startswith(by_argument.group(1)))
         if image not in stages and not re.fullmatch(r"[a-z0-9._/-]+:[A-Za-z0-9._-]+@" + DIGEST, image):
             found.append(image)
         if stage:
@@ -90,7 +93,8 @@ def problems_of_dependabot(config, dockerfile_paths=None):
         problems.append("pip: no requirements.txt in its folder")
     if "github-actions" in entries and not os.path.isdir(os.path.join(REPO, ".github", "workflows")):
         problems.append("github-actions: no workflows")
-    watched = {entries["docker"]["directory"].strip("/")} if "docker" in entries else set()
+    docker = entries.get("docker", {})
+    watched = {d.strip("/") for d in ([docker["directory"]] if "directory" in docker else docker.get("directories", []))}
     for path in (dockerfile_paths if dockerfile_paths is not None else dockerfiles()):
         if os.path.dirname(path) not in watched:
             problems.append("%s is in a folder that is not watched" % path)
@@ -112,6 +116,9 @@ class TheBaseImages(unittest.TestCase):
         self.assertEqual(unpinned_images("FROM nginx:alpine@sha256:" + "a" * 63 + "\n"), ["nginx:alpine@sha256:" + "a" * 63])
         self.assertEqual(unpinned_images(pinned + "FROM runner AS second\nFROM second\n"), [], "the name of an earlier stage is not an image")
         self.assertEqual(unpinned_images(pinned + "FROM later AS second\n"), ["later"], "a name that no stage has yet is an image")
+        self.assertEqual(unpinned_images("ARG TARGETARCH\n" + pinned.replace("AS runner", "AS emsdk-amd64") + "FROM emsdk-${TARGETARCH} AS emsdk-warm\n"), [], "a stage that an argument names, among stages that are pinned")
+        self.assertEqual(unpinned_images("ARG TARGETARCH\nFROM nginx:alpine AS emsdk-amd64\nFROM emsdk-${TARGETARCH} AS emsdk-warm\n"), ["nginx:alpine"], "the stages that the argument can name are not exempt")
+        self.assertEqual(unpinned_images("FROM emsdk-${TARGETARCH} AS emsdk-warm\n"), ["emsdk-${TARGETARCH}"], "an argument that completes no stage's name is an image of no pin")
 
 
 class TheConvertersPackages(unittest.TestCase):

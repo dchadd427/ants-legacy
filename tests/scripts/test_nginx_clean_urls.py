@@ -254,7 +254,7 @@ class TheRealPagesRun(unittest.TestCase):
             with open(os.path.join(docroot, "asset_catalog", "index.html"), "w", encoding="utf-8") as f:
                 f.write(classic)
             os.makedirs(os.path.join(docroot, "test_3d"))
-            for name in ("compare.html", "viewer.html", "items.html", "demo.html", "play.html", "audio_compare.html"):
+            for name in ("compare.html", "viewer.html", "items.html", "demo.html"):
                 with open(os.path.join(docroot, "test_3d", name), "w", encoding="utf-8") as f:
                     f.write(classic)
             os.makedirs(os.path.join(docroot, "mapmaker_atlas"))

@@ -191,6 +191,11 @@ public:
     uint64_t fallback_until() const noexcept { return fallback_until_; }
     /// The longest a fallback lasts (ticks): 8 minutes
     static constexpr uint64_t kMaxFallbackTicks = 9600;
+    /// The stall detector's counting (docs/BOT_PLAY.md, "The stall detector"): a VOLLEY of equal orders is one, each click at most kVolleyGapTicks after the one before (a person's quick clicks; a volley is
+    /// counted again kRepeatBurstTicks after the click that counted), and all the clicks of a carrier within the window are one while a look saw it in the can't-go clip in the last kRefusedMemoryTicks
+    static constexpr uint64_t kVolleyGapTicks = 8;
+    static constexpr uint64_t kRepeatBurstTicks = 40;
+    static constexpr uint64_t kRefusedMemoryTicks = 200;
     uint32_t denials() const noexcept { return denials_; }
     uint32_t accepts() const noexcept { return accepts_; }
     /// The accept rule: an invitation to team up is accepted unless it would unite all live teams (the match would end at once: the alliance of the last two live teams wins), or the bot
@@ -320,6 +325,8 @@ private:
         if (plan.combat_harvests) p.extra_types = static_cast<uint8_t>(p.extra_types | (1u << static_cast<unsigned>(sim::AntType::Combat)));
         p.fire_aware = plan.fire_aware;
         p.cantgo_aware = plan.cantgo_aware;
+        p.bank_quiet = true;                                     // a carrier that waits while nobody uses the gate is sent in after 2 s, not 45 s
+        p.quiet_skip = kIslands;
         if (plan.gate) {
             p.rescue = false;                                    // the gate task owns every carrier
             p.gate_gap_ticks = plan.gate_gap_ticks;
@@ -400,6 +407,7 @@ private:
     StripTask strip_;
     RefusalMemory refusals_;
     void note_repeat(const sim::Command& command, uint64_t tick);
+    void note_refused_carriers(const BotView& view);
     void update_progress(const BotView& view);
     bool detect_stall(const BotView& view);
     bool hammered(uint64_t now);
@@ -423,7 +431,12 @@ private:
     int32_t last_score_{0};
     bool progress_known_{false};
     uint64_t next_prune_{0};
-    std::map<std::tuple<uint8_t, int16_t, int16_t, uint32_t>, std::deque<uint64_t>> repeats_;    // (type, tile, first ant) -> the ticks it was sent at within the window
+    struct Repeat {
+        std::deque<uint64_t> counted;                // the ticks the order was counted at within the window
+        uint64_t sent{0};                            // the tick it left last, counted or not
+    };
+    std::map<std::tuple<uint8_t, int16_t, int16_t, uint32_t>, Repeat> repeats_;    // by (type, tile, first ant)
+    std::map<uint32_t, uint64_t> refused_carriers_;  // own ant with food or loot -> the last look that saw it in the can't-go clip (its walk was refused: walled in)
 };
 
 }  // namespace ants::ai

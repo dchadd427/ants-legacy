@@ -328,8 +328,8 @@ class TheConverterService(unittest.TestCase):
         workflow = read(os.path.join(REPO, ".github", "workflows", "ci.yml"))
         step = workflow[workflow.index("- name: Build the image converter and start it with the stack's hardening"):]
         step = step[:step.index("# The stack file")]
-        for needle in ("docker buildx build --load -f Dockerfile.img -t ants-img .", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--pids-limit 16", "--memory 768m", "--cpus 1", "--tmpfs /tmp",
-                       "State.Health.Status", "= healthy", "/convert", "docker rm -f ants-img-check", "4898, 4898", "State.OOMKilled"):
+        for needle in ("docker buildx build --load -f Dockerfile.img -t ants-img:ci-$RUN_TAG .", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--pids-limit 16", "--memory 768m", "--cpus 1", "--tmpfs /tmp",
+                       "State.Health.Status", "= healthy", "/convert", "docker rm -f ants-img-check-$RUN_TAG", "4898, 4898", "State.OOMKilled"):
             self.assertIn(needle, step, needle)
         self.assertIn("python3-pil", workflow)
         self.assertIn('ANTS_REQUIRE_PILLOW: "1"', workflow)
@@ -412,12 +412,12 @@ class TheWiring(unittest.TestCase):
     def test_the_web_job_builds_and_starts_the_image_and_there_is_no_job_for_it(self):
         workflow = read(os.path.join(REPO, ".github", "workflows", "ci.yml"))
         jobs = re.findall(r"(?m)^  ([a-z0-9_-]+):\s*$", workflow[workflow.index("\njobs:"):])
-        self.assertEqual(jobs, ["changes", "linux_tests", "linux", "macos_tests", "macos", "windows_tests", "windows_2022", "windows_2026", "web_image", "web_stack", "web", "export_dry_run", "image_files"])
-        web = workflow[workflow.index("\n  web_stack:"):workflow.index("\n  image_files:")]
+        self.assertEqual(jobs, ["tests", "web", "image_files"])
+        web = workflow[workflow.index("\n  web:"):]
         step = web[web.index("- name: Build the chat hub image"):]
         step = step[:step.index("\n      # The stack file")]
-        for needle in ("docker buildx build --load -f Dockerfile.hub -t ants-hub .", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--pids-limit 32", "--memory 256m", "--tmpfs /tmp",
-                       "-v ants-hub-check-data:/data", "State.Health.Status", "= healthy", "python -m hub.admin list", "evil.example", "docker rm -f ants-hub-check"):
+        for needle in ("docker buildx build --load -f Dockerfile.hub -t ants-hub:ci-$RUN_TAG .", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--pids-limit 32", "--memory 256m", "--tmpfs /tmp",
+                       "-v ants-hub-check-$RUN_TAG-data:/data", "State.Health.Status", "= healthy", "python -m hub.admin list", "evil.example", "docker rm -f ants-hub-check-$RUN_TAG"):
             self.assertIn(needle, step, needle)
 
     def test_the_page_is_linked_from_the_readme_once(self):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the python tests of tests/scripts side by side (suite 5.2 of ./run_tests.sh, and the CI).
 
-usage: run_python_tests.py [--dir DIR] [--jobs N] [--list] [--shard K/N] [--skip-linux-only] [--only GLOB[,GLOB...]]
+usage: run_python_tests.py [--dir DIR] [--jobs N] [--list] [--shard K/N] [--skip-linux-only] [--only GLOB[,GLOB...]] [--breaks-since BASE]
 
 The result is that of `python3 -m unittest discover -s tests/scripts -p 'test_*.py'`: every test runs and the exit status is 1 when any failed. What differs is the time: every
 test CLASS of every test_*.py file runs in a process of its own, N at a time (N = the number of cores, at most 8), so that the slowest class and not the sum of all of them
@@ -13,6 +13,8 @@ The CI splits the work two ways, and a plain run (no option) is still every test
                        time, and every group is in exactly one slice. The Linux job runs all the slices (its python legs); together they are every test.
   --skip-linux-only    leave out the groups of LINUX_ONLY (see there): the macOS job runs the rest, the Linux job runs them with everything else.
   --only GLOB,...      only the groups of the test files whose names (without .py) match a glob, e.g. `test_web_game*,test_web_replay*` (the public repository's web check runs the page tests this way)
+  --breaks-since BASE  leave out the classes that break the code on purpose when nothing that they check changed since BASE, by the map of tests/scripts/break_checks.py; with no map, an empty
+                       BASE, or a change that cannot be told, all of them run. Without the option (a plain run) all of them run
 """
 import argparse
 import ast
@@ -34,7 +36,7 @@ import time
 # (the output stays in the order of the files); --shard shares the groups between its slices by the same numbers. A name that is not a class here is refused by test_run_python_tests.
 COSTS = {
     "test_web_mapmaker.TheGroundAndTheSprites": 194, "test_web_mapmaker.TheCodeRuns": 89, "test_web_map_files.ThePagesOwnCode": 84, "test_web_mapmaker_play.ThePlayChecks": 57,
-    "test_web_replay_open.TheChecksAreNotVacuous": 43, "test_bot_names.TheMutants": 35, "test_web_mapmaker.ThePage": 22, "test_run_tests.ParallelResources": 16,
+    "test_run_tests.SuiteLimit": 45, "test_web_replay_open.TheChecksAreNotVacuous": 43, "test_bot_names.TheMutants": 35, "test_web_mapmaker.ThePage": 22, "test_run_tests.ParallelResources": 16,
     "test_web_game_menu.TheMutants": 14, "test_web_player_name.TheChecksAreNotVacuous": 14, "test_map_atlas.TheAtlas": 11, "test_web_shapes.TheMutantsOfTheTable": 11,
     "test_hygiene.RealRepository": 8, "test_mutate_tool.WithABuildStep": 7, "test_ci_light.Decision": 6, "test_community_maps.TheList": 6, "test_mutate_tool.Project": 6,
     "test_run_tests.ParallelRunner": 6, "test_web_shapes.TheMutantsOfThePicker": 6, "test_cmake_version.CcacheSupport": 5,
@@ -132,6 +134,17 @@ def shard_of(work, k, n):
     return [w for w in work if w in mine]
 
 
+def choose_breaks(work, base, root):
+    """(the groups that run, what to say) for --breaks-since: the map of the tree that has one decides (tests/scripts/break_checks.py); a tree without it runs every group"""
+    try:
+        import break_checks
+    except ModuleNotFoundError as missing:
+        if missing.name != "break_checks":
+            raise
+        return work, ["break checks: all of them run: this tree has no map of the files that they check"]
+    return break_checks.choose(work, base, root)
+
+
 def node_shim(folder):
     """Makes the `node` that the tests find first on the PATH: the node of this machine, started with --single-threaded. Returns the folder, or None (no node, or Windows, where the suites do not run).
 
@@ -193,6 +206,7 @@ def main(argv):
     parser.add_argument("--shard", metavar="K/N", help="run only slice K of N (K from 1) of the groups: the slices take about the same time and together they are every group")
     parser.add_argument("--skip-linux-only", action="store_true", help="leave out the groups of LINUX_ONLY (the page tests that the macOS job leaves to Linux)")
     parser.add_argument("--only", metavar="GLOB[,GLOB...]", help="only the groups of the test files whose names (without .py) match one of the globs")
+    parser.add_argument("--breaks-since", metavar="BASE", help="leave out the classes that break the code on purpose when nothing that they check changed since BASE (empty: all of them run)")
     args = parser.parse_args(argv[1:])
     directory = os.path.abspath(args.dir)
     root = os.path.abspath(os.path.join(directory, "..", ".."))
@@ -209,6 +223,10 @@ def main(argv):
         if not work:
             print("run_python_tests: --only %s matches no test file of %s" % (args.only, directory), file=sys.stderr)
             return 2
+    if args.breaks_since is not None:
+        work, said = choose_breaks(work, args.breaks_since, root)
+        for line in said:
+            print(line, file=sys.stderr if args.list else sys.stdout, flush=True)
     shard = None
     if args.shard is not None:
         picked = re.fullmatch(r"(\d+)/(\d+)", args.shard)
@@ -223,7 +241,7 @@ def main(argv):
         return 0
     started = time.monotonic()
     order = start_order(work)
-    with tempfile.TemporaryDirectory() as shim_folder, concurrent.futures.ThreadPoolExecutor(max_workers=min(args.jobs, len(work))) as pool:
+    with tempfile.TemporaryDirectory() as shim_folder, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.jobs, len(work)))) as pool:
         shim = node_shim(shim_folder)
         done = list(pool.map(lambda i: run_unit(work[i][0], work[i][1], root, shim), order))
     results = [None] * len(work)

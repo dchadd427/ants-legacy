@@ -1,0 +1,80 @@
+# The quick tier of the work repository (docs/WORKFLOW.md), for every pull request that does not get the full checks of .github/workflows/ci.yml: one into `home-next` or another branch, a draft or not
+# (the pull request that brings main back into home-next too), and a draft into `main`. A pull request into `main` that is not a draft gets the full checks, which hold the quick tier, so this job is
+# skipped for it. It has its own file so that a pull request into another branch reports no "Tests" and no "Web images" at all: a skipped check of that name would read as passed if the pull request
+# were moved to `main`. tests/scripts/test_ci_workflow_private.py holds the two files; the machine, the runners and what to do when a run does not start: docs/private/WORKFLOW_DEPLOY.md, "CI on the
+# maintainer's runner". The required checks of main here: "Quick tier", "Tests" and "Web images" (required checks once the plan allows it). Before a merge: tools/private/merge_check.py PR --base BRANCH,
+# which reads what the job records of itself (the step "Record what this run tests").
+#
+# Every action is pinned by the commit of its release (the release is in the comment after it; Dependabot raises the pair, .github/dependabot.yml).
+name: Quick
+
+on:
+  pull_request:
+    # `ready_for_review` too: a draft into main that is marked ready starts the full checks, and this run, whose job is skipped for it, cancels the quick tier that may still run for the draft
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# One run per pull request: a newer push cancels the run of the older one.
+concurrency:
+  group: quick-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# The token is read-only, and the checkout keeps no credentials (`persist-credentials: false`): no job pushes, and the code of a pull request runs in it.
+permissions:
+  contents: read
+
+env:
+  # The tests choose SDL's dummy drivers themselves; this is for the game binary that a suite starts (no window, no sound card on a runner).
+  SDL_VIDEODRIVER: dummy
+  SDL_AUDIODRIVER: dummy
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # The suites that finish in seconds, with the repository checks, and the privacy check of the export. It builds what they need.
+  quick:
+    name: Quick tier
+    runs-on: [self-hosted, linux, ants-ci]
+    if: ${{ github.base_ref != 'main' || github.event.pull_request.draft }}
+    timeout-minutes: 90
+    env:
+      # One compiler cache for both workflows, on the runner's work volume and outside the checkout (ci.yml says more)
+      CCACHE_DIR: /_work/_ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_BASEDIR: ${{ github.workspace }}
+    steps:
+      # The history, for the base that the classes that break the code on purpose compare with (tests/scripts/break_checks.py)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # What this run tests, as in ci.yml: for which pull request and which base branch it was made (a run's list of pull requests is made when it is asked for, and a new base starts no run, so
+      # nothing else says it). tools/private/merge_check.py --base reads this note back from the job (an annotation): a run of another pull request with the same head, or one made while the pull
+      # request had another base, does not count.
+      - name: Record what this run tests
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          read -r merged base head rest <<< "$(git rev-list --parents -n 1 HEAD)"
+          [ -n "$head" ] && [ -z "$rest" ] && [ "$head" = "$PR_HEAD_SHA" ] || { echo "the checkout $merged is not the merge of its base into the pull request's head $PR_HEAD_SHA"; exit 1; }
+          echo "::notice title=ants-tested::pr=$PR_NUMBER head=$head base=$base ref=$PR_BASE_REF"
+
+      # The default generator, as ./run_tests.sh configures: a test of the build files (tests/scripts/test_cmake_version.py) reads the ones that the Makefile generator writes
+      - name: Install CMake, SDL2, SDL2_ttf, ccache, PyYAML, Pillow, NumPy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy
+
+      - name: The privacy check of the export (export/dry_run.sh --gate)
+        run: bash export/dry_run.sh --gate
+
+      # ANTS_BREAKS_SINCE: the classes that break the code on purpose run when what they check changed since the base of the pull request
+      # --suite-limit: as in ci.yml, a suite that hangs is stopped and fails by its name
+      - name: The quick tier (./run_tests.sh --fast)
+        env:
+          ANTS_BREAKS_SINCE: ${{ github.event.pull_request.base.sha }}
+        run: ./run_tests.sh --fast --suite-limit 900

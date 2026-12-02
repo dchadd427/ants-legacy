@@ -51,6 +51,9 @@ print_usage() {
     echo "  --list           Print the suites that the other options select (id, tier, quick or full) and exit; nothing is built or run"
     echo "  -j, --jobs N     Run up to N suites at the same time (default: the number of cores)"
     echo "  --serial         One suite at a time, its output live, as this script used to run (the same as --jobs 1)"
+    echo "  --alone ID       Suite ID (as --list prints it) runs with no other suite beside it, like an exclusive one of the table (CI: the python tests, which run side by side among themselves)"
+    echo "  --suite-limit N  A suite that runs for more than N seconds (or the limit= of its line in the table, when that is longer) is stopped, with every process it started, and fails by name"
+    echo "                   (CI, so that a suite that hangs does not hold the machine; without the option there is no limit). A suite's output is then printed when it ends, with one job too"
     echo "  -v, --verbose    Make the E2E runner print a [PASS] line for every test that passes (no other suite takes the option)"
     echo "  -h, --help       Display this help message and exit"
     echo ""
@@ -74,6 +77,8 @@ LIST_ONLY=0
 CLEAN_BUILD=0
 VERBOSE=0
 JOBS=""
+ALONE=" "
+SUITE_LIMIT=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -137,6 +142,16 @@ while [ "$#" -gt 0 ]; do
         --serial)
             JOBS=1
             ;;
+        --alone)
+            shift
+            case "${1:-}" in ''|*[!0-9A-Za-z.]*) echo -e "${RED}--alone needs the ID of a suite${RESET}" >&2; print_usage; exit 1 ;; esac
+            ALONE="$ALONE$1 "
+            ;;
+        --suite-limit)
+            shift
+            SUITE_LIMIT="${1:-}"
+            case "$SUITE_LIMIT" in ''|*[!0-9]*|0*) echo -e "${RED}--suite-limit needs a number of seconds of 1 or more${RESET}" >&2; print_usage; exit 1 ;; esac
+            ;;
         --asan)
             RUN_ASAN=1
             ;;
@@ -184,7 +199,10 @@ fi
 #     RESOURCES  optional, words separated by blanks, for the parallel run: cost=SECONDS (about how long it takes: the longest start first; the measured time of the last run
 #              in this build folder takes its place), weight=N (it takes N of the job slots: it uses several cores), lock=NAME (never together with another suite that has the same
 #              lock: a port, a folder, a file they share), exclusive (alone: nothing else runs while it does). A suite without any runs next to the others, one slot, cost 1.
+#              limit=SECONDS is the time limit of a suite that legitimately takes longer than the one of --suite-limit (CI: 900 s); it only ever raises it, and counts with that option alone.
 #              Suites share nothing today (the tests ask the system for free ports and make their folders under their own TMPDIR), so only the costs are given.
+# The limits above 900 s, from the times of full runs on a Mac with other work on it (the .suite_times of its build folders), in seconds, middle and longest: 2.20 (test_ai's first half) 322 and 739, 2.20.1 (its
+# second) 503 and 1633, 5.2 (the python tests) 827 and 1214; 2.33 and 2.34 are the two parts of test_engine_lookups, whose CMake test has a TIMEOUT of 1800 s of its own.
 # Measured on a Mac (Release, 10 cores, a busy machine): the quick suites together take about 100 s of test time one after the other (--serial) and about 25 s in the default parallel run
 # (the build check comes on top). What --fast leaves out, and what each costs: 2.11 test_lockstep 58 s, 2.22 test_ai_worker 18 s, 2.18 map_sweep 9 s, the E2E runner and 3.8 the start
 # script (and the slow suites of the game server's file, tests/suites_server.sh). The summary of every run prints the real time of every suite.
@@ -278,8 +296,8 @@ define_suites() {
     suite "2.17.1" sim    1 "test_wss"                   "Encrypted Link (test_wss)"                                 "ENCRYPTED LINK SUITE (the wss address, the upgrade, TLS with a test authority: the certificate checks, the frames, real sockets)" '"./$BUILD_DIR/tests/test_net/test_wss"'
     suite "2.18"   sim    0 "map_sweep"                  "Map Sweep (map_sweep --selftest)"                          "MAP SWEEP SELF-TEST (six shipped maps: loads, determinism, faults)"                '"./$BUILD_DIR/map_sweep" --selftest' "cost=9"
     suite "2.18.1" sim    0 "map_sweep"                  "Community Maps (map_sweep over Community-Maps)"            "COMMUNITY MAPS (the players' maps: every one loads, plays and is deterministic, and passes the rule that took it in)" 'run_community_maps_suite' "cost=40"
-    suite "2.20"   sim    1 "test_ai"                    "Computer Players (test_ai)"                                "COMPUTER PLAYERS SUITE (ants_ai controller, idle bot, bot seats in rooms)"         'env -u ANTS_TEST_FILTER "./$BUILD_DIR/tests/test_ai/test_ai" --part 1' 'cost=130'
-    suite "2.20.1" sim    1 "test_ai"                    "Computer Players, second half (test_ai --part 2)"           "COMPUTER PLAYERS SUITE, SECOND HALF (the groups from the bombs' on of test_ai, which runs the two halves at the same time)"  'env -u ANTS_TEST_FILTER "./$BUILD_DIR/tests/test_ai/test_ai" --part 2' 'cost=180'
+    suite "2.20"   sim    1 "test_ai"                    "Computer Players (test_ai)"                                "COMPUTER PLAYERS SUITE (ants_ai controller, idle bot, bot seats in rooms)"         'env -u ANTS_TEST_FILTER "./$BUILD_DIR/tests/test_ai/test_ai" --part 1' 'cost=130 limit=1800'
+    suite "2.20.1" sim    1 "test_ai"                    "Computer Players, second half (test_ai --part 2)"           "COMPUTER PLAYERS SUITE, SECOND HALF (the groups from the bombs' on of test_ai, which runs the two halves at the same time)"  'env -u ANTS_TEST_FILTER "./$BUILD_DIR/tests/test_ai/test_ai" --part 2' 'cost=180 limit=2400'
     suite "2.21"   sim    1 "bot_arena"                  "Bot Arena (bot_arena --selftest)"                          "BOT ARENA SELF-TEST (headless matches: determinism, replay without a bot, report, threads)" '"./$BUILD_DIR/bot_arena" --selftest'
     suite "2.22"   sim    0 "test_ai_worker"             "Worker Bot (test_ai_worker)"                               "WORKER BOT SUITE (the economy on every shipped map, learning, endgame, budget, pinned baselines)" 'run_worker_bot_suite' "cost=18"
     suite "2.23"   sim    1 "test_latency"               "Ping, Delay, Waiting (test_latency)"                       "PING, DELAY AND WAITING SUITE (the meters, a simulated link, the buffer after a stall)" '"./$BUILD_DIR/tests/test_net/test_latency"'
@@ -300,8 +318,8 @@ define_suites() {
     suite "2.29.9" sim    1 "test_rules_cantgo"          "Rules Numbers 14 and 15 (test_rules_cantgo)"               "RULES NUMBERS 14 AND 15 SUITE (the path manager's answers after the commands; 13 and 12 and before as they were)" '"./$BUILD_DIR/tests/test_replay/test_rules_cantgo"'
     suite "2.30"   sim    1 "replay_tool"                "Replay Tool (replay_tool --selftest)"                      "REPLAY TOOL SELF-TEST (the command line, info, verify and orders, the filters, the table for a spreadsheet, damaged, cut and foreign files)" '"./$BUILD_DIR/replay_tool" --selftest'
     suite "2.32"   sim    1 "lvl_tool"                   "Map File Tool (lvl_tool --selftest)"                       "MAP FILE TOOL SELF-TEST (the command line, check, info, rewrite and blank, their exit codes, cut and refused files, the limits of a new map)" '"./$BUILD_DIR/lvl_tool" --selftest'
-    suite "2.33"   sim    1 "test_engine_lookups"        "Engine Lookups (test_engine_lookups)"                      "ENGINE LOOKUPS SUITE (the O(1) lookups of an ant by id, of a queued path request and of the ants on a tile equal the scans they replaced: the six shipped maps, big library maps, packed, spread and piled worlds with bombs, fire, deaths and hatching, the state hash compared at every tick with an engine that scans)" '"./$BUILD_DIR/tests/test_sim/test_engine_lookups"' 'cost=25'
-    suite "2.34"   sim    0 "test_engine_lookups"        "Engine Lookups, big worlds (test_engine_lookups)"          "ENGINE LOOKUPS, BIG WORLDS (4 x 700 and 4 x 1,500 ants, packed, spread and piled, ordered, stopped, re-ordered, bombs, fire, deaths, hatching: the state hash compared at every tick)" '"./$BUILD_DIR/tests/test_sim/test_engine_lookups" --big' 'cost=300'
+    suite "2.33"   sim    1 "test_engine_lookups"        "Engine Lookups (test_engine_lookups)"                      "ENGINE LOOKUPS SUITE (the O(1) lookups of an ant by id, of a queued path request and of the ants on a tile equal the scans they replaced: the six shipped maps, big library maps, packed, spread and piled worlds with bombs, fire, deaths and hatching, the state hash compared at every tick with an engine that scans)" '"./$BUILD_DIR/tests/test_sim/test_engine_lookups"' 'cost=25 limit=1800'
+    suite "2.34"   sim    0 "test_engine_lookups"        "Engine Lookups, big worlds (test_engine_lookups)"          "ENGINE LOOKUPS, BIG WORLDS (4 x 700 and 4 x 1,500 ants, packed, spread and piled, ordered, stopped, re-ordered, bombs, fire, deaths, hatching: the state hash compared at every tick)" '"./$BUILD_DIR/tests/test_sim/test_engine_lookups" --big' 'cost=300 limit=1800'
     suite "2.35"   sim    1 "test_engine_event_heal"     "Engine Event Heap, product build (test_engine_event_heal)" "ENGINE EVENT HEAP, PRODUCT BUILD (the fields of the ants' timed events and the labels of ants written from outside between ticks: the engine that is not told plays as the engine that is, the state hash and the heaps compared at every tick)" '"./$BUILD_DIR/tests/test_sim/test_engine_event_heal"' 'cost=8'
     suite "2.36"   sim    1 "test_engine_claims"         "Engine Claim Lists (test_engine_claims)"                   "ENGINE CLAIM LISTS (the ants that claim a tile, by tile, answer the team-mates' claims of can_enter as the scan over every ant did: each writer of an order by hand, random operations, writes from outside, whole plays on the scans alone and on the lists with the state hash compared at every tick)" '"./$BUILD_DIR/tests/test_sim/test_engine_claims"' 'cost=10'
 
@@ -361,7 +379,7 @@ define_suites() {
 
     # 5. repository checks (python3; no build)
     suite "5.1"    tools  1 "-"                          "Version / Changelog / README Consistency"                  "VERSION CONSISTENCY (the file VERSION against CHANGELOG.md and README.md)" 'python3 tools/check_version_consistency.py'
-    suite "5.2"    tools  1 "-"                          "Tool and Script Tests (python: tests/scripts/test_*.py)"   "TOOL AND SCRIPT TESTS (changelog pages, version tools, the generated header, this script, the release, mutation and deploy tools)" 'python3 tests/scripts/run_python_tests.py' "cost=25 weight=2"
+    suite "5.2"    tools  1 "-"                          "Tool and Script Tests (python: tests/scripts/test_*.py)"   "TOOL AND SCRIPT TESTS (changelog pages, version tools, the generated header, this script, the release, mutation and deploy tools)" 'python3 tests/scripts/run_python_tests.py ${ANTS_BREAKS_SINCE+--breaks-since="$ANTS_BREAKS_SINCE"}' "cost=25 weight=2 limit=2700"
     # 5.3 the lists of the export: only the work repository has export/ (the public repository's tree has none, and its quick tier has no such suite)
     if [ -f "$PROJECT_ROOT/export/classify.py" ]; then
         suite "5.3"    tools  1 "-"                          "Export Lists (every file on one list)"                     "EXPORT LISTS (every tracked file on exactly one of the two lists of export/, then the links of the tree that the export makes, then the report-only scan of the words that must not read in the public tree: export/README.md)" 'python3 export/classify.py && python3 export/check_export.py --links'
@@ -378,6 +396,15 @@ if [ -n "${ANTS_RUN_TESTS_TABLE:-}" ]; then
 else
     define_suites
 fi
+
+# --alone ID: the suite runs alone (the table's `exclusive`). An ID that no suite has is refused: a suite that was renamed would otherwise run beside the others without a word.
+for id in $ALONE; do
+    found=0
+    for ((i = 0; i < ${#SUITE_IDS[@]}; i++)); do
+        if [ "${SUITE_IDS[$i]}" = "$id" ]; then SUITE_RES[$i]="${SUITE_RES[$i]:-} exclusive"; found=1; fi
+    done
+    [ "$found" -eq 1 ] || { echo -e "${RED}--alone: no suite has the ID $id${RESET}" >&2; exit 1; }
+done
 
 # Which suites do the options select?
 SELECTED=()
@@ -491,6 +518,7 @@ format_ms() {
 
 SUITE_STATUS=()
 SUITE_MS=()
+SUITE_STOPPED=()      # the limit in seconds of a suite that was stopped because it ran for longer (--suite-limit)
 START_TIME=$(date +%s)
 
 print_banner() {      # print_banner INDEX: the heading of a suite's output
@@ -554,6 +582,7 @@ LOCKS=" "             # the locks that are held, each with a blank after it
 EXCLUSIVE_RUNNING=0
 declare -a STATE      # unset: waiting, 1: running, 2: done
 declare -a SUITE_PID
+declare -a SUITE_BEGUN SUITE_BOUND      # with --suite-limit: when the suite started (SECONDS) and how many seconds it may take
 
 kill_tree() {         # kill_tree PID: the process and everything below it (a suite's servers and clients)
     local child
@@ -564,15 +593,74 @@ kill_tree() {         # kill_tree PID: the process and everything below it (a su
     return 0
 }
 
+processes_below() {   # processes_below PID: PID and every process below it, one a line
+    local child
+    echo "$1"
+    for child in $(pgrep -P "$1" 2>/dev/null); do
+        processes_below "$child"
+    done
+}
+
+# stop_suite PID: every process of a suite that runs with a time limit. With the option --suite-limit each suite is a process group of its own (start_suite), which holds a process whose parent has ended too
+# (nothing below the suite's shell leads to it any more); the list of what is below the shell holds a process that made a group of its own (`timeout` does). All are asked to end, and what still runs
+# five seconds later is killed (a process that ignores the request).
+stop_suite() {
+    local pids pid tries=0 left
+    pids=$(processes_below "$1")
+    kill -TERM -- "-$1" 2>/dev/null
+    # shellcheck disable=SC2086
+    kill -TERM $pids 2>/dev/null
+    while [ "$tries" -lt 50 ]; do
+        left=0
+        kill -0 -- "-$1" 2>/dev/null && left=1
+        for pid in $pids; do
+            kill -0 "$pid" 2>/dev/null && left=1
+        done
+        [ "$left" -eq 0 ] && return 0
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    kill -KILL -- "-$1" 2>/dev/null
+    # shellcheck disable=SC2086
+    kill -KILL $pids 2>/dev/null
+    return 0
+}
+
 parallel_cleanup() {
     local i
     for i in $RUNNING; do
-        kill_tree "${SUITE_PID[$i]}"
+        if [ -n "$SUITE_LIMIT" ]; then
+            stop_suite "${SUITE_PID[$i]}"
+        else
+            kill_tree "${SUITE_PID[$i]}"
+        fi
     done
     RUNNING=""
     [ -n "$RUN_DIR" ] && rm -rf "$RUN_DIR"
     RUN_DIR=""
     return 0
+}
+
+limit_of() {          # limit_of INDEX: the seconds that the suite may take with --suite-limit: that number, or the limit= of its line when that is longer
+    local own
+    own=$(res_value "$1" limit)
+    case "$own" in ''|*[!0-9]*) own=0 ;; esac
+    if [ "$own" -gt "$SUITE_LIMIT" ]; then echo "$own"; else echo "$SUITE_LIMIT"; fi
+}
+
+stop_if_late() {      # stop_if_late INDEX: a suite that has run for longer than its limit is stopped, with every process it started, and has failed (status 124, as `timeout` says it)
+    local i="$1" ran limit
+    [ -n "$SUITE_LIMIT" ] || return 0
+    limit="${SUITE_BOUND[$i]}"
+    ran=$((SECONDS - SUITE_BEGUN[$i]))
+    [ "$ran" -gt "$limit" ] || return 0              # (SECONDS counts whole seconds: more than the limit has passed when the difference is above it)
+    stop_suite "${SUITE_PID[$i]}"
+    [ "$(cat "$RUN_DIR/$i.status" 2>/dev/null)" = "0" ] && return 0      # (it ended well while it was looked at)
+    SUITE_STOPPED[$i]="$limit"
+    echo -e "${RED}[TIME LIMIT] suite ${SUITE_IDS[$i]} (${SUITE_LABELS[$i]}) ran for more than ${limit} s: it and every process it started are stopped${RESET}"
+    printf '\nTIME LIMIT: suite %s (%s) ran for more than %s s: it and every process it started were stopped\n' "${SUITE_IDS[$i]}" "${SUITE_LABELS[$i]}" "$limit" >> "$RUN_DIR/$i.out"
+    echo $((ran * 1000)) > "$RUN_DIR/$i.ms"
+    echo 124 > "$RUN_DIR/$i.status"
 }
 
 suite_weight() {
@@ -609,6 +697,11 @@ can_start() {         # can_start INDEX: is there room for the suite now?
 start_suite() {       # start_suite INDEX
     local i="$1" lock
     mkdir -p "$RUN_DIR/tmp.$i"
+    if [ -n "$SUITE_LIMIT" ]; then
+        SUITE_BOUND[$i]=$(limit_of "$i")
+        SUITE_BEGUN[$i]=$SECONDS
+        set -m                       # (job control: the suite's shell leads a process group of its own, which stop_suite ends as a whole)
+    fi
     (
         export TMPDIR="$RUN_DIR/tmp.$i"
         started=$(now_ms)
@@ -619,6 +712,7 @@ start_suite() {       # start_suite INDEX
         echo "$status" > "$RUN_DIR/$i.status.tmp" && mv "$RUN_DIR/$i.status.tmp" "$RUN_DIR/$i.status"      # the parent reads the file as soon as it exists: it must never exist empty (`> file` creates it, then writes)
     ) &
     SUITE_PID[$i]=$!
+    if [ -n "$SUITE_LIMIT" ]; then set +m; fi
     STATE[$i]=1
     RUNNING="$RUNNING $i"
     USED=$((USED + $(suite_weight "$i")))
@@ -680,6 +774,7 @@ run_parallel() {
         done
         # take the results of the suites that are done (a suite whose process vanished without a status file has failed)
         for k in $RUNNING; do
+            [ -f "$RUN_DIR/$k.status" ] || stop_if_late "$k"
             if [ -f "$RUN_DIR/$k.status" ]; then
                 finish_suite "$k"
             elif ! kill -0 "${SUITE_PID[$k]}" 2>/dev/null && [ ! -f "$RUN_DIR/$k.status" ]; then
@@ -703,7 +798,7 @@ run_parallel() {
 # 3. Execute the selected suites and time each one
 EFFECTIVE_JOBS="$JOBS"
 [ "$EFFECTIVE_JOBS" -gt "${#SELECTED[@]}" ] && EFFECTIVE_JOBS="${#SELECTED[@]}"
-if [ "$EFFECTIVE_JOBS" -le 1 ]; then
+if [ "$EFFECTIVE_JOBS" -le 1 ] && [ -z "$SUITE_LIMIT" ]; then
     # one at a time, the output live
     for i in ${SELECTED[@]+"${SELECTED[@]}"}; do
         print_banner "$i"
@@ -714,6 +809,8 @@ if [ "$EFFECTIVE_JOBS" -le 1 ]; then
         SUITE_MS[$i]=$((suite_end - suite_start))
     done
 else
+    # (a time limit needs the suites to run beside the script, which watches them: one job takes this way too)
+    [ "$EFFECTIVE_JOBS" -lt 1 ] && EFFECTIVE_JOBS=1
     echo -e "${YELLOW}[PARALLEL] ${#SELECTED[@]} suites, up to ${EFFECTIVE_JOBS} at a time; each suite's output is printed in the order of the table when it and the suites before it are done (--serial: one at a time, live)${RESET}"
     run_parallel
 fi
@@ -741,7 +838,11 @@ for i in ${SELECTED[@]+"${SELECTED[@]}"}; do
         echo -e "${GREEN}PASSED${RESET}  ${secs}"
     else
         printf ' %-7s %-62s ' "${SUITE_IDS[$i]}" "${SUITE_LABELS[$i]}:"
-        echo -e "${RED}FAILED (exit code ${SUITE_STATUS[$i]})${RESET}  ${secs}"
+        if [ -n "${SUITE_STOPPED[$i]:-}" ]; then
+            echo -e "${RED}FAILED (stopped at its time limit of ${SUITE_STOPPED[$i]} s)${RESET}  ${secs}"
+        else
+            echo -e "${RED}FAILED (exit code ${SUITE_STATUS[$i]})${RESET}  ${secs}"
+        fi
         TOTAL_FAILED=$((TOTAL_FAILED + 1))
     fi
 done

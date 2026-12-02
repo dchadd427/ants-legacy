@@ -6,7 +6,14 @@
 # flags of src/ants_app/CMakeLists.txt, the map core's of CMakeLists.txt), so that its layers are reused by every build until the version below or the program changes. The build log of the
 # stage after it must show no "generating system library" and no "retrieving port" line. ccache (the compile of the stage after it uses it through EM_COMPILER_WRAPPER) is installed here too.
 # The base image is pinned by tag and digest: the digest is what is pulled, the tag is for the reader and for Dependabot (.github/dependabot.yml), which raises the pair to a newer one in a pull request that CI builds.
-FROM emscripten/emsdk:3.1.74@sha256:af45409f3199d88db4b1b03af0098532c8fb33a375ac257463eeb0a622870d06 AS emsdk-warm
+# Emscripten's image is one image for each processor, the same release of both (3.1.74): the x86-64 one has the tag as it is, the arm64 one has `-arm64` after it, each pinned by its own digest. The stage `emsdk-warm`
+# starts from the one for the processor that builds (BuildKit sets TARGETARCH): an x86-64 machine (the host of the site, GitHub's machines) takes the first, an arm64 machine (an Apple-silicon Mac, say) takes the second
+# and compiles without emulation. A build for the other processor (`docker build --platform linux/amd64`) takes the other image and is emulated, which is several times slower. The two lines are raised together by
+# Dependabot, and a test keeps them one release.
+ARG TARGETARCH
+FROM emscripten/emsdk:3.1.74@sha256:af45409f3199d88db4b1b03af0098532c8fb33a375ac257463eeb0a622870d06 AS emsdk-amd64
+FROM emscripten/emsdk:3.1.74-arm64@sha256:9a6887873437742907ca941c8cbbf2af8eb2b1b1571c182ab7fa664b20d6a25b AS emsdk-arm64
+FROM emsdk-${TARGETARCH} AS emsdk-warm
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ccache && \
@@ -192,7 +199,7 @@ COPY tools/make_ai_skills.py /src/tools/make_ai_skills.py
 RUN python3 tools/make_ai_skills.py --build ai_site && test -s ai_site/ai/skills/index.json && test -s ai_site/ai/skills/all.zip && test -s ai_site/ai/skills/ants-map-guide/SKILL.md
 
 # =============================================================================
-# Stage 3: Stylized 3D Ant Models, Map Items, PBR Demo & Audio (/test_3d/)
+# Stage 3: Stylized 3D Ant Models, Map Items & PBR Demo (/test_3d/)
 # =============================================================================
 # Kept in its own small stage so Emscripten's warm and builder stages stay untouched.
 # Pinned by tag and digest (same Debian base as Dockerfile.server; Dependabot updates it weekly).
@@ -206,27 +213,25 @@ FROM ant-models-env AS ant-models
 
 WORKDIR /src
 
-# Only the inputs the 3D builders read: the original sprite archive/maps/music, community demo maps, public catalog/sprites/sounds (never docs/), atlas/art helpers, and 3D model/viewer sources.
-COPY Original-Ants/ants.chd Original-Ants/ANTS2A.mp3 Original-Ants/ANTS2B.mp3 Original-Ants/ANTSFUN3.mp3 /src/Original-Ants/
+# Only the inputs the 3D builders read: the original sprite archive/maps, community demo maps, public catalog/sprites (never docs/), atlas/art helpers, and 3D model/viewer sources.
+COPY Original-Ants/ants.chd /src/Original-Ants/ants.chd
 COPY Original-Ants/Maps/ /src/Original-Ants/Maps/
 COPY Community-Maps/*.lvl /src/Community-Maps/
 COPY asset_catalog/ /src/asset_catalog/
 COPY tools/front_page_art/artlib.py /src/tools/front_page_art/artlib.py
 COPY tools/map_atlas.py /src/tools/map_atlas.py
 COPY tools/ant_models/ /src/tools/ant_models/
-RUN mkdir -p test_3d/models/items test_3d/models/demo test_3d/models/audio && \
+RUN mkdir -p test_3d/models/items test_3d/models/demo && \
     python3 -m tools.ant_models.build_all --out test_3d/models --quiet && \
     python3 -m tools.ant_models.map_items.build_items --out test_3d/models/items && \
     python3 tools/ant_models/export_demo_maps.py --out test_3d/models/demo --items-manifest test_3d/models/items/manifest.json && \
-    python3 tools/ant_models/remaster_audio.py --out test_3d/models/audio && \
     cp tools/ant_models/*.html tools/ant_models/*.css tools/ant_models/*.js test_3d/ && \
     python3 -c 'import gzip, pathlib; [p.with_name(p.name+".gz").write_bytes(gzip.compress(p.read_bytes(), compresslevel=6, mtime=0)) for p in sorted(pathlib.Path("test_3d/models").rglob("*")) if p.is_file() and p.suffix in (".glb", ".json")]' && \
     test -s test_3d/compare.html && test -s test_3d/viewer.html && test -s test_3d/items.html && \
-    test -s test_3d/demo.html && test -s test_3d/play.html && test -s test_3d/audio_compare.html && \
+    test -s test_3d/demo.html && \
     test -s test_3d/models/manifest.json && test -s test_3d/models/orig_sprites.json && \
     test -s test_3d/models/items/manifest.json && test -s test_3d/models/items/orig_items.json && \
     test -s test_3d/models/demo/maps.json && test -s test_3d/models/demo/ground.png && test -s test_3d/models/demo/ground_masks.png && \
-    test -s test_3d/models/audio/manifest.json && \
     for c in worker combat thief bomber swimmer fire; do \
         test -s "test_3d/models/${c}.glb" && test -s "test_3d/models/${c}.glb.gz" && \
         test -s "test_3d/models/orig_sprites_extra_${c}.json" && \
@@ -375,7 +380,7 @@ COPY --from=builder /src/sitemap-library.xml /usr/share/nginx/html/
 # Copy Asset Catalog & Viewer for reference on beta site
 COPY asset_catalog/ /usr/share/nginx/html/asset_catalog/
 
-# 3D Ant Models, Map Items, PBR Map Demo, Preview & Audio A/B (/test_3d/)
+# 3D Ant Models, Map Items & PBR Map Demo (/test_3d/)
 COPY --from=ant-models /src/test_3d/ /usr/share/nginx/html/test_3d/
 
 # The admin page (docs/MAP_SUBMISSIONS.md "The admin page"): the address /admin is typed, nothing links to it; its API and the logon are paths of docker/nginx.conf

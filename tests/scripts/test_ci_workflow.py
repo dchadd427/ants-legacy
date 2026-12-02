@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The public repository's CI workflow keeps its promises (run by ./run_tests.sh --fast and by the CI; the work repository's own workflows: tests/scripts/test_ci_workflow_private.py).
+"""The public repository's CI workflow keeps its promises (run by ./run_tests.sh --fast and by the CI; the work repository's own workflow: tests/scripts/test_ci_workflow_private.py).
 
 main is protected: a change merges only through a pull request whose five checks pass, and the checks are named by their JOB NAMES. A renamed or split job would make every
 pull request unmergeable. Read as text (no YAML library is needed; with PyYAML the structure

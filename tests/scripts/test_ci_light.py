@@ -5,8 +5,6 @@ It is run on real git repositories made here (a base commit, a pull request's co
 the case of names (macOS, Windows) cannot make `Web/a.js` and `web/a.js` one file: the decision, the file list it prints, the line it appends to GITHUB_OUTPUT.
 The rules are the ones that docs/WORKFLOW.md states; what these tests hold:
   - every changed file must be a page, a document, a list of mutants or a page test for `light`; one other file makes it `full`, whatever else changes with it, and an unknown path is full;
-  - of those kinds, the files that the jobs a light pull request skips read or run are full: a tree names them in tools/ci_light_private.sh (a tree whose skipped jobs read none has no such file),
-    and the script asks that file first (a made-up one here; the working repository's own list is held by a test of its own, with a scan of the sources for a read that is not listed);
   - what is compared is the pull request's own change (against the MERGE BASE: a base that moved on, with a change of its own, does not make the pull request full), a renamed file counts under
     both names (a source file renamed into docs/ is full), a deleted file counts;
   - the change is compared with the pull request's OWN base only (the base commit that the run is given), not with main: a pull request against a branch that holds code which main lacks is judged
@@ -347,25 +345,6 @@ class Decision(Rig, unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.root, "pwned")))
         for name in ("push", "workflow_dispatch"):                                            # (a push and a manual run are never light, whatever BASE_REF says)
             self.assertFalse(self.decide(head, EVENT=name, BASE_REF="home-next")[0], name)
-
-    def test_a_file_that_a_program_of_the_skipped_jobs_reads_is_full_when_the_companion_names_it(self):
-        """tools/ci_light.sh asks is_read_by_skipped_jobs of tools/ci_light_private.sh first, when that file is there, and has no such file's exceptions when it is not (here a copy of the script
-        beside a made-up companion; the working repository's own list is another test's)."""
-        folder = os.path.join(os.path.dirname(self.root), "copy")
-        os.makedirs(os.path.join(folder, "tools"))
-        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-        shutil.copy(SCRIPT, os.path.join(folder, "tools", "ci_light.sh"))
-        self.script = os.path.join(folder, "tools", "ci_light.sh")
-        head = self.pull_request({"docs/a.md": "b\n", "web/special.js": "x\n", "web/other.js": "x\n"})
-        light, out, _ = self.decide(head)
-        self.assertTrue(light, "no companion: every page is a light kind\n" + out)
-        with open(os.path.join(folder, "tools", "ci_light_private.sh"), "w", encoding="utf-8") as f:
-            f.write('is_read_by_skipped_jobs() {\n    case "$1" in\n        web/special.js | tests/scripts/web_special_check.js) return 0 ;;\n    esac\n    return 1\n}\n')
-        light, out, _ = self.decide(head)
-        self.assertFalse(light, out)
-        self.assertEqual(self.classes(out), {"docs/a.md": "light", "web/special.js": "FULL", "web/other.js": "light"}, out)
-        self.assertFalse(self.decide(self.pull_request({"tests/scripts/web_special_check.js": "x\n", "README.md": "y\n"}))[0])
-        self.assertTrue(self.decide(self.pull_request({"web/other.js": "x\n", "README.md": "y\n"}))[0])
 
 
 class TheRulesAreWritten(unittest.TestCase):

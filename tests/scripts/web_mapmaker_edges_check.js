@@ -393,24 +393,35 @@ function sameBytesChecks() {
 }
 
 function stepSpeedChecks() {
-    // a 512 x 512 map, a brush of 9 dragged 115 cells along the middle: each move is the stroke's own step (the ring, the plan and the names); a move that brings a new piece also splices the dictionary
-    const n = 512;
+    // a 512 x 512 map, a brush of 9 dragged 115 cells along the middle: each move is the stroke's own step (the ring, the plan and, when a piece is new, the dictionary). One move's time can be many times
+    // its work (the clock counts every thread of the process, a collection of garbage too, and a busy machine slows a stretch of it), so the stroke is made in PASSES passes, each on a fresh map, and a
+    // move is held to the smallest of its times: what hits one pass drops out, a move that the code makes slow is slow in every pass. Passes 2 and 3 run with the code warm, so the limit on the
+    // worst move is that much tighter than one pass could have: 20 ms.
+    const n = 512, PASSES = 3;
     [[476, 'water'], [439, 'mud']].forEach(([tile, what]) => {
-        const ed = strokeMap(n, n, 485), mid = n >> 1, times = [];
-        Edit.ensureTile(ed.file, tile, Ground.name(tile));
-        const stroke = ed.begin('ground', tile), auto = (rect) => Edges.strokeStep(() => ed.file, rect, Ground, tile, stroke);
-        stroke.stamp(mid, 4, 9); auto(Edit.brushRect(ed.file, mid, 4, 9));
-        for (let c = 5; c < 120; c++) {
-            const t0 = Clock.now();
-            stroke.segment(mid, c - 1, mid, c, 9);
-            const a = Edit.brushRect(ed.file, mid, c - 1, 9), b = Edit.brushRect(ed.file, mid, c, 9);
-            auto({ r0: Math.min(a.r0, b.r0), r1: Math.max(a.r1, b.r1), c0: Math.min(a.c0, b.c0), c1: Math.max(a.c1, b.c1) });
-            times.push(Clock.now() - t0);
+        let least = null, ed = null;
+        const done = [];
+        for (let pass = 0; pass < PASSES; pass++) {
+            ed = strokeMap(n, n, 485);
+            const mid = n >> 1, times = [];
+            Edit.ensureTile(ed.file, tile, Ground.name(tile));
+            const stroke = ed.begin('ground', tile), auto = (rect) => Edges.strokeStep(() => ed.file, rect, Ground, tile, stroke);
+            stroke.stamp(mid, 4, 9); auto(Edit.brushRect(ed.file, mid, 4, 9));
+            for (let c = 5; c < 120; c++) {
+                const t0 = Clock.now();
+                stroke.segment(mid, c - 1, mid, c, 9);
+                const a = Edit.brushRect(ed.file, mid, c - 1, 9), b = Edit.brushRect(ed.file, mid, c, 9);
+                auto({ r0: Math.min(a.r0, b.r0), r1: Math.max(a.r1, b.r1), c0: Math.min(a.c0, b.c0), c1: Math.max(a.c1, b.c1) });
+                times.push(Clock.now() - t0);
+            }
+            stroke.end();
+            done.push(digest(ed.file.bytes));
+            least = least ? least.map((t, i) => Math.min(t, times[i])) : times;
         }
-        stroke.end();
-        const sorted = times.slice().sort((x, y) => x - y), median = sorted[sorted.length >> 1], worst = sorted[sorted.length - 1];
-        console.log('    a stroke of ' + what + ' on a 512 x 512 map, brush 9: ' + times.length + ' moves, median ' + median.toFixed(2) + ' ms, worst ' + worst.toFixed(2) + ' ms');
-        check(median < 5 && worst < 60, 'a move of a ' + what + ' stroke on a 512 x 512 map costs a few milliseconds at the most (median ' + median.toFixed(2) + ', worst ' + worst.toFixed(2) + ')');
+        equal(done, Array(PASSES).fill(done[0]), 'every pass of the ' + what + ' stroke does the same work: it leaves the same bytes');
+        const sorted = least.slice().sort((x, y) => x - y), median = sorted[sorted.length >> 1], worst = sorted[sorted.length - 1];
+        console.log('    a stroke of ' + what + ' on a 512 x 512 map, brush 9: ' + least.length + ' moves, each the best of ' + PASSES + ' passes, median ' + median.toFixed(2) + ' ms, worst ' + worst.toFixed(2) + ' ms');
+        check(median < 5 && worst < 20, 'a move of a ' + what + ' stroke on a 512 x 512 map costs a few milliseconds at the most (median ' + median.toFixed(2) + ', worst ' + worst.toFixed(2) + ')');
         equal(unnamed(ed.file).length, 0, 'and the 512 x 512 map has no unnamed piece');
     });
 }

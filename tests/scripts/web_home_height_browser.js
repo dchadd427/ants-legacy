@@ -9,7 +9,6 @@
 //   4. a turn of the phone: the limit is taken away and the box is as tall as the window;
 //   4b. a browser with no dvh and no svh (the units are made unknown words): Home is the window's height, a phone and a desktop, in a tab and installed;
 //   4c. a tab whose address bar went away (the root's height stays 56 px short, the units and innerHeight do not): the page is the window's height and no limit is set, as on an older version;
-//   5. "/?vp": every number is in the box, it asks for nothing but its own script and keeps nothing; a plain address has no box.
 //   --shots DIR takes the pictures (DIR/NAME.png, cut at what the window shows).
 //
 //   node tests/scripts/web_home_height_browser.js [--shots DIR]      (CHROME=/path/to/chromium names a browser; as root it runs with --no-sandbox; ANTS_SERVER is not needed)
@@ -220,33 +219,6 @@ async function main() {
         const m = await page.evaluate(METRICS);
         check(w + 'x' + h + ' tab, address bar gone: Home is as tall as the window and no limit is set', Math.abs(m.body.bottom - h) <= 1 && m.limit === '', JSON.stringify(m));
         await shot(page, 'tabbar_' + w);
-        await context.close();
-    }
-
-    // ---- 5. the readout ----
-    {
-        const plain = await open(448, 998, true, '', false);
-        const plainRequests = plain.requests.map((r) => r.replace('/?vp', '/'));
-        const plainBox = await plain.page.evaluate(() => !!document.getElementById('vp-readout'));
-        const plainStore = await plain.page.evaluate(() => JSON.stringify([Object.keys(localStorage), Object.keys(sessionStorage)]));
-        check('a plain address: no box and no request for the numbers\' script', !plainBox && !plain.requests.some((r) => /vp\.js/.test(r)), JSON.stringify(plain.requests.filter((r) => /vp/.test(r))));
-        await plain.context.close();
-        const { page, context, requests } = await open(448, 998, true, '?vp', false);
-        const there = await page.waitForSelector('#vp-readout', { timeout: 5000 }).then(() => true, () => false);
-        check('"/?vp" shows the box', there);
-        await sleep(300);
-        const text = await page.evaluate(() => { const b = document.getElementById('vp-readout'); return b ? b.textContent : ''; });
-        for (const re of [/^display-mode standalone$/m, /^inner 448 x 998$/m, /^client height \d+$/m, /^visual viewport 448 x \d+(\.\d+)?, top 0, scale 1$/m, /^screen \d+ x \d+, avail \d+ x \d+$/m, /^pixel ratio 2$/m,
-            /^vh 998, dvh 998, svh \d+, lvh \d+$/m, /^safe top \d+(\.\d+)?px, right \d+(\.\d+)?px, bottom \d+(\.\d+)?px, left \d+(\.\d+)?px$/m, /^home top 0, bottom 998, limit none$/m, /^Chrome \d+[\d.]*, Android [\d.-]+$/m]) {
-            check('the readout says ' + re, re.test(text), text);
-        }
-        const store = await page.evaluate(() => JSON.stringify([Object.keys(localStorage), Object.keys(sessionStorage)]));
-        const known = new Set(plainRequests);
-        const more = requests.map((r) => r.replace('/?vp', '/')).filter((r) => !known.has(r));
-        check('the readout asks for its own script and for nothing that a plain visit does not ask for', requests.filter((r) => /vp\.js/.test(r)).length === 1 && more.length === 1 && /^GET \/home\/vp\.js/.test(more[0]), more.join(' | '));
-        check('the readout keeps nothing in the browser (same storage keys as a plain visit)', store === plainStore, store + ' vs ' + plainStore);
-        await shot(page, 'readout_448_installed', 998);
-        if (there) { await page.click('#vp-readout'); check('a tap puts the box away', await page.evaluate(() => document.getElementById('vp-readout').hidden === true)); }
         await context.close();
     }
 

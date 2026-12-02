@@ -94,6 +94,7 @@ tests/data/map_card_mutants.json
 tests/data/map_library_mutants.json
 tests/data/map_maker_link_mutants.json
 tests/data/map_pages_mutants.json
+tests/data/merge_check_mutants.json
 tests/data/mapmaker_ai_mutants.json
 tests/data/mapmaker_focus_*
 !tests/data/mapmaker_focus_browser_mutants.json
@@ -142,7 +143,6 @@ tests/scripts/stack_command.py
 tests/scripts/submissions_server_check.py
 tests/scripts/test_ai_skills.py
 tests/scripts/test_ant_models.py
-tests/scripts/test_audio_remaster.py
 tests/scripts/test_bot_names_blocklist.py
 tests/scripts/test_ants_server.sh
 tests/scripts/test_changelog_to_html.py
@@ -272,6 +272,7 @@ tools/link_inputs.py
 tools/make_ai_skills.py
 tools/map_page_slugs.json
 tools/map_pages.py
+tools/private/**
 tools/relink_outputs.sh
 tools/seo_files.py
 tools/web_without_docker.py
@@ -326,11 +327,13 @@ tests/data/*_server_mutants.json
 tests/scripts/costs_private.py
 tests/scripts/test_runners_private.py
 tests/scripts/test_hygiene_private.py
-tests/scripts/test_ci_light_private.py
 tests/scripts/test_ci_workflow_private.py
+tests/scripts/break_checks.py
+tests/scripts/test_break_checks.py
 tests/scripts/test_name_letters_hub.py
 tests/scripts/test_release_tool_site.py
+tests/scripts/test_ci_runner.py
+tests/scripts/test_merge_check.py
 tools/hygiene_private.py
 tools/size_limits_private.py
-tools/ci_light_private.sh
 tools/gen_name_letters_private.py

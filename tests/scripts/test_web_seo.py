@@ -40,9 +40,9 @@ ORIGIN = "https://site.example"
 TITLE = re.compile(r"^(?P<page>.+) — Ants \(1998\)$")
 FRONT_TITLE = re.compile(r"^Ants \(1998\) — (?P<line>.+)$")                                # (the front page names the game first, then says in a line what it is)
 LISTED = {"/", "/matches", "/mapmaker", "/changelog", "/legal"}
-NOT_LISTED = {"/match", "/play", "/asset_catalog/", "/test_3d/", "/test_3d/viewer.html", "/test_3d/items.html", "/test_3d/demo.html", "/test_3d/play.html", "/test_3d/audio_compare.html"}                 # (a match, the game page, the sprite catalog, and the 3D showcase: pages that are there, and ask not to be in a search engine)
+NOT_LISTED = {"/match", "/play", "/asset_catalog/", "/test_3d/", "/test_3d/viewer.html", "/test_3d/items.html", "/test_3d/demo.html"}                                                     # (a match, the game page, the sprite catalog, and the 3D showcase: pages that are there, and ask not to be in a search engine)
 NAMES_ITSELF = {"/play"}                                                                                 # (a page that is not listed and still names its own address: /play?live=, /play?replay=, /play?anything is this one file, so each says "/play" and noindex)
-NO_CARD = {"/asset_catalog/", "/test_3d/", "/test_3d/viewer.html", "/test_3d/items.html", "/test_3d/demo.html", "/test_3d/play.html", "/test_3d/audio_compare.html"}                                       # (a page that is not made to be shared has no share card)
+NO_CARD = {"/asset_catalog/", "/test_3d/", "/test_3d/viewer.html", "/test_3d/items.html", "/test_3d/demo.html"}                                                                           # (a page that is not made to be shared has no share card)
 CONF = stats.strip_comments(stats.read("docker", "nginx.conf"))
 
 
@@ -99,8 +99,6 @@ def served_pages():
         "/test_3d/viewer.html": stats.read("tools", "ant_models", "viewer.html"),
         "/test_3d/items.html": stats.read("tools", "ant_models", "items.html"),
         "/test_3d/demo.html": stats.read("tools", "ant_models", "demo.html"),
-        "/test_3d/play.html": stats.read("tools", "ant_models", "play.html"),
-        "/test_3d/audio_compare.html": stats.read("tools", "ant_models", "audio_compare.html"),
     }
     for address, name in re.findall(r"location = (/[a-z]+) \{\s*rewrite \^ /([a-z]+)\.html last;", CONF):
         files[address] = changelog_to_html.convert(stats.read("CHANGELOG.md"), changelog_to_html.DEFAULT_REPO_BLOB, version="v0.0.0", build_id="0000000") if address == "/changelog" \
@@ -282,7 +280,7 @@ class TheFiles(unittest.TestCase):
 
     def test_a_crawler_may_read_every_page_and_every_file_that_a_page_loads_to_draw_itself(self):
         robots = self.files["robots.txt"]
-        for address in sorted(LISTED | NOT_LISTED) + ["/matches?q=ann", "/match?id=ants-X-20260101-000000Z", "/play", "/play?utm_source=x", "/play?map=Treasure", "/?vp", "/changelog.html", "/legal.html"]:
+        for address in sorted(LISTED | NOT_LISTED) + ["/matches?q=ann", "/match?id=ants-X-20260101-000000Z", "/play", "/play?utm_source=x", "/play?map=Treasure", "/changelog.html", "/legal.html"]:
             self.assertTrue(crawler_may_fetch(robots, address), address)           # (a match page too: a crawler that may not read it never sees its noindex)
         for address, head in self.heads.items():
             for loaded in head.loads:

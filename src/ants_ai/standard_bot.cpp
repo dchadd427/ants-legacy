@@ -107,6 +107,7 @@ void StandardBot::think(const BotView& view, Orders& orders) {
 
     // 1b. the stall detector: the score is the only progress; a stall sends the bot to the plain economy for a while
     update_progress(view);
+    note_refused_carriers(view);
     if (fallback_until_ != 0 && now >= fallback_until_) end_fallback();
     if (fallback_until_ == 0 && detect_stall(view)) begin_fallback(now);
     const bool fallback = fallback_until_ != 0;
@@ -256,7 +257,7 @@ void StandardBot::think(const BotView& view, Orders& orders) {
     if (plan.mine_per_pile > 0 || plan.mine_gate > 0 || plan.mine_home > 0 || mines_.jobs() != 0) mines_.step(context);       // (when the plan has no mines the task only gives back what it held)
     const bool raiding = plan.raids || (plan.catchup && st.tier >= plan.catchup_lift_tier) || tactics_.gone || tactics_.endraid;
     raids_.set_launching(raiding);
-    if ((raiding || ledger_.count(kRaids) != 0) && !fallback) raids_.step(context);         // (when the pressure falls the raid under way is seen out: the thief is not kept for ever)
+    if (raiding || ledger_.count(kRaids) != 0) raids_.step(context);                       // (when the pressure falls the raid under way is seen out: the thief is not kept for ever)
     if (plan.guards) guard_.step(context);
     if (plan.strikes || plan.wipe_focus || plan.catchup) strike_.step(context);
     if (plan.harass) harass_.step(context);
@@ -348,9 +349,25 @@ bool StandardBot::accepts_invitation(const BotView& view, uint8_t from) {
 void StandardBot::note_repeat(const sim::Command& command, uint64_t tick) {
     const LevelPlan& plan = tactics_.plan;
     if (plan.repeat_limit == 0 || command.ants.empty() || command.type == sim::CommandType::GroupAttack || fallback_until_ != 0) return;
-    std::deque<uint64_t>& q = repeats_[std::make_tuple(static_cast<uint8_t>(command.type), command.tile_x, command.tile_y, command.ants[0])];
-    q.push_back(tick);
+    Repeat& r = repeats_[std::make_tuple(static_cast<uint8_t>(command.type), command.tile_x, command.tile_y, command.ants[0])];
+    std::deque<uint64_t>& q = r.counted;
     while (!q.empty() && q.front() + plan.repeat_window < tick) q.pop_front();
+    const bool volley = !q.empty() && tick <= r.sent + kVolleyGapTicks && tick < q.back() + kRepeatBurstTicks;
+    r.sent = tick;
+    if (volley) return;                                                          // a person's quick clicks on an ant that does not move are one order
+    if (!q.empty() && refused_carriers_.count(command.ants[0]) != 0) return;     // a walled-in carrier is clicked again until a walk opens: all its clicks within the window are one
+    q.push_back(tick);
+}
+
+// The carriers whose walk the engine refused (they show the can't-go clip): the memory lasts kRefusedMemoryTicks after the clip was last seen, because between two clips the ant stands idle
+void StandardBot::note_refused_carriers(const BotView& view) {
+    for (const AntView& a : view.mine()) {
+        if (!a.holding && a.carried_points <= 0) refused_carriers_.erase(a.id);
+        else if (a.state == sim::UnitState::CantGo) refused_carriers_[a.id] = view.tick();
+    }
+    for (auto it = refused_carriers_.begin(); it != refused_carriers_.end();) {
+        it = view.tick() > it->second + kRefusedMemoryTicks ? refused_carriers_.erase(it) : std::next(it);
+    }
 }
 
 // Whether some order was sent repeat_limit times within the last repeat_window ticks
@@ -358,7 +375,7 @@ bool StandardBot::hammered(uint64_t now) {
     const LevelPlan& plan = tactics_.plan;
     if (plan.repeat_limit == 0) return false;
     for (auto& e : repeats_) {
-        std::deque<uint64_t>& q = e.second;
+        std::deque<uint64_t>& q = e.second.counted;
         while (!q.empty() && q.front() + plan.repeat_window < now) q.pop_front();
         if (q.size() >= plan.repeat_limit) return true;
     }
@@ -378,7 +395,7 @@ void StandardBot::update_progress(const BotView& view) {
     if (now >= next_prune_) {                                                    // keep the memory small: a key that has not been sent within the window is forgotten
         next_prune_ = now + std::max<uint32_t>(tactics_.plan.repeat_window, 200u);
         for (auto it = repeats_.begin(); it != repeats_.end();) {
-            if (it->second.empty() || it->second.back() + tactics_.plan.repeat_window < now) it = repeats_.erase(it);
+            if (it->second.counted.empty() || it->second.counted.back() + tactics_.plan.repeat_window < now) it = repeats_.erase(it);
             else ++it;
         }
     }
@@ -409,10 +426,13 @@ void StandardBot::begin_fallback(uint64_t now) {
     ++stalls_;
     fallback_until_ = now + span;
     progress_tick_ = now;                                                        // the clock of the next stall starts here
-    ledger_.release_all(kRaids);                                                 // a thief that was kept for a raid goes back to the economy
     gate_goals_.cancel(ledger_);                                                 // so does the Fire ant or Bomber of a gate goal (its timers would run out unseen while the task sleeps)
     field_.cancel(ledger_);                                                      // and the ant of the field breach
-    HarvestTask::Params plain;                                                   // the worker's harvest: no contested piles, no typed ants, the rescue on
+    HarvestTask::Params plain;                                                   // the worker's harvest: no contested piles, the rescue on
+    const HarvestTask::Params usual = harvest_params(plan);
+    plain.extra_types = usual.extra_types;                                       // (the typed ants keep their work, and a waiting carrier is still banked at once: no ant is left with no job)
+    plain.bank_quiet = usual.bank_quiet;
+    plain.quiet_skip = usual.quiet_skip;
     plain.cantgo_aware = plan.cantgo_aware;                                      // (and still no carrier sent into a hill that no walk joins: the fixes of "The can't-go loop" stay on)
     harvest_.set_params(plain);
 }

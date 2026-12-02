@@ -1,7 +1,7 @@
 #!/bin/sh
 # Links the web image's programs again from the objects of its builder stage and prints their sha256, for tools/image_files_diff.sh. It runs INSIDE the builder stage, as
-#   docker run --rm -i --security-opt seccomp=unconfined -e BINARYEN_CORES=1 -e EMCC_CFLAGS=-Wl,--threads=1 IMAGE setarch x86_64 -R sh -s < tools/relink_outputs.sh
-# so that the link does not depend on the address space layout (setarch -R) or on the timing of threads (one thread for the linker, one for the optimizer), and so that Emscripten puts the game's four
+#   docker run --rm -i --security-opt seccomp=unconfined -e BINARYEN_CORES=1 -e EMCC_CFLAGS=-Wl,--threads=1 IMAGE sh -c 'exec setarch "$(uname -m)" -R sh -s' < tools/relink_outputs.sh
+# (the image's own machine name: x86_64 on an x86-64 machine, aarch64 on an Apple-silicon Mac) so that the link does not depend on the address space layout (setarch -R) or on the timing of threads (one thread for the linker, one for the optimizer), and so that Emscripten puts the game's four
 # port libraries (SDL2, SDL2_ttf, FreeType, HarfBuzz) on the linker's command line in one fixed order. Emscripten takes that order from a Python set of the ports' modules, which orders them by memory
 # address: three orders are allowed by the ports' dependencies, each gives another data layout, so another index.wasm and other import names in index.js, and which one a link gets depends on the
 # address space layout and on the size of the environment. This script makes Emscripten take the port with the smallest name first, in this throw-away container only (the image and production

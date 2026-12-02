@@ -88,11 +88,19 @@ class TheDockerfileIsRead(unittest.TestCase):
     def test_the_repositorys_dockerfile_is_read_to_the_end_and_no_step_is_lost(self):
         for op in ("FROM", "COPY", "RUN"):
             self.assertEqual(len([s for s in self.steps if s.op == op]), len(re.findall(r"^%s " % op, self.text, re.M)), op)
-        self.assertEqual([s.stage for s in self.steps if s.op == "FROM"], [0, 1, 2, 3, 4])
+        self.assertEqual([s.stage for s in self.steps if s.op == "FROM"], [0, 1, 2, 3, 4, 5, 6], "the two images of Emscripten (one for each processor), the warm stage, the builder, the 3D models' environment and stage, and the runner")
+        self.assertEqual([s.op for s in self.steps if s.stage < 0], ["ARG"], "the one argument that stands before the first FROM")
         self.assertTrue(all(s.text.strip() for s in self.steps))
 
     def test_the_emscripten_version_is_the_one_of_the_from_line(self):
-        self.assertEqual(wd.emscripten_version(self.steps), re.search(r"^FROM emscripten/emsdk:([0-9.]+)(?:@\S+)? AS emsdk-warm", self.text, re.M).group(1))
+        self.assertEqual(wd.emscripten_version(self.steps), re.search(r"^FROM emscripten/emsdk:([0-9.]+)(?:@\S+)? AS emsdk-amd64", self.text, re.M).group(1))
+
+    def test_an_argument_before_the_first_from_is_read_and_nothing_else_may_stand_there(self):
+        steps = wd.parse_dockerfile("ARG TARGETARCH\nFROM a AS b\nFROM b-${TARGETARCH} AS c\nRUN true\n")
+        self.assertEqual([(s.stage, s.op) for s in steps], [(-1, "ARG"), (0, "FROM"), (1, "FROM"), (1, "RUN")])
+        for text in ("RUN true\nFROM a\n", "ARG X\nRUN true\nFROM a\n", "ARG X\n"):
+            with self.subTest(text), self.assertRaises(wd.ToolError):
+                wd.parse_dockerfile(text)
 
     def test_a_dockerfile_without_the_emsdk_image_is_an_error(self):
         with self.assertRaises(wd.ToolError):
@@ -187,6 +195,14 @@ class TheReplay(Scratch):
         self.assertFalse(os.path.exists(self.seen(fs, "src", "warm.txt")))
         self.assertTrue(os.path.exists(self.seen(fs, "src", "made_by_the_builder")))
         self.assertIn("stage emsdk-warm is not replayed", said)
+
+    def test_the_images_of_the_compiler_for_each_processor_and_the_argument_before_them_are_not_played(self):
+        fs, said = self.play("ARG TARGETARCH\nFROM a AS emsdk-amd64\nRUN touch /src/made_by_amd64\nFROM b AS emsdk-arm64\nRUN touch /src/made_by_arm64\nFROM emsdk-${TARGETARCH} AS emsdk-warm\nRUN touch /src/made_by_the_warm_stage\n"
+                             "FROM emsdk-warm AS builder\nWORKDIR /src\nRUN touch made_by_the_builder\n", {})
+        for name in ("made_by_amd64", "made_by_arm64", "made_by_the_warm_stage"):
+            self.assertFalse(os.path.exists(self.seen(fs, "src", name)), name)
+        self.assertTrue(os.path.exists(self.seen(fs, "src", "made_by_the_builder")))
+        self.assertNotIn("warning", said)
 
     def test_copy_puts_files_folders_and_patterns_where_docker_does(self):
         fs, _ = self.play("FROM a AS one\nWORKDIR /src\nCOPY a.txt b.txt ./\nCOPY dir/ ./dir/\nCOPY web/f1.* /usr/share/nginx/html/\nCOPY a.txt /src/renamed.txt\nCOPY dir/sub /etc/nginx/conf.d/\n",
@@ -360,12 +376,10 @@ class TheRealDockerfileReplayed(Scratch):
                      os.path.join("app", "icon-maskable-512.png"), os.path.join("app", "apple-touch-icon.png"),
                      os.path.join("test_3d", "compare.html"), os.path.join("test_3d", "viewer.html"),
                      os.path.join("test_3d", "items.html"), os.path.join("test_3d", "demo.html"),
-                     os.path.join("test_3d", "play.html"), os.path.join("test_3d", "audio_compare.html"),
                      os.path.join("test_3d", "models", "manifest.json"), os.path.join("test_3d", "models", "orig_sprites.json"),
                      os.path.join("test_3d", "models", "worker.glb"), os.path.join("test_3d", "models", "worker.glb.gz"),
                      os.path.join("test_3d", "models", "items", "manifest.json"),
-                     os.path.join("test_3d", "models", "demo", "maps.json"),
-                     os.path.join("test_3d", "models", "audio", "manifest.json")):
+                     os.path.join("test_3d", "models", "demo", "maps.json")):
             self.assertTrue(os.path.isfile(self.html("plain", name)), name)
         self.assertTrue(os.path.isdir(self.html("plain", "asset_catalog")))
         with open(self.html("plain", "index.html"), "rb") as a, open(self.html("plain", "play.html"), "rb") as b:
