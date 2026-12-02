@@ -534,7 +534,7 @@ void run_b41_tests() {
         }
     } TEST_END();
 
-    TEST_CASE("AI7.10 A Hit Carrier Is Sent Home At Once: The Blow Clears Its Walk And It Stands With Its Food; The Standard Bot Orders It To The Hill Entrance (The Worker's Rescue Waits 900 Ticks Near The Gate), Once Per Try; Without The Aid (A Plan With It Off) It Stays") {
+    TEST_CASE("AI7.10 A Hit Carrier Is Sent Home At Once: The Blow Clears Its Walk And It Stands With Its Food; The Standard Bot Orders It To The Hill Entrance (The Worker's Rescue Waits 900 Ticks Near The Gate), Once Per Try; Without The Aid (A Plan With It Off) The Aid Clicks Nothing And The Economy Banks It Only After 2 s With The Gate Unused") {
         for (const bool aid : {true, false}) {
             sim::SimulationEngine sim;
             empty_field(sim, 8);
@@ -549,8 +549,10 @@ void run_b41_tests() {
             sim.apply_command(command_of(CommandType::GroupAttack, 1, {enemy}, 9, 9));
             const int32_t score_before = sim.get_player_score(0);
             bool hit = false;
+            uint64_t hit_at = 0;
             for (int t = 0; t < 500; ++t) {
                 rig.tick();
+                if (!hit && sim.get_unit(carrier).hp < 10) hit_at = sim.current_tick();
                 hit = hit || sim.get_unit(carrier).hp < 10;                                              // (a carrier that gets home heals)
             }
             ASSERT_TRUE(hit);                                                                            // it was hit
@@ -560,8 +562,8 @@ void run_b41_tests() {
                 ASSERT_TRUE(sim.get_player_score(0) > score_before);                                      // it banked its food
             } else {
                 ASSERT_EQ(bot.aid().sent_home(), 0u);
-                ASSERT_EQ(sim.get_player_score(0), score_before);                                         // nothing else sends it: it still stands with its food
-                ASSERT_TRUE(sim.get_unit(carrier).holding != 0);
+                ASSERT_TRUE(bot.harvest().rescues() >= 1u && sim.get_player_score(0) > score_before);   // the economy's quick bank is what is left ...
+                for (const auto& e : rig.sent) ASSERT_TRUE(!(e.second.tile_x == 5 && e.second.tile_y == 5) || e.first >= hit_at + 40u);   // ... and it waits its 2 s
             }
         }
     } TEST_END();
@@ -2220,7 +2222,7 @@ void run_b41_tests() {
             ASSERT_TRUE(spans[0] == 1500 && spans[1] == 3000 && spans[2] == 6000 && spans[3] == StandardBot::kMaxFallbackTicks && spans[4] == StandardBot::kMaxFallbackTicks);
             ASSERT_EQ(StandardBot::kMaxFallbackTicks, 9600u);
         }
-        for (const bool aware : {true, false}) {   // what the fallback changes: the harvest of the worker (no contested piles, no typed ants, no check of fire, the can't-go check as the plan has it, the rescue on) and no raids; the Thief is the economy's again; afterwards everything is back
+        for (const bool aware : {true, false}) {   // what the fallback changes: the harvest of the worker (no contested piles, no check of fire, the can't-go check as the plan has it, the rescue on); the typed ants keep their work and the raids go on; afterwards everything is back
             LevelPlan plan = base;
             plan.raids = true;
             plan.cantgo_aware = aware;                                                       // (the switch cg=0 is the bot as it was: the fallback's harvest keeps whatever the plan says)
@@ -2244,11 +2246,10 @@ void run_b41_tests() {
             ASSERT_TRUE(w.bot->in_fallback());
             ASSERT_EQ(w.bot->fallback_until(), now + 600);
             const HarvestTask::Params plain = w.bot->harvest().params();
-            ASSERT_TRUE(plain.contest_opening_ants == 0 && !plain.contest_aware && plain.extra_types == 0 && plain.rescue && !plain.fire_aware && plain.cantgo_aware == aware);
-            ASSERT_EQ(w.bot->ledger().owner(w.thief), kNoTask);                              // released, and no raid takes it again while the fallback lasts
+            ASSERT_TRUE(plain.contest_opening_ants == 0 && !plain.contest_aware && plain.extra_types == normal.extra_types && plain.rescue && plain.bank_quiet && !plain.fire_aware && plain.cantgo_aware == aware);
+            ASSERT_EQ(w.bot->ledger().owner(w.thief), StandardBot::kRaids);                  // the raids are not shut off ...
             for (int k = 0; k < 20; ++k) w.look(20);
-            ASSERT_EQ(w.bot->ledger().owner(w.thief), kNoTask);
-            ASSERT_EQ(w.bot->raids().raids_ordered(), raids_before);                         // no raid in the plain economy
+            ASSERT_TRUE(w.bot->raids().raids_ordered() > raids_before);                      // ... they go on while the fallback lasts
             for (int k = 0; k < 40; ++k) w.look(20);                                          // the fallback is over (600 ticks)
             ASSERT_FALSE(w.bot->in_fallback());
             const HarvestTask::Params back = w.bot->harvest().params();

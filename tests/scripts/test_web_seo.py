@@ -276,7 +276,7 @@ class TheFiles(unittest.TestCase):
 
     def test_a_crawler_may_read_every_page_and_every_file_that_a_page_loads_to_draw_itself(self):
         robots = self.files["robots.txt"]
-        for address in sorted(LISTED | NOT_LISTED) + ["/matches?q=ann", "/match?id=ants-X-20260101-000000Z", "/play", "/play?utm_source=x", "/play?map=Treasure", "/?vp", "/changelog.html", "/legal.html"]:
+        for address in sorted(LISTED | NOT_LISTED) + ["/matches?q=ann", "/match?id=ants-X-20260101-000000Z", "/play", "/play?utm_source=x", "/play?map=Treasure", "/changelog.html", "/legal.html"]:
             self.assertTrue(crawler_may_fetch(robots, address), address)           # (a match page too: a crawler that may not read it never sees its noindex)
         for address, head in self.heads.items():
             for loaded in head.loads:

@@ -44,6 +44,13 @@ bool far_from_hill(const HillInfo& hill, sim::TileCoord tile, int32_t ring) noex
     return std::max(dx, dy) > ring;
 }
 
+// Whether the hill's gate is in use as a look sees it: an own ant is in the hill's enter clip or on the entrance, or a carrier walks near the mound (it is on its way in)
+bool gate_in_use(const std::vector<AntView>& mine, const HillInfo& hill, int32_t near_tiles) noexcept {
+    return std::any_of(mine.begin(), mine.end(), [&](const AntView& a) {
+        return a.state == sim::UnitState::EnteringBase || a.tile == hill.entrance || (a.state == sim::UnitState::Walking && (a.holding || a.carried_points > 0) && !far_from_hill(hill, a.tile, near_tiles));
+    });
+}
+
 // Whether `tile` is within a few tiles of the pile: the ants that work a pile queue up at its approach tiles, and wait there for the ant in front to bite and walk home
 bool near_pile(const MapInfo& map, uint32_t pile, sim::TileCoord tile) noexcept {
     const PileInfo* info = map.pile(pile);
@@ -400,6 +407,7 @@ void HarvestTask::step(TaskContext& c) {
         std::vector<const AntView*> idle_carriers;
         size_t queued = 0;                                                                  // idle carriers within the ring of the gate
         if (hill.present) {
+            rescue_tile_ = hill.entrance;                                                   // (a refused click onto it stops the rescue, whoever gave it: the aid of a hit carrier too)
             for (const AntView& a : v.mine()) {
                 if (!in_pool_type(a.type, v.default_ant_type()) || !a.idle() || !(a.holding || a.carried_points > 0)) continue;
                 idle_carriers.push_back(&a);
@@ -414,11 +422,16 @@ void HarvestTask::step(TaskContext& c) {
         // stirs it: 12 to 24 workers on one hill scored up to 10 percent less with rescues than without)
         const bool saturated = idle_carriers.size() >= params_.rescue_max_carriers;
         const bool refused = now < rescue_blocked_until_;                                   // the controller refused a click onto the entrance lately: it is not tried again before the time is up
+        // an ant that another task holds with a high rank (a fight, a stand), or the island guard, gets no early click: it is left to the clock
+        const auto held_elsewhere = [&](uint32_t ant) {
+            const TaskId owner = c.ledger.owner(ant);
+            return owner != kNoTask && owner != id() && (owner == params_.quiet_skip || c.ledger.rank(owner) > params_.quiet_max_rank);
+        };
         for (const AntView* a : idle_carriers) {
             if (saturated || refused) break;
             const uint64_t since = stuck_now[a->id];
             // far from the hill, with nobody queueing at the gate, an idle carrier cannot be waiting for its turn
-            const bool far_alone = far_from_hill(hill, a->tile, params_.ring_tiles) && queued == 0;
+            const bool far_alone = far_from_hill(hill, a->tile, params_.ring_tiles) && queued == 0 && !held_elsewhere(a->id);
             const uint64_t need = far_alone ? params_.rescue_far_ticks : params_.rescue_after_ticks;
             if (now < since + need || v.has_pending_path(a->id)) continue;
             const auto last = rescued_.find(a->id);
@@ -426,7 +439,25 @@ void HarvestTask::step(TaskContext& c) {
             rescued_[a->id] = now;
             home.push_back(a->id);
         }
-        for (const uint32_t id : home) stuck_now[id] = now;                                 // the ant is on its way (a short walk can happen between two looks): its wait starts again
+        // the quick bank: with the gate unused for rescue_far_ticks nobody can be waiting for a turn at it: the carrier that has waited longest is clicked in, and the next one only after this click had time to leave
+        if (params_.bank_quiet && hill.present && gate_in_use(v.mine(), hill, params_.gate_near_tiles)) gate_used_at_ = now;
+        if (params_.bank_quiet && home.empty() && !saturated && !refused && now >= quiet_next_) {
+            const AntView* longest = nullptr;
+            for (const AntView* a : idle_carriers) {
+                if (now < std::max(stuck_now[a->id], gate_used_at_) + params_.rescue_far_ticks || v.has_pending_path(a->id) || held_elsewhere(a->id)) continue;
+                const auto last = rescued_.find(a->id);
+                if (last != rescued_.end() && now < last->second + params_.rescue_cooldown_ticks) continue;
+                if (longest == nullptr || stuck_now[a->id] < stuck_now[longest->id]) longest = a;
+            }
+            if (longest != nullptr) {
+                rescued_[longest->id] = now;
+                home.push_back(longest->id);
+            }
+        }
+        for (const uint32_t id : home) {
+            stuck_now[id] = now;                                                            // the ant is on its way (a short walk can happen between two looks): its wait starts again
+            quiet_next_ = now + profile.reaction_delay + params_.rescue_far_ticks;
+        }
         stuck_ = std::move(stuck_now);
         for (auto it = rescued_.begin(); it != rescued_.end();) {
             if (now >= it->second + params_.rescue_cooldown_ticks) it = rescued_.erase(it);
@@ -442,7 +473,6 @@ void HarvestTask::step(TaskContext& c) {
         }
         if (!home.empty()) {
             c.orders.move(home, hill.entrance, Priority::Normal);
-            rescue_tile_ = hill.entrance;
             rescues_ += static_cast<uint32_t>(home.size());
         }
     }
