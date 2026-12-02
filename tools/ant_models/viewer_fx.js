@@ -927,8 +927,12 @@
       float hR = pbrMaskHeight(sampleMaskRaw(p + vec2(eps, 0.0)));
       float hU = pbrMaskHeight(sampleMaskRaw(p + vec2(0.0, eps)));
       float microH = (wG * fine * 0.15 + wM * med * 0.10 + wS * dune * 0.11 + wL * fine * 0.09);
-      vec2 dp = max(fwidth(p), vec2(0.018));
-      vec2 microGrad = clamp(vec2(dFdx(microH), dFdy(microH)) / dp * 0.08, vec2(-0.35), vec2(0.35));
+      vec2 dpx = dFdx(p), dpy = dFdy(p);
+      float det = dpx.x * dpy.y - dpx.y * dpy.x;
+      float dHx = dFdx(microH), dHy = dFdy(microH);
+      vec2 microGrad = abs(det) > 1e-6
+        ? clamp(vec2(dpy.y * dHx - dpx.y * dHy, -dpy.x * dHx + dpx.x * dHy) / det * 0.08, vec2(-0.35), vec2(0.35))
+        : vec2(0.0);
       N = normalize(vec3((hC - hR) * 2.1 - microGrad.x, 1.0, (hC - hU) * 2.1 - microGrad.y));
 
       float slope = clamp(length(N.xz), 0.0, 1.0);

@@ -984,7 +984,7 @@
         }
         gl.bindVertexArray(null);
         gl.disable(gl.POLYGON_OFFSET_FILL);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, opts.targetFbo || null);
       }
 
       gl.viewport(0, 0, opts.width, opts.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1105,7 +1105,7 @@
           const inst = scene.instances[instIdx];
           const m = inst.model;
           if (m._hasBlend === undefined) {
-            m._hasBlend = m.drawCalls.some((dc) => dc.prim.material.alphaMode === "BLEND" || dc.prim.material.name === "item_fire_volume" || dc.prim.material.name === "item_spark_volume");
+            m._hasBlend = m.drawCalls.some((dc) => Boolean(dc.prim.material.isTranslucent));
           }
           if (wantBlend && !m._hasBlend) continue;
           const worldMats = instMats[instIdx];
@@ -1295,7 +1295,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, msaaFbo);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colorRb);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
-      this.drawScene(scene, cam, { ...opts, width: w, height: h });
+      this.drawScene(scene, cam, { ...opts, width: w, height: h, targetFbo: msaaFbo });
       let readFbo = msaaFbo, resolveFbo = null, resolveTex = null;
       if (samples > 1) {
         resolveFbo = gl.createFramebuffer(); resolveTex = gl.createTexture();
