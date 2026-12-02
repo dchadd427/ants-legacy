@@ -49,6 +49,7 @@ docs/BOT_*
 docs/BUILD_AND_RUN.md
 docs/COMMAND_LINE.md
 docs/CONTROLS.md
+docs/DOWNLOAD_AND_CLIENT.md
 docs/GAMEPLAY.md
 docs/GAME_*
 docs/HEATMAPS.md
@@ -265,9 +266,11 @@ tests/scripts/test_mutant_specs.py
 tests/scripts/test_mutate_tool.py
 tests/scripts/test_name_letters.py
 tests/scripts/test_order_writers.py
+tests/scripts/test_package_game.py
 tests/scripts/test_portable_paths.py
 tests/scripts/test_private_files.py
 tests/scripts/test_quick_http.py
+tests/scripts/test_release_packages_workflow.py
 tests/scripts/test_release_tool.py
 tests/scripts/test_repair_maps.py
 tests/scripts/test_run_*
@@ -387,6 +390,7 @@ tests/test_app/test_app_*
 tests/test_app/test_aspect_switch.cpp
 tests/test_app/test_auto_camera.cpp
 tests/test_app/test_canvas_layout.cpp
+tests/test_app/test_data_root.cpp
 tests/test_app/test_file_bombs_render.cpp
 tests/test_app/test_font_numbers.cpp
 tests/test_app/test_game_menu.cpp
@@ -458,6 +462,7 @@ tools/map_previews.py
 tools/map_sweep.cpp
 tools/movement_reference_model.py
 tools/mutate.py
+tools/package_game.py
 tools/release.py
 tools/repair_maps.py
 tools/replay_tool.cpp

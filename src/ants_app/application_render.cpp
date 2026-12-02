@@ -150,7 +150,7 @@ void Application::render_frame() {
 void Application::start_intro_music() {
     music_open_ = true;
     midi_player_.load_file(config_.midi_path);
-    audio_mixer_.play_music("Original-Ants/INTRO.mp3", false);
+    audio_mixer_.play_music(config_.data_root + "Original-Ants/INTRO.mp3", false);
     if (config_.headless) {
         midi_player_.play(false);
     }
@@ -179,8 +179,8 @@ void Application::play_next_ingame_music() {
     last_music_track_ = track;
 
     music_open_ = true;
-    audio_mixer_.play_music("Original-Ants/" + IN_GAME_TRACKS[track] + ".mp3", false);
-    midi_player_.load_file("Original-Ants/" + IN_GAME_TRACKS[track] + ".MID");
+    audio_mixer_.play_music(config_.data_root + "Original-Ants/" + IN_GAME_TRACKS[track] + ".mp3", false);
+    midi_player_.load_file(config_.data_root + "Original-Ants/" + IN_GAME_TRACKS[track] + ".MID");
     if (config_.headless) {
         midi_player_.play(false);
     }

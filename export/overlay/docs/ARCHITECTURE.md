@@ -154,6 +154,8 @@ ants/
 │   │                                   # README's version line (--dry-run, --open-pr)
 │   ├── mutate.py                       # The mutation runner of the deep tier: one change at a time, always restored,
 │   │                                   # baselines of the unmutated tree
+│   ├── package_game.py                 # The downloads of a release (a zip, a disk image, a tar.gz) from a finished build, their
+│   │                                   # check and their list (DOWNLOAD_AND_CLIENT.md)
 │   ├── ci_light.sh                     # Does a pull request need all of CI or only the light checks? (the first job
 │   │                                   # of ci.yml: pages, documents and page tests only)
 │   └── make_app_icons.py               # Draws the app icons (web/app/) and the browser-tab icon (web/favicon.*): pixel ant head
@@ -168,7 +170,8 @@ ants/
 │   └── favicon.png                     # Browser-tab icon (PNG, 32 px)
 ├── .github/
 │   ├── CODEOWNERS                      # Who reviews a change
-│   └── workflows/ci.yml                # Continuous integration (see TESTING.md)
+│   └── workflows/                      # ci.yml: continuous integration (see TESTING.md); release-packages.yml: the downloads of a
+│                                       # release (DOWNLOAD_AND_CLIENT.md)
 ├── .editorconfig                       # Editor settings (UTF-8, LF, four spaces, no trailing blanks)
 ├── .gitattributes                      # Line endings of scripts, binary files, the original's data kept byte for
 │                                       # byte

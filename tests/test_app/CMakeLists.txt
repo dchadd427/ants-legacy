@@ -1338,6 +1338,42 @@ target_link_libraries(test_match_report PRIVATE ants_test_paths)
 add_test(NAME test_match_report COMMAND test_match_report)
 set_tests_properties(test_match_report PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
+# Where a game that was unpacked from a download finds its data (data_root.hpp): the lookup on folders in the shape of each package (Windows, Linux with its bin, the macOS bundle's Resources), the working folder
+# that holds the data and so wins, a program with no data near it, a config's data paths, and a real headless application that starts from a working folder with no data when its config names the package's folder
+add_executable(test_data_root
+    test_data_root.cpp
+)
+
+target_include_directories(test_data_root PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+
+target_link_libraries(test_data_root PRIVATE
+    ants_app
+    ants_ai
+    ants_net
+    ants_replay
+    ants_sim
+    ants_assets
+)
+
+if(APPLE)
+    target_link_libraries(test_data_root PRIVATE
+        "-framework AudioToolbox"
+        "-framework CoreFoundation"
+        "-framework CoreAudio"
+    )
+endif()
+
+if(WIN32)
+    target_link_libraries(test_data_root PRIVATE ws2_32 winmm)
+endif()
+
+target_link_libraries(test_data_root PRIVATE ants_test_paths)
+
+add_test(NAME test_data_root COMMAND test_data_root)
+set_tests_properties(test_data_root PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+
 # The numbers in the game's font: the sizes against the classic drawing, the shrink, the output's pixels, the cache and the fallback
 add_executable(test_font_numbers
     test_font_numbers.cpp

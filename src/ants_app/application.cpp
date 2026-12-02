@@ -210,6 +210,7 @@ bool Application::init(const ApplicationConfig& config) {
 
     // 7. Initialize Renderer
     renderer_ = std::make_unique<Renderer>();
+    renderer_->set_data_root(config_.data_root);
     if (!renderer_->init(window_, assets_)) {
         std::cerr << "[Application] Failed to initialize Renderer" << std::endl;
         return false;

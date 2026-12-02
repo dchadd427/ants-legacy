@@ -551,6 +551,8 @@ public:
     void draw_dialog_text(const std::string& text, int32_t x, int32_t baseline, ants::assets::ColorRGBA color, int32_t em_tenths) override;
     /// The file of the windows' face (the application gives the one that ships with the HUD art); empty or a file that does not open: no face
     void set_dialog_font_path(const std::string& path);
+    /// The folder that holds `Original-Ants/` (the bundled fonts) for a game that was unpacked from a download; empty (the default): relative to the working folder. Before init().
+    void set_data_root(const std::string& root) { data_root_ = root; }
     const std::string& dialog_font_path() const noexcept { return dialog_path_; }
     void set_hud_team(uint8_t team_id) override { hud_team_id_ = team_id; }
     void set_clip_rect(int32_t x, int32_t y, int32_t w, int32_t h) override;
@@ -884,6 +886,7 @@ private:
     const ChangePicture* change_picture(const std::string& text);
     // The numbers in the TrueType font (renderer_numbers.cpp)
     bool classic_numbers_{false};                  // (the hidden fallback: the old drawing, chosen by a test or a picture; it is also what is drawn when no face was found)
+    std::string data_root_;                        // set_data_root
     std::string ttf_path_;                         // the face that draw_text uses (empty: none was found)
     std::string number_path_;                      // the face of the numbers: the bundled Libre Franklin Black, else ttf_path_ (empty: none was found, the classic numbers are drawn)
     struct NumberPicture {
