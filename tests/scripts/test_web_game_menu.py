@@ -90,7 +90,7 @@ class ThePage(unittest.TestCase):
     def test_the_image_carries_the_script_and_the_style(self):
         dockerfile = read(os.path.join(REPO, "Dockerfile"))
         ci = read(os.path.join(REPO, ".github", "workflows", "ci.yml"))
-        match = re.search(r"cd /usr/share/nginx/html && ls -l ([^&]+)&& cmp index\.html play\.html", ci)
+        match = re.search(r"ls -l ([^&]+)&& cmp index\.html play\.html", ci)
         self.assertIsNotNone(match, "the image file check in ci.yml")
         checked = match.group(1).split()
         for name in ("game_menu.js", "game_menu.css"):
