@@ -35,6 +35,9 @@ Work that is not released yet is written in the same template under a heading th
 - A computer player no longer thinks it is stuck, and gives up its raids for minutes, after clicking quickly or again and again on an ant that cannot move.
 - The front page no longer has its hidden box of screen numbers, and the installed app no longer lists "Screen numbers".
 
+**For operators:**
+- The 3D showcase pages at `/test_3d/` (the ant models, the 216 map items, the PBR map demo and the audio comparison) are served again from the web image.
+
 **Details:** [commits](https://github.com/dchadd427/ants-server/compare/6942f705...101f1a72)
 
 ## v0.24.0 - 2026-11-29 - Every ping shown, no more side channels

@@ -54,13 +54,7 @@ def _add_carapace_details(scene: SceneBuilder, anchors: dict) -> None:
         .rotate_xyz(rx=0.10)
         .translate(0.0, 0.402, 0.072)
     )
-    # Sleek dorsal pronotum ridge sitting flush atop the fuller rear dorsal carapace (`z_min ~ -0.090`).
-    ridge = (
-        superellipsoid(0.031, 0.024, 0.029, e1=0.80, e2=0.84, u_segs=16, v_segs=10, name="dorsal_ridge", material="chitin_team")
-        .rotate_xyz(rx=-0.16)
-        .translate(0.0, 0.432, -0.068)
-    )
-    scene.add("worker_carapace", [crest, ridge])
+    scene.add("worker_carapace", [crest])
 
     # Subtle curved team-colored shoulder fairings anchored cleanly onto the fuller shoulders.
     sh_l = anchors["shoulder_left"]
@@ -82,7 +76,7 @@ def _slim_worker_torso_and_tail(scene: SceneBuilder, anchors: dict) -> None:
     """
     tc = np.asarray(anchors["thorax_center"], dtype=np.float64)
     # 1. Shape thorax shell parts cleanly around `thorax_center` (keeping neck_joint & petiole seamless).
-    slim_names = {"thorax_core", "chest_plate", "dorsal_plate", "thorax_seam"}
+    slim_names = {"thorax_core", "chest_plate", "dorsal_plate", "thorax_seam", "shoulder_socket", "shoulder_socket_right"}
     new_body = []
     for p in scene.get_node("body"):
         if p.name in slim_names:
@@ -140,10 +134,10 @@ def _sculpt_worker_head_profile(scene: SceneBuilder, anchors: dict) -> None:
     """
     hc = np.asarray(anchors["head_center"], dtype=np.float64)
     nc = np.asarray(anchors["neck_center"], dtype=np.float64)
-    x_scale = 1.10
-    z_scale = 0.86
-    face_dz = -0.022  # keeps front facial features flush on the 0.86x compressed cranium face
-    eye_out = 0.006  # pairs with symmetric 1.08x eyes to span ~66% of the wide face like ORIG agst301
+    x_scale = 0.94
+    z_scale = 0.88
+    face_dz = -0.018  # keeps front facial features flush on the 0.88x compressed cranium face
+    eye_out = -0.009  # centers eyes harmoniously inside the slimmer rounded cranium
 
     def _deform_head(pos: np.ndarray) -> np.ndarray:
         p = pos.copy()
@@ -249,8 +243,8 @@ def _sculpt_worker_head_profile(scene: SceneBuilder, anchors: dict) -> None:
             cx = float(p.positions[:, 0].mean())
             part = (
                 p.translate(-cx, 0.0, 0.0)
-                .scale(1.12, 1.12, 1.10)
-                .translate(cx, -0.004, 0.004)
+                .scale(1.02, 1.08, 1.06)
+                .translate(cx * 0.94, -0.004, 0.004)
             )
             new_mands.append(part)
         scene.nodes["mandibles"] = new_mands
@@ -280,7 +274,7 @@ def _sculpt_worker_head_profile(scene: SceneBuilder, anchors: dict) -> None:
         xf = scene.get_node_transform(ant_node)
         if xf is None:
             continue
-        bx = side * 0.168
+        bx = side * 0.136
         bz = float(hc[2]) + 0.010
         by = float(hc[1]) + 0.106
         if cr_pts is not None:
@@ -557,6 +551,7 @@ def build_worker(blink: float = 0.0) -> SceneBuilder:
         head_tilt_deg=2.0,
         head_yaw_deg=0.0,
         eye_look=(0.0, 0.0),
+        pupil_scale=0.64,
         eye_scale_left=1.05,
         eye_scale_right=1.03,
         eye_aspect_left=0.94,
