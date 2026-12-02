@@ -156,6 +156,7 @@ tests/scripts/test_img_converter.py
 tests/scripts/test_map_pages.py
 tests/scripts/test_measure_tick_rate.py
 tests/scripts/test_nginx_*
+tests/scripts/test_post_whats_new_discord.py
 tests/scripts/test_server_user.py
 tests/scripts/test_supply_chain.py
 tests/scripts/test_thumbnail_png.py
@@ -272,6 +273,7 @@ tools/link_inputs.py
 tools/make_ai_skills.py
 tools/map_page_slugs.json
 tools/map_pages.py
+tools/post_whats_new_discord.py
 tools/private/**
 tools/relink_outputs.sh
 tools/seo_files.py
