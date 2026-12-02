@@ -183,3 +183,15 @@ The jobs "Quick tier" and "Tests" run `bash export/dry_run.sh --gate`: every tra
 5. **The merge.** When the five public checks of that pull request are green, `gh pr merge --repo dchadd427/ants --merge` (a merge commit: the public `main` allows no other, and the commit keeps its trailer). Never on red: a red public check is a break of the tree that the dry run did not show; close the pull request, fix it here by the normal path and export the release that carries the fix.
 6. **The tag and the release page.** With the public `main` at that merge commit: the tag `vX.Y.Z` and a release page whose text is the entry of the public `CHANGELOG.md` (`gh release create vX.Y.Z --repo dchadd427/ants --target main --title "vX.Y.Z - TITLE" --notes-file ENTRY`).
 7. **The check.** `git -C CLONE checkout main && git -C CLONE pull --ff-only`, then `python3 export/sync.py --release vX.Y.Z --public-repo CLONE --dry-run` says `nothing to export`: the public `main` has the tree of the release.
+
+## After a release: Discord `#whats-new`
+
+Once a release with player-visible notes is live on `main` (in addition to the in-app `whats_new.json` popup), post its `**For players:**` and `**Fixes:**` bullets to the `#whats-new` channel under the `Information` category:
+
+```text
+python3 tools/post_whats_new_discord.py --dry-run                 # check the formatted message for VERSION
+python3 tools/post_whats_new_discord.py --env-file /path/to/.env  # post idempotently to #whats-new
+```
+
+The script reads `CHANGELOG.md` through `tools/changelog_to_html.py` (never `Rules / network`, `For operators`, `Details`, or commit hashes), enforces an extra guard against admin/backend/secret terms, and skips posting when `**Ants vX.Y.Z` is already in the last 20 messages of `#whats-new` (override with `--force`). It reads `ANTS_HUB_DISCORD_GUILD` and `ANTS_HUB_DISCORD_BOT_TOKEN` from the environment or `--env-file` (or `--channel-id` / `ANTS_HUB_DISCORD_WHATS_NEW_CHANNEL` to skip guild lookup). Its tests: `tests/scripts/test_post_whats_new_discord.py`.
+
