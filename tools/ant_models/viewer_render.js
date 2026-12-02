@@ -295,7 +295,7 @@
   uniform vec3 u_cameraPos, u_viewDir, u_baseColor, u_emissive, u_keyDir, u_fillDir, u_rimDir, u_skyColor, u_groundColor, u_silhouetteColor;
   uniform vec3 u_keyColor, u_fillColor, u_rimColor, u_envKeyTint, u_envFillTint, u_envRimTint, u_spotParams;
   uniform vec4 u_lightMix;
-  uniform float u_alpha, u_metallic, u_roughness, u_normalScale, u_rimBoost;
+  uniform float u_alpha, u_metallic, u_roughness, u_normalScale, u_rimBoost, u_shadowTexel;
   uniform int u_isOrtho, u_matKind, u_hasNormalTex, u_silhouette, u_useShadowMap, u_allowUnderwater;
   uniform mat4 u_lightViewProj;
   uniform sampler2D u_baseTex, u_normalTex, u_mrTex, u_shadowMap;
@@ -305,16 +305,14 @@
     vec4 lp = u_lightViewProj * vec4(wp + N * 0.055, 1.0);
     vec3 proj = lp.xyz / lp.w * 0.5 + 0.5;
     if (proj.x <= 0.002 || proj.x >= 0.998 || proj.y <= 0.002 || proj.y >= 0.998 || proj.z >= 0.999) return 1.0;
-    float bias = max(0.0012 * (1.0 - max(dot(N, L), 0.0)), 0.00075);
-    vec2 texel = vec2(1.0 / 2048.0);
+    float bias = max(0.0013 * (1.0 - max(dot(N, L), 0.0)), 0.00085);
+    vec2 stepUv = vec2(u_shadowTexel * 0.95);
     float vis = 0.0;
-    for (int dy = -1; dy <= 1; dy++) {
-      for (int dx = -1; dx <= 1; dx++) {
-        float d = texture(u_shadowMap, proj.xy + vec2(float(dx), float(dy)) * texel * 1.25).r;
-        vis += (proj.z - bias <= d) ? 1.0 : 0.0;
-      }
-    }
-    return vis / 9.0;
+    vis += (proj.z - bias <= texture(u_shadowMap, proj.xy + vec2(-stepUv.x, -stepUv.y)).r) ? 1.0 : 0.0;
+    vis += (proj.z - bias <= texture(u_shadowMap, proj.xy + vec2( stepUv.x, -stepUv.y)).r) ? 1.0 : 0.0;
+    vis += (proj.z - bias <= texture(u_shadowMap, proj.xy + vec2(-stepUv.x,  stepUv.y)).r) ? 1.0 : 0.0;
+    vis += (proj.z - bias <= texture(u_shadowMap, proj.xy + vec2( stepUv.x,  stepUv.y)).r) ? 1.0 : 0.0;
+    return vis * 0.25;
   }
 
   vec3 applyNormalMap(vec3 N, vec3 pos, vec2 uv, out float slope) {
@@ -393,7 +391,7 @@
     float n11 = mix(hash31(i + vec3(0.0, 1.0, 1.0)), hash31(i + vec3(1.0, 1.0, 1.0)), f.x);
     return mix(mix(n00, n10, f.y), mix(n01, n11, f.y), f.z);
   }
-  float fbm3(vec3 p) { return noise3(p) * 0.55 + noise3(p * 2.13 + vec3(13.7, 7.1, 4.3)) * 0.30 + noise3(p * 4.41 + vec3(5.2, 19.4, 11.8)) * 0.15; }
+  float fbm3(vec3 p) { return noise3(p) * 0.65 + noise3(p * 2.13 + vec3(13.7, 7.1, 4.3)) * 0.35; }
 
   void main() {
     if (u_allowUnderwater == 0 && v_worldPos.y < -0.006) discard;
@@ -409,15 +407,17 @@
     float stoneGrain = 0.5, stoneFine = 0.5;
     if (u_matKind == 5) {
       stoneGrain = fbm3(v_worldPos * 16.0);
-      stoneFine = noise3(v_worldPos * 58.0);
-      float gx = fbm3(v_worldPos * 22.0 + vec3(0.012, 0.0, 0.0)) - fbm3(v_worldPos * 22.0 - vec3(0.012, 0.0, 0.0));
-      float gz = fbm3(v_worldPos * 22.0 + vec3(0.0, 0.0, 0.012)) - fbm3(v_worldPos * 22.0 - vec3(0.0, 0.0, 0.012));
-      float pert = mix(0.24, 0.10, 1.0 - smoothstep(0.38, 0.72, u_roughness));
+      stoneFine = noise3(v_worldPos * 48.0);
+      float g0 = noise3(v_worldPos * 22.0);
+      float gx = noise3(v_worldPos * 22.0 + vec3(0.02, 0.0, 0.0)) - g0;
+      float gz = noise3(v_worldPos * 22.0 + vec3(0.0, 0.0, 0.02)) - g0;
+      float pert = mix(0.32, 0.14, 1.0 - smoothstep(0.38, 0.72, u_roughness));
       N = normalize(N + vec3(-gx, 0.0, -gz) * pert);
     } else if (u_matKind == 6) {
-      float ripX = noise3(v_worldPos * 24.0 + vec3(0.015, 0.0, 0.0)) - noise3(v_worldPos * 24.0 - vec3(0.015, 0.0, 0.0));
-      float ripZ = noise3(v_worldPos * 24.0 + vec3(0.0, 0.0, 0.015)) - noise3(v_worldPos * 24.0 - vec3(0.0, 0.0, 0.015));
-      N = normalize(N + vec3(-ripX, 0.0, -ripZ) * 0.055);
+      float r0 = noise3(v_worldPos * 24.0);
+      float ripX = noise3(v_worldPos * 24.0 + vec3(0.02, 0.0, 0.0)) - r0;
+      float ripZ = noise3(v_worldPos * 24.0 + vec3(0.0, 0.0, 0.02)) - r0;
+      N = normalize(N + vec3(-ripX, 0.0, -ripZ) * 0.075);
     }
     vec3 V = u_isOrtho == 1 ? normalize(u_viewDir) : normalize(u_cameraPos - v_worldPos);
 
@@ -667,10 +667,11 @@
     constructor(canvas, ctxOpts = {}) {
       this.canvas = canvas;
       const gl = canvas.getContext("webgl2", {
-        antialias: true,
-        alpha: true,
+        antialias: ctxOpts.antialias !== false,
+        alpha: ctxOpts.alpha !== false,
         premultipliedAlpha: Boolean(ctxOpts.premultipliedAlpha),
-        preserveDrawingBuffer: true,
+        preserveDrawingBuffer: ctxOpts.preserveDrawingBuffer !== false,
+        powerPreference: "high-performance",
       });
       if (!gl) throw new Error("WebGL2 is not available in this browser");
       this.gl = gl;
@@ -691,8 +692,10 @@
       this.fireParticles = buildFireParticles(gl);
       this.sparkParticles = buildSparkParticles(gl);
       this.tileGroundMesh = null;
-      this.shadowFbo = null; this.shadowTex = null; this.shadowSize = 2048;
+      this.shadowFbo = null; this.shadowTex = null; this.shadowSize = ctxOpts.shadowSize || 2048;
       this.atlasTex = null; this.mapTex = null; this.maskTex = null; this.maskAtlasTex = null; this._lastMaskAtlasImg = null;
+      this._glwData = new Float32Array(32); this._glwCol = new Float32Array(24);
+      this._ripData = new Float32Array(32); this._sData = new Float32Array(24);
       this.emptyVao = gl.createVertexArray();
       this.fallbacks = createFallbackTextures(gl);
       this.plinth = null; this.plinthKey = "";
@@ -701,7 +704,7 @@
         "u_model", "u_normalMat", "u_viewProj", "u_jelloWobble", "u_cameraPos", "u_viewDir", "u_isOrtho",
         "u_baseColor", "u_alpha", "u_metallic", "u_roughness", "u_emissive", "u_normalScale",
         "u_matKind", "u_hasNormalTex", "u_baseTex", "u_normalTex", "u_mrTex", "u_shadowMap",
-        "u_useShadowMap", "u_allowUnderwater", "u_lightViewProj",
+        "u_useShadowMap", "u_allowUnderwater", "u_lightViewProj", "u_shadowTexel",
         "u_keyDir", "u_fillDir", "u_rimDir", "u_skyColor", "u_groundColor", "u_rimBoost",
         "u_keyColor", "u_fillColor", "u_rimColor", "u_envKeyTint", "u_envFillTint", "u_envRimTint", "u_spotParams", "u_lightMix",
         "u_silhouette", "u_silhouetteColor",
@@ -729,7 +732,7 @@
       this.uTileGround = getUniforms(gl, this.tileGroundProg, [
         "u_viewProj", "u_lightViewProj", "u_yOffset", "u_atlasTex", "u_mapTex", "u_maskTex", "u_shadowMap",
         "u_mapSize", "u_atlasGrid", "u_viewport", "u_waterTile", "u_gridAlpha",
-        "u_shadowStrength", "u_time", "u_crispPixels", "u_pbrFloor", "u_useShadowMap", "u_isOrtho", "u_waterPass",
+        "u_shadowStrength", "u_time", "u_shadowTexel", "u_crispPixels", "u_pbrFloor", "u_useShadowMap", "u_isOrtho", "u_waterPass",
         "u_cameraPos", "u_viewDir", "u_keyDir", "u_fillDir", "u_keyColor", "u_fillColor",
         "u_skyColor", "u_groundColor", "u_bgTop", "u_bgMid", "u_bgBot", "u_gridColor", "u_lightMix",
         "u_glows[0]", "u_glowColors[0]", "u_glowCount", "u_ripples[0]", "u_rippleCount",
@@ -740,11 +743,13 @@
       gl.uniform1i(this.uPbr.u_mrTex, 2);
       gl.uniform1i(this.uPbr.u_shadowMap, 3);
       gl.uniform1i(this.uPbr.u_useShadowMap, 0);
+      gl.uniform1f(this.uPbr.u_shadowTexel, 1.0 / this.shadowSize);
       gl.useProgram(this.tileGroundProg);
       gl.uniform1i(this.uTileGround.u_atlasTex, 0);
       gl.uniform1i(this.uTileGround.u_mapTex, 1);
       gl.uniform1i(this.uTileGround.u_maskTex, 2);
       gl.uniform1i(this.uTileGround.u_shadowMap, 3);
+      gl.uniform1f(this.uTileGround.u_shadowTexel, 1.0 / this.shadowSize);
       gl.useProgram(null);
       gl.vertexAttrib2f(2, 0, 0);
       gl.vertexAttrib3f(3, 1, 1, 1);
@@ -930,7 +935,6 @@
       const useShadowMap = Boolean(opts.shadowMap && scene.instances.length);
       if (useShadowMap) {
         this.ensureShadowMap();
-        const prevFbo = gl.getParameter(gl.FRAMEBUFFER_BINDING);
         const tgt = opts.customTarget || scene.target;
         const R = opts.shadowRadius || 16.0;
         const up = Math.abs(keyDir[1]) > 0.96 ? [0, 0, -1] : [0, 1, 0];
@@ -949,8 +953,15 @@
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.useProgram(this.shadowProg);
         gl.uniformMatrix4fv(this.uShadow.u_lightViewProj, false, lightViewProj);
-        scene.instances.forEach((inst, instIdx) => {
-          if (opts.skipGrassShadows && inst.isGrass) return;
+        const shadowCullR = R + 3.0;
+        let lastShadowVao = null;
+        for (let instIdx = 0; instIdx < scene.instances.length; instIdx++) {
+          const inst = scene.instances[instIdx];
+          if (opts.skipGrassShadows && inst.isGrass) continue;
+          if (inst.offsetMat) {
+            const ox = inst.offsetMat[12], oz = inst.offsetMat[14];
+            if ((ox !== 0 || oz !== 0) && (Math.abs(ox - c[0]) > shadowCullR || Math.abs(oz - c[2]) > shadowCullR)) continue;
+          }
           const worldMats = instMats[instIdx];
           const fxTime = Number.isFinite(opts.fixedIdleTime) ? opts.fixedIdleTime : (inst.idleTime || 0);
           if (inst.model._isJello === undefined) {
@@ -966,14 +977,14 @@
             const nodeMat = worldMats[item.nodeIndex] || item.worldMat;
             const modelMat = inst.offsetMat ? mat4Multiply(inst.offsetMat, nodeMat) : nodeMat;
             gl.uniformMatrix4fv(this.uShadow.u_model, false, modelMat);
-            gl.bindVertexArray(prim.vao);
+            if (lastShadowVao !== prim.vao) { gl.bindVertexArray(prim.vao); lastShadowVao = prim.vao; }
             if (prim.indexed) gl.drawElements(prim.mode, prim.drawCount, prim.indexType, 0);
             else gl.drawArrays(prim.mode, 0, prim.drawCount);
           }
-        });
+        }
         gl.bindVertexArray(null);
         gl.disable(gl.POLYGON_OFFSET_FILL);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
 
       gl.viewport(0, 0, opts.width, opts.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1016,15 +1027,20 @@
         gl.uniform3fv(this.uTileGround.u_bgTop, pal.bgTop); gl.uniform3fv(this.uTileGround.u_bgMid, pal.bgMid); gl.uniform3fv(this.uTileGround.u_bgBot, pal.bgBot);
         gl.uniform3fv(this.uTileGround.u_gridColor, tg.gridColor || [0.05, 0.07, 0.06]);
         gl.uniform4fv(this.uTileGround.u_lightMix, lp.lightMix);
-        const glwArr = tg.glows || [], glwCount = Math.min(glwArr.length, 8), glwData = new Float32Array(32), glwCol = new Float32Array(24);
+        const glwArr = tg.glows || [], glwCount = Math.min(glwArr.length, 8), glwData = this._glwData, glwCol = this._glwCol;
         for (let i = 0; i < glwCount; i++) {
-          glwData.set(glwArr[i].slice(0, 4), i * 4);
-          glwCol.set(glwArr[i].length >= 7 ? glwArr[i].slice(4, 7) : [1.6, 0.62, 0.16], i * 3);
+          const g = glwArr[i];
+          glwData[i * 4] = g[0]; glwData[i * 4 + 1] = g[1]; glwData[i * 4 + 2] = g[2]; glwData[i * 4 + 3] = g[3];
+          if (g.length >= 7) { glwCol[i * 3] = g[4]; glwCol[i * 3 + 1] = g[5]; glwCol[i * 3 + 2] = g[6]; }
+          else { glwCol[i * 3] = 1.6; glwCol[i * 3 + 1] = 0.62; glwCol[i * 3 + 2] = 0.16; }
         }
         gl.uniform4fv(this.uTileGround["u_glows[0]"], glwData); gl.uniform3fv(this.uTileGround["u_glowColors[0]"], glwCol);
         gl.uniform1i(this.uTileGround.u_glowCount, glwCount);
-        const ripArr = tg.ripples || [], ripCount = Math.min(ripArr.length, 8), ripData = new Float32Array(32);
-        for (let i = 0; i < ripCount; i++) ripData.set(ripArr[i], i * 4);
+        const ripArr = tg.ripples || [], ripCount = Math.min(ripArr.length, 8), ripData = this._ripData;
+        for (let i = 0; i < ripCount; i++) {
+          const r = ripArr[i];
+          ripData[i * 4] = r[0]; ripData[i * 4 + 1] = r[1]; ripData[i * 4 + 2] = r[2]; ripData[i * 4 + 3] = r[3];
+        }
         gl.uniform4fv(this.uTileGround["u_ripples[0]"], ripData); gl.uniform1i(this.uTileGround.u_rippleCount, ripCount);
         gl.bindVertexArray(this.tileGroundMesh.vao);
         gl.drawElements(gl.TRIANGLES, this.tileGroundMesh.count, gl.UNSIGNED_SHORT, 0);
@@ -1048,7 +1064,7 @@
         gl.uniformMatrix4fv(this.uPlinth.u_viewProj, false, camera.viewProj);
         gl.uniform3fv(this.uPlinth.u_topBase, pal.plinthTop); gl.uniform3fv(this.uPlinth.u_sideBase, pal.plinthSide);
         gl.uniform3fv(this.uPlinth.u_ringColor, pal.plinthRing); gl.uniform3fv(this.uPlinth.u_keyDir, keyDir);
-        const sData = new Float32Array(24), sCount = Math.min(scene.shadows.length, 6);
+        const sData = this._sData, sCount = Math.min(scene.shadows.length, 6);
         for (let i = 0; i < sCount; i++) sData.set(scene.shadows[i], i * 4);
         gl.uniform4fv(this.uPlinth["u_shadows[0]"], sData); gl.uniform1i(this.uPlinth.u_shadowCount, sCount);
         gl.uniform1f(this.uPlinth.u_halfSpanX, plinth.halfSpanX); gl.uniform1f(this.uPlinth.u_radius, plinth.radius);
@@ -1084,24 +1100,27 @@
         if (wantBlend) {
           gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
         } else { gl.disable(gl.BLEND); gl.depthMask(true); }
-        scene.instances.forEach((inst, instIdx) => {
+        let lastVao = null, lastBaseTex = null, lastNormalTex = null, lastMrTex = null, lastCull = -1, lastFront = -1;
+        for (let instIdx = 0; instIdx < scene.instances.length; instIdx++) {
+          const inst = scene.instances[instIdx];
           const m = inst.model;
           if (m._hasBlend === undefined) {
             m._hasBlend = m.drawCalls.some((dc) => dc.prim.material.alphaMode === "BLEND" || dc.prim.material.name === "item_fire_volume" || dc.prim.material.name === "item_spark_volume");
           }
-          if (wantBlend && !m._hasBlend) return;
+          if (wantBlend && !m._hasBlend) continue;
           const worldMats = instMats[instIdx];
           gl.uniform1i(this.uPbr.u_useShadowMap, (useShadowMap && !(opts.skipGrassShadows && inst.isGrass)) ? 1 : 0);
           gl.uniform1i(this.uPbr.u_allowUnderwater, inst.submerged ? 1 : 0);
-          if (inst.model._isJello === undefined) {
-            inst.model._isJello = inst.model.drawCalls.some((dc) => dc.prim.material.name === "item_jello_ruby");
+          if (m._isJello === undefined) {
+            m._isJello = m.drawCalls.some((dc) => dc.prim.material.name === "item_jello_ruby");
           }
           const fxTime = Number.isFinite(opts.fixedIdleTime) ? opts.fixedIdleTime : (inst.idleTime || 0);
-          const jw = inst.model._isJello && (opts.idleAnim || opts.fixedIdleTime !== null)
-            ? evalJelloWobble(fxTime, inst.model.size ? inst.model.size[1] : 0.64)
+          const jw = m._isJello && (opts.idleAnim || opts.fixedIdleTime !== null)
+            ? evalJelloWobble(fxTime, m.size ? m.size[1] : 0.64)
             : [0, 0, 0, 0];
           gl.uniform4f(this.uPbr.u_jelloWobble, jw[0], jw[1], jw[2], jw[3]);
-          for (const item of inst.model.drawCalls) {
+          const instTeam = inst.teamColors || team;
+          for (const item of m.drawCalls) {
             const prim = item.prim, mat = prim.material;
             if (mat.name === "item_fire_volume" || mat.name === "item_spark_volume") {
               if (!wantBlend) {
@@ -1131,31 +1150,39 @@
               furCalls.push({ prim, mat, modelMat, profile: FUR_PROFILES[mat.name] });
             }
             if (Boolean(mat.isTranslucent) !== wantBlend) continue;
-            let bc = mat.baseColor;
-            const instTeam = inst.teamColors || team;
-            if (mat.name === "chitin_team") bc = [instTeam.team[0], instTeam.team[1], instTeam.team[2], bc[3]];
-            else if (mat.name === "chitin_dark") bc = [instTeam.dark[0], instTeam.dark[1], instTeam.dark[2], bc[3]];
+            let bc0 = mat.baseColor[0], bc1 = mat.baseColor[1], bc2 = mat.baseColor[2], bc3 = mat.baseColor[3];
+            if (mat.name === "chitin_team") { bc0 = instTeam.team[0]; bc1 = instTeam.team[1]; bc2 = instTeam.team[2]; }
+            else if (mat.name === "chitin_dark") { bc0 = instTeam.dark[0]; bc1 = instTeam.dark[1]; bc2 = instTeam.dark[2]; }
             else if (mat.name === "chitin_highlight") {
-              bc = [instTeam.team[0] * 0.66 + 0.28, instTeam.team[1] * 0.66 + 0.31, instTeam.team[2] * 0.66 + 0.24, bc[3]];
+              bc0 = instTeam.team[0] * 0.66 + 0.28; bc1 = instTeam.team[1] * 0.66 + 0.31; bc2 = instTeam.team[2] * 0.66 + 0.24;
             }
-            if (mat.doubleSided) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
+            const wantCull = mat.doubleSided ? 0 : 1;
+            if (lastCull !== wantCull) {
+              if (wantCull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
+              lastCull = wantCull;
+            }
             const nodeMat = worldMats[item.nodeIndex] || item.worldMat;
             const modelMat = inst.offsetMat ? mat4Multiply(inst.offsetMat, nodeMat) : nodeMat;
-            gl.frontFace(mat3DetFromMat4(modelMat) < 0 ? gl.CW : gl.CCW);
-            gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, mat.baseTex || this.fallbacks.white);
-            gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, mat.normalTex || this.fallbacks.flatNormal);
-            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mat.mrTex || this.fallbacks.white);
+            const wantFront = mat3DetFromMat4(modelMat) < 0 ? gl.CW : gl.CCW;
+            if (lastFront !== wantFront) { gl.frontFace(wantFront); lastFront = wantFront; }
+            const bTex = mat.baseTex || this.fallbacks.white;
+            const nTex = mat.normalTex || this.fallbacks.flatNormal;
+            const mrTex = mat.mrTex || this.fallbacks.white;
+            if (lastBaseTex !== bTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bTex); lastBaseTex = bTex; }
+            if (lastNormalTex !== nTex) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nTex); lastNormalTex = nTex; }
+            if (lastMrTex !== mrTex) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mrTex); lastMrTex = mrTex; }
+            if (mat._matKind === undefined) mat._matKind = matKindFor(mat);
             gl.uniformMatrix4fv(this.uPbr.u_model, false, modelMat); gl.uniformMatrix3fv(this.uPbr.u_normalMat, false, mat3NormalFromMat4(modelMat));
-            gl.uniform3f(this.uPbr.u_baseColor, bc[0], bc[1], bc[2]); gl.uniform1f(this.uPbr.u_alpha, bc[3]);
+            gl.uniform3f(this.uPbr.u_baseColor, bc0, bc1, bc2); gl.uniform1f(this.uPbr.u_alpha, bc3);
             gl.uniform1f(this.uPbr.u_metallic, mat.metallic); gl.uniform1f(this.uPbr.u_roughness, mat.roughness);
             gl.uniform1f(this.uPbr.u_normalScale, mat.normalScale);
             gl.uniform1i(this.uPbr.u_hasNormalTex, mat.normalTex && prim.hasUv ? 1 : 0);
-            gl.uniform1i(this.uPbr.u_matKind, matKindFor(mat));
+            gl.uniform1i(this.uPbr.u_matKind, mat._matKind);
             gl.uniform3fv(this.uPbr.u_emissive, mat.emissive);
-            gl.bindVertexArray(prim.vao);
+            if (lastVao !== prim.vao) { gl.bindVertexArray(prim.vao); lastVao = prim.vao; }
             if (prim.indexed) gl.drawElements(prim.mode, prim.drawCount, prim.indexType, 0); else gl.drawArrays(prim.mode, 0, prim.drawCount);
           }
-        });
+        }
         // Translucent shimmering water surface + swimmer ripples drawn right after opaque pass (over submerged swimmers, behind protruding snorkels!)
         if (pass === 0 && hasTileGround) {
           gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

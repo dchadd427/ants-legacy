@@ -430,8 +430,6 @@ LIVE_ROWS = [
     ("the 3D viewer studio page", "GET", "/test_3d/viewer.html", (), 200, "test_3d_page"),
     ("the 3D map items page", "GET", "/test_3d/items.html", (), 200, "test_3d_page"),
     ("the 3D map demo page", "GET", "/test_3d/demo.html", (), 200, "test_3d_page"),
-    ("the 3D play preview page", "GET", "/test_3d/play.html", (), 200, "test_3d_page"),
-    ("the 3D audio compare page", "GET", "/test_3d/audio_compare.html", (), 200, "test_3d_page"),
     ("the 3D viewer script", "GET", "/test_3d/compare.js", (), 200, "test_3d_plain"),
     ("the 3D viewer manifest", "GET", "/test_3d/models/manifest.json", (), 200, "test_3d_plain"),
     ("a missing file under the 3D viewer", "GET", "/test_3d/nothing.png", (), 404, "page"),
@@ -540,7 +538,7 @@ WHATS_NEW = '{"version":"1.2.0","releases":[{"version":"1.2.0","date":"2026-01-0
 def docroot_files():
     page = "<!doctype html><html><head><title>%s</title></head><body>" + "<p>a stand-in page of the site, long enough to be compressed on its way</p>" * 40 + "</body></html>\n"
     big = (b"ANTS " + bytes(range(32, 120))) * 4000
-    files = {name: page % name for name in ("lobby.html", "index.html", "play.html", "matches.html", "match.html", "legal.html", "changelog.html", "mapmaker.html", "admin.html", "asset_catalog/index.html", "test_3d/compare.html", "test_3d/viewer.html", "test_3d/items.html", "test_3d/demo.html", "test_3d/play.html", "test_3d/audio_compare.html")}
+    files = {name: page % name for name in ("lobby.html", "index.html", "play.html", "matches.html", "match.html", "legal.html", "changelog.html", "mapmaker.html", "admin.html", "asset_catalog/index.html", "test_3d/compare.html", "test_3d/viewer.html", "test_3d/items.html", "test_3d/demo.html")}
     files.update({"404.html": stats.read("web", "404.html"), "50x.html": stats.read("web", "50x.html")})                  # (the real error pages)
     files.update({"robots.txt": seo_files.robots_txt(SITE_ORIGIN), "sitemap.xml": seo_files.sitemap_xml(SITE_ORIGIN), "sitemap-library.xml": seo_files.sitemap_xml(SITE_ORIGIN, ["/map-library", "/map/treasure"])})   # (the real files' text, as the build makes them)
     files.update({"front/classic.css": "body { color: #222; }\n" * 80, "front/big.css": ".a { color: red; }\n" * 400, "shapes.js": "var shapes = 1;\n" * 80, "home/home.js": "var home = 1;\n" * 80, "asset_catalog/catalog_data.js": "var data = 1;\n" * 80, "test_3d/compare.js": "var cmp = 1;\n" * 80, "test_3d/models/manifest.json": '{"version":"v-test"}',

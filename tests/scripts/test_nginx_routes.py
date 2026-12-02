@@ -139,7 +139,6 @@ class TheRoutesRun(unittest.TestCase):
                            (os.path.join("asset_catalog", "index.html"), CLASSIC_PAGE),
                            (os.path.join("test_3d", "compare.html"), CLASSIC_PAGE), (os.path.join("test_3d", "viewer.html"), CLASSIC_PAGE),
                            (os.path.join("test_3d", "items.html"), CLASSIC_PAGE), (os.path.join("test_3d", "demo.html"), CLASSIC_PAGE),
-                           (os.path.join("test_3d", "play.html"), CLASSIC_PAGE), (os.path.join("test_3d", "audio_compare.html"), CLASSIC_PAGE),
                            (os.path.join("front", "classic.css"), ":root { --clay: #db4b13; }\n")):
             with open(os.path.join(html, name), "w", encoding="utf-8") as f:
                 f.write(text)
