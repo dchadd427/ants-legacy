@@ -89,9 +89,13 @@ class ThePage(unittest.TestCase):
     @needs("Dockerfile", ".github/workflows/ci.yml")
     def test_the_image_carries_the_script_and_the_style(self):
         dockerfile = read(os.path.join(REPO, "Dockerfile"))
+        ci = read(os.path.join(REPO, ".github", "workflows", "ci.yml"))
+        match = re.search(r"ls -l ([^&]+)&& cmp index\.html play\.html", ci)
+        self.assertIsNotNone(match, "the image file check in ci.yml")
+        checked = match.group(1).split()
         for name in ("game_menu.js", "game_menu.css"):
             self.assertIn("COPY web/%s /usr/share/nginx/html/%s" % (name, name), dockerfile)
-        self.assertIn("admin_page.js game_menu.js game_menu.css &&", read(os.path.join(REPO, ".github", "workflows", "ci.yml")))
+            self.assertIn(name, checked)
 
 
 class TheScript(unittest.TestCase):

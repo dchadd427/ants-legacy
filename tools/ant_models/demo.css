@@ -1,0 +1,369 @@
+/* Additive styles for the interactive 3D Backyard Map Scenarios Demo. */
+
+.demo-app-shell {
+  block-size: 100dvh;
+}
+
+.demo-stage-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--bg-stage);
+}
+
+#demo-canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+
+#demo-canvas:active {
+  cursor: grabbing;
+}
+
+#demo-canvas:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+
+#demo-canvas.pixel-mode {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.demo-scenario-group {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.demo-scenario-group > button {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+.demo-scenario-group::-webkit-scrollbar {
+  display: none;
+}
+
+.demo-scene-badge {
+  background: var(--bg-badge);
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-fps-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--bg-badge);
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.demo-fps-badge::before {
+  content: "";
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: #38c468;
+  box-shadow: 0 0 6px rgba(56, 196, 104, 0.55);
+}
+
+.demo-fps-badge[data-tier="warn"]::before {
+  background: #e5a93b;
+  box-shadow: 0 0 6px rgba(229, 169, 59, 0.55);
+}
+
+.demo-fps-badge[data-tier="low"]::before {
+  background: #e05353;
+  box-shadow: 0 0 6px rgba(224, 83, 83, 0.55);
+}
+
+/* Subtle optical camera lens corner vignette (no atmospheric haze wash) */
+.demo-optics {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(ellipse 84% 78% at 50% 52%, transparent 58%, rgba(10, 14, 18, 0.16) 86%, rgba(6, 9, 13, 0.36) 100%);
+  transition: opacity 0.25s ease;
+}
+
+.demo-optics[data-lighting="golden"] {
+  background: radial-gradient(ellipse 84% 78% at 50% 52%, transparent 54%, rgba(24, 12, 6, 0.20) 84%, rgba(12, 6, 4, 0.42) 100%);
+}
+
+.demo-optics[data-lighting="night"],
+.demo-optics[data-lighting="moonlight"] {
+  background: radial-gradient(ellipse 82% 76% at 50% 52%, transparent 50%, rgba(4, 8, 18, 0.26) 82%, rgba(2, 4, 12, 0.50) 100%);
+}
+
+.demo-optics[data-lighting="neon"] {
+  background: radial-gradient(ellipse 82% 76% at 50% 52%, transparent 52%, rgba(8, 4, 22, 0.22) 84%, rgba(4, 2, 14, 0.46) 100%);
+}
+
+.demo-optics[data-lighting="classic"] {
+  opacity: 0;
+}
+
+/* Floating translucent scenario header card */
+.demo-hud-card {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  max-inline-size: min(410px, calc(100% - 24px));
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-overlay);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-card);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.demo-hud-card[hidden] {
+  display: none;
+}
+
+.demo-hud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 4px;
+}
+
+.demo-hud-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.demo-hud-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--ink-secondary);
+}
+
+.demo-team-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.demo-team-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.demo-team-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.demo-team-dot.team-green { background: #2d8659; }
+.demo-team-dot.team-red   { background: #c5303e; }
+.demo-team-dot.team-blue  { background: #3b63b8; }
+.demo-team-dot.team-black { background: #4b5263; }
+
+.demo-hint {
+  position: absolute;
+  inset-block-end: 10px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-overlay);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 11px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  max-inline-size: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.dock-sep {
+  inline-size: 1px;
+  block-size: 20px;
+  border-inline-start: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+/* Landmark Focus Chips Grid in Sidebar */
+.demo-slider-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-block-start: 10px;
+}
+
+.demo-slider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.demo-slider-row output {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-range {
+  inline-size: 100%;
+  margin: 0 0 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.demo-light-grid,
+.demo-focus-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dock-toggle-btn,
+.demo-focus-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 28px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dock-toggle-btn {
+  min-block-size: 30px;
+  padding: 4px 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dock-toggle-btn,
+  .demo-focus-btn {
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+}
+
+@media (hover: hover) {
+  .dock-toggle-btn:hover,
+  .demo-focus-btn:hover {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+  }
+}
+
+.dock-toggle-btn:focus-visible,
+.demo-focus-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.dock-toggle-btn[aria-pressed="true"],
+.demo-focus-btn[aria-pressed="true"] {
+  background: var(--bg-pressed);
+  border-color: var(--border-pressed);
+  color: var(--ink-pressed);
+}
+
+@media (pointer: coarse) {
+  .dock-toggle-btn {
+    min-block-size: 34px;
+    padding: 5px 11px;
+  }
+  .demo-focus-btn {
+    min-block-size: 38px;
+    padding: 6px 12px;
+  }
+}
+
+@media (max-width: 1680px) {
+  .demo-app-shell .app-topbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .demo-app-shell .topbar-toolbar {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-block-end: 2px;
+  }
+}
+
+@media (max-width: 720px) {
+  .demo-app-shell .topbar-toolbar {
+    justify-content: flex-start;
+  }
+  .demo-hud-card {
+    inset-block-start: 8px;
+    inset-inline-start: 8px;
+    padding: 8px 10px;
+    max-inline-size: calc(100% - 16px);
+  }
+  .demo-hint {
+    display: none;
+  }
+  .dock-sep {
+    opacity: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .demo-hud-card,
+  .demo-hint,
+  .dock-toggle-btn,
+  .demo-focus-btn {
+    border: 1px solid ButtonText;
+  }
+  .dock-toggle-btn[aria-pressed="true"],
+  .demo-focus-btn[aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+}
