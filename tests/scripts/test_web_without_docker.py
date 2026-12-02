@@ -376,12 +376,10 @@ class TheRealDockerfileReplayed(Scratch):
                      os.path.join("app", "icon-maskable-512.png"), os.path.join("app", "apple-touch-icon.png"),
                      os.path.join("test_3d", "compare.html"), os.path.join("test_3d", "viewer.html"),
                      os.path.join("test_3d", "items.html"), os.path.join("test_3d", "demo.html"),
-                     os.path.join("test_3d", "play.html"), os.path.join("test_3d", "audio_compare.html"),
                      os.path.join("test_3d", "models", "manifest.json"), os.path.join("test_3d", "models", "orig_sprites.json"),
                      os.path.join("test_3d", "models", "worker.glb"), os.path.join("test_3d", "models", "worker.glb.gz"),
                      os.path.join("test_3d", "models", "items", "manifest.json"),
-                     os.path.join("test_3d", "models", "demo", "maps.json"),
-                     os.path.join("test_3d", "models", "audio", "manifest.json")):
+                     os.path.join("test_3d", "models", "demo", "maps.json")):
             self.assertTrue(os.path.isfile(self.html("plain", name)), name)
         self.assertTrue(os.path.isdir(self.html("plain", "asset_catalog")))
         with open(self.html("plain", "index.html"), "rb") as a, open(self.html("plain", "play.html"), "rb") as b:

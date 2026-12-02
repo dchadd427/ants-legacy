@@ -275,7 +275,7 @@
   let camGoal = null;
 
   const canvas = $("demo-canvas");
-  const renderer = new AntRenderer(canvas);
+  const renderer = new AntRenderer(canvas, { alpha: false, preserveDrawingBuffer: false, shadowSize: 1024 });
   const gl = renderer.gl;
   const modelCache = new Map();
   let mapsCatalog = null;
@@ -872,10 +872,9 @@
     }
   }
 
-  const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  let adaptiveMaxDpr = 1.5;
   function resizeCanvas() {
-    const maxDpr = isCoarsePointer ? 1.5 : 2.0;
-    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, adaptiveMaxDpr);
     const w = Math.max(120, Math.floor(canvas.clientWidth * dpr));
     const h = Math.max(80, Math.floor(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) {
@@ -1258,6 +1257,7 @@
 
   // --- Main Render Loop ---
   let lastTs = performance.now(), fpsAccum = 0, fpsFrames = 0;
+  let lowFpsStreak = 0, highFpsStreak = 0;
   function frame(ts) {
     const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) * 0.001));
     lastTs = ts;
@@ -1298,6 +1298,24 @@
       if (badgeFps) {
         badgeFps.textContent = fpsText;
         badgeFps.dataset.tier = fps >= 50 ? "ok" : (fps >= 32 ? "warn" : "low");
+      }
+      if (fps < 42) {
+        lowFpsStreak++;
+        highFpsStreak = 0;
+        if (lowFpsStreak >= 2 && adaptiveMaxDpr > 1.0) {
+          adaptiveMaxDpr = 1.0;
+          lowFpsStreak = 0;
+        }
+      } else if (fps >= 56) {
+        highFpsStreak++;
+        lowFpsStreak = 0;
+        if (highFpsStreak >= 8 && adaptiveMaxDpr < 1.5) {
+          adaptiveMaxDpr = 1.5;
+          highFpsStreak = 0;
+        }
+      } else {
+        lowFpsStreak = 0;
+        highFpsStreak = 0;
       }
       $("meta-cam").textContent = `(${cam.target[0].toFixed(1)}, ${cam.target[2].toFixed(1)}) · ${Math.round(cam.pitch)}° · ${cam.zoom.toFixed(2)}×`;
       fpsAccum = 0;

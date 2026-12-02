@@ -580,7 +580,7 @@
   uniform sampler2D u_atlasTex, u_mapTex, u_maskTex, u_shadowMap;
   uniform mat4 u_lightViewProj;
   uniform vec2 u_mapSize, u_atlasGrid, u_viewport;
-  uniform float u_waterTile, u_gridAlpha, u_shadowStrength, u_time;
+  uniform float u_waterTile, u_gridAlpha, u_shadowStrength, u_time, u_shadowTexel;
   uniform int u_crispPixels, u_pbrFloor, u_useShadowMap, u_isOrtho, u_waterPass;
   uniform vec3 u_cameraPos, u_viewDir, u_keyDir, u_fillDir, u_keyColor, u_fillColor, u_skyColor, u_groundColor;
   uniform vec3 u_bgTop, u_bgMid, u_bgBot, u_gridColor;
@@ -621,28 +621,25 @@
     g.yz = a0.yz * x12.xz + h.yz * x12.yw;
     return clamp(0.5 + 0.5 * (130.0 * dot(m, g)), 0.0, 1.0);
   }
-  float tgFbm(vec2 p) {
+  float tgFbm2(vec2 p) {
     mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
     vec2 p1 = rot * p;
     vec2 p2 = rot * p1 * 2.13 + vec2(17.3, 9.1);
-    vec2 p3 = rot * p2 * 2.09 + vec2(5.7, 23.4);
-    return tgNoise(p1) * 0.54 + tgNoise(p2) * 0.29 + tgNoise(p3) * 0.17;
+    return tgNoise(p1) * 0.65 + tgNoise(p2) * 0.35;
   }
-  // Continuous cross-tile map-wide smooth terrain mask + subtle organic contour warp (ZERO blocky tile edges or tears!)
+  // Direct mask lookup (0 noise) for fast early-reject & neighbor bevels
+  vec4 sampleMaskRaw(vec2 wp) {
+    return texture(u_maskTex, clamp(wp / u_mapSize, vec2(0.001), vec2(0.999)));
+  }
+  // Continuous cross-tile map-wide smooth terrain mask + subtle organic contour warp
   vec4 sampleMask(vec2 wp) {
     vec2 mw = (vec2(tgNoise(wp * 1.65 + vec2(3.1, 1.7)), tgNoise(wp * 1.65 + vec2(11.4, 7.9))) - 0.5) * 0.16;
-    vec2 uv = clamp((wp + mw) / u_mapSize, vec2(0.001), vec2(0.999));
-    return texture(u_maskTex, uv);
+    return sampleMaskRaw(wp + mw);
   }
-  float pbrTerrainHeight(vec2 wp, vec4 m) {
+  float pbrMaskHeight(vec4 m) {
     float wM = m.r, wS = m.g, wL = m.b, wW = m.a;
     float wG = max(0.0, 1.0 - wM - wS - wL - wW);
-    float microG = tgNoise(wp * 11.5) * 0.55 + tgNoise(wp * 27.0) * 0.45;
-    float microM = tgFbm(wp * 4.2);
-    float duneS = 0.5 + 0.5 * sin(wp.x * 6.8 + wp.y * 4.2 + tgNoise(wp * 2.2) * 3.1);
-    float microL = tgNoise(wp * 8.4) * 0.65 + tgNoise(wp * 22.0) * 0.35;
-    float baseH = wG * (0.14 + 0.16 * microG) + wM * (-0.30 + 0.11 * microM) + wS * (0.24 + 0.12 * duneS) + wL * (0.38 + 0.10 * microL) - wW * 0.55;
-    return baseH;
+    return wG * 0.22 - wM * 0.24 + wS * 0.30 + wL * 0.43 - wW * 0.55;
   }
   float tgDggx(float NoH, float a) { float a2 = a * a, d = (NoH * NoH) * (a2 - 1.0) + 1.0; return a2 / (3.14159265 * d * d + 1e-5); }
   float tgHash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
@@ -682,7 +679,7 @@
     vec2 warp = (vec2(tgNoise(wp * 4.2 + vec2(1.3, 5.7)), tgNoise(wp * 4.2 + vec2(8.9, 2.1))) - 0.5) * 0.15;
     vec2 cuv = clamp(tgRotUv(uv + warp, rotQ), vec2(0.5 / 32.0), vec2(31.5 / 32.0));
     float lum = dot(texture(u_atlasTex, (aBase + cuv) / u_atlasGrid).rgb, vec3(0.299, 0.587, 0.114));
-    return smoothstep(0.545, 0.405, lum + (tgNoise(wp * 22.0) - 0.5) * 0.04);
+    return smoothstep(0.545, 0.405, lum);
   }
 
   float sampleTileShadow(vec3 wp) {
@@ -690,49 +687,42 @@
     vec4 lp = u_lightViewProj * vec4(wp, 1.0);
     vec3 proj = lp.xyz / lp.w * 0.5 + 0.5;
     if (proj.x <= 0.002 || proj.x >= 0.998 || proj.y <= 0.002 || proj.y >= 0.998 || proj.z >= 0.999) return 1.0;
-    float bias = 0.00085;
-    vec2 texel = vec2(1.0 / 2048.0);
+    float bias = 0.00095;
+    vec2 stepUv = vec2(u_shadowTexel * 1.45);
     float vis = 0.0;
-    for (int dy = -1; dy <= 1; dy++) {
-      for (int dx = -1; dx <= 1; dx++) {
-        float d = texture(u_shadowMap, proj.xy + vec2(float(dx), float(dy)) * texel * 2.25).r;
-        vis += (proj.z - bias <= d) ? 1.0 : 0.0;
-      }
-    }
-    return vis / 9.0;
+    vis += (proj.z - bias <= texture(u_shadowMap, proj.xy + vec2(-stepUv.x, -stepUv.y)).r) ? 1.0 : 0.0;
+    vis += (proj.z - bias <= texture(u_shadowMap, proj.xy + vec2( stepUv.x, -stepUv.y)).r) ? 1.0 : 0.0;
+    vis += (proj.z - bias <= texture(u_shadowMap, proj.xy + vec2(-stepUv.x,  stepUv.y)).r) ? 1.0 : 0.0;
+    vis += (proj.z - bias <= texture(u_shadowMap, proj.xy + vec2( stepUv.x,  stepUv.y)).r) ? 1.0 : 0.0;
+    return vis * 0.25;
   }
 
   void main() {
     vec2 p = v_worldPos.xz;
     bool inMap = p.x >= 0.0 && p.y >= 0.0 && p.x < u_mapSize.x && p.y < u_mapSize.y;
-    vec2 suv = gl_FragCoord.xy / max(u_viewport, vec2(1.0));
-    float rad = clamp(length((suv - vec2(0.5, 0.48)) * vec2(1.15, 1.0)) * 1.15, 0.0, 1.0);
-    vec3 skyMatch = mix(u_bgMid, mix(u_bgBot, u_bgTop, smoothstep(0.0, 1.0, suv.y)), smoothstep(0.05, 0.95, rad));
 
     if (!inMap) {
       if (u_waterPass != 0) discard;
+      vec2 suv = gl_FragCoord.xy / max(u_viewport, vec2(1.0));
+      float rad = clamp(length((suv - vec2(0.5, 0.48)) * vec2(1.15, 1.0)) * 1.15, 0.0, 1.0);
+      vec3 skyMatch = mix(u_bgMid, mix(u_bgBot, u_bgTop, smoothstep(0.0, 1.0, suv.y)), smoothstep(0.05, 0.95, rad));
       vec2 edgeD = max(max(-p, p - u_mapSize), vec2(0.0));
       float dOut = length(edgeD);
-      // Fast mobile-friendly backyard grass lawn (3 noise ops instead of 28 FBM octaves; shadow PCF only near border!)
       float macro = tgNoise(p * 0.26 + vec2(2.3, 7.1));
       float clump = tgNoise(p * 1.45 + vec2(macro * 1.6, -macro * 1.2));
       float blades = tgNoise(vec2(p.x * 13.5 + macro * 2.2, p.y * 19.5 + clump * 1.6));
-      // Rich chlorophyll palette matched directly to the 3D grass clumps (item_grass_blade)
       vec3 gRoot = vec3(0.022, 0.092, 0.010);
       vec3 gMid  = vec3(0.064, 0.248, 0.021);
       vec3 gSun  = vec3(0.140, 0.378, 0.034);
       vec3 lawnAlb = mix(gRoot, gMid, smoothstep(0.18, 0.76, clump * 0.62 + macro * 0.38));
       lawnAlb = mix(lawnAlb, gSun, smoothstep(0.46, 0.90, macro * 0.55 + blades * 0.45) * 0.68);
-      // Organic grassy root edge blend + soft ambient occlusion directly under the 3D perimeter grass hedge
       float edgeBlend = smoothstep(0.0, 0.40, dOut + (clump - 0.5) * 0.24);
       lawnAlb = mix(vec3(0.034, 0.118, 0.015), lawnAlb, 0.38 + 0.62 * edgeBlend);
       float hedgeAo = mix(0.76, 1.0, smoothstep(0.25, 2.4, dOut) * 0.65 + 0.35 * clump);
       lawnAlb *= hedgeAo * (0.91 + 0.18 * blades);
 
       float sh = (dOut < 2.6) ? sampleTileShadow(v_worldPos) : 1.0;
-      // Gentle drifting dappled backyard canopy/cloud sunlight across the grass lawn
-      vec2 wP = p * 0.095 + vec2(u_time * 0.018, u_time * 0.011);
-      float canopy = smoothstep(0.22, 0.78, tgNoise(wP) * 0.65 + tgNoise(wP * 2.1 + vec2(4.7, 1.9)) * 0.35);
+      float canopy = smoothstep(0.22, 0.78, tgNoise(p * 0.095 + vec2(u_time * 0.018, u_time * 0.011)));
       float NoL = max(u_keyDir.y, 0.0);
       float NoF = max(u_fillDir.y, 0.0);
       float keyNorm = max(u_keyDir.y, 0.28);
@@ -745,17 +735,17 @@
         vec3 flatGrass = tgToSrgb(tgAces(lawnAlb * 1.25)) * mix(1.0 - u_shadowStrength * 0.55, 1.0, sh);
         outCol = mix(outCol, flatGrass, u_lightMix.w);
       }
-      // Clean outer horizon blend far beyond the playable map (zero haze on the map itself!)
       float fade = (u_isOrtho != 0) ? 0.0 : smoothstep(34.0, 62.0, dOut);
       fragColor = vec4(mix(outCol, skyMatch, fade), 1.0);
       return;
     }
 
-    // Pass 1 (u_waterPass == 1): deep rich royal-sapphire pond bed with soft flowing liquid sun dapples (ZERO cracked-ice lines!)
+    // Pass 1 (u_waterPass == 1): deep royal-sapphire pond bed — discard dry land immediately (1 tex fetch, 0 noise!)
     if (u_waterPass == 1) {
-      float bNear = 0.25 * (sampleMask(p + vec2(0.45, 0.0)).a + sampleMask(p - vec2(0.45, 0.0)).a + sampleMask(p + vec2(0.0, 0.45)).a + sampleMask(p - vec2(0.0, 0.45)).a);
-      float bFar = 0.25 * (sampleMask(p + vec2(1.15, 0.75)).a + sampleMask(p - vec2(1.15, 0.75)).a + sampleMask(p + vec2(-0.75, 1.15)).a + sampleMask(p - vec2(-0.75, 1.15)).a);
-      float bedDepth = smoothstep(0.14, 0.96, bNear * 0.45 + bFar * 0.55), bedMacro = tgFbm(p * 0.72), bedPeb = tgNoise(p * 2.1 + vec2(3.7, 1.9));
+      if (sampleMaskRaw(p).a < 0.02) discard;
+      float bNear = 0.25 * (sampleMaskRaw(p + vec2(0.45, 0.0)).a + sampleMaskRaw(p - vec2(0.45, 0.0)).a + sampleMaskRaw(p + vec2(0.0, 0.45)).a + sampleMaskRaw(p - vec2(0.0, 0.45)).a);
+      float bFar = 0.25 * (sampleMaskRaw(p + vec2(1.15, 0.75)).a + sampleMaskRaw(p - vec2(1.15, 0.75)).a + sampleMaskRaw(p + vec2(-0.75, 1.15)).a + sampleMaskRaw(p - vec2(-0.75, 1.15)).a);
+      float bedDepth = smoothstep(0.14, 0.96, bNear * 0.45 + bFar * 0.55), bedMacro = tgFbm2(p * 0.72), bedPeb = tgNoise(p * 2.1 + vec2(3.7, 1.9));
       vec2 wFlow = vec2(tgNoise(p * 0.55 + vec2(u_time * 0.14, -u_time * 0.09)), tgNoise(p * 0.55 + vec2(4.7 - u_time * 0.11, 2.3 + u_time * 0.13)));
       float c1 = tgNoise(mat2(0.84, 0.54, -0.54, 0.84) * p * 1.05 + wFlow * 0.85 + vec2(u_time * 0.18, -u_time * 0.12));
       float c2 = tgNoise(mat2(0.56, -0.83, 0.83, 0.56) * p * 1.45 - wFlow * 0.70 + vec2(-u_time * 0.13, u_time * 0.17));
@@ -768,11 +758,12 @@
       return;
     }
 
+    // Fast reject dry land on Pass 2 before calling warped sampleMask (saves 2 simplex noises on every dry pixel!)
+    if (u_waterPass == 2 && sampleMaskRaw(p).a < 0.01) discard;
+
     vec4 m0 = sampleMask(p);
     float waterW = m0.a;
-    // Pass 0 (opaque land at Y=0): cut out ALL smooth water pixels seamlessly across w01a AND shoreline tiles!
     if (u_waterPass == 0 && waterW > 0.54) discard;
-    // Pass 2 (translucent shimmering water surface at Y=0): draw seamlessly across ALL water pixels & shoreline transition!
     if (u_waterPass == 2 && waterW < 0.04) discard;
 
     vec2 cell = floor(p);
@@ -794,11 +785,10 @@
     float outAlpha = 1.0;
 
     if (u_waterPass == 2) {
-      float wNear = 0.25 * (sampleMask(p + vec2(0.38, 0.0)).a + sampleMask(p - vec2(0.38, 0.0)).a + sampleMask(p + vec2(0.0, 0.38)).a + sampleMask(p - vec2(0.0, 0.38)).a);
-      float wFar = 0.25 * (sampleMask(p + vec2(1.15, 0.80)).a + sampleMask(p - vec2(1.15, 0.80)).a + sampleMask(p + vec2(-0.80, 1.15)).a + sampleMask(p - vec2(-0.80, 1.15)).a);
+      float wNear = 0.25 * (sampleMaskRaw(p + vec2(0.38, 0.0)).a + sampleMaskRaw(p - vec2(0.38, 0.0)).a + sampleMaskRaw(p + vec2(0.0, 0.38)).a + sampleMaskRaw(p - vec2(0.0, 0.38)).a);
+      float wFar = 0.25 * (sampleMaskRaw(p + vec2(1.15, 0.80)).a + sampleMaskRaw(p - vec2(1.15, 0.80)).a + sampleMaskRaw(p + vec2(-0.80, 1.15)).a + sampleMaskRaw(p - vec2(-0.80, 1.15)).a);
       float wDeep = smoothstep(0.14, 0.96, wNear * 0.42 + wFar * 0.58);
 
-      // Calm silky broad liquid swells (smooth glassy ripples, ZERO choppy noisy crinkles!)
       vec2 flow1 = p * 0.52 + vec2(u_time * 0.12, u_time * 0.08);
       float swell = tgNoise(flow1);
       vec2 rUv1 = mat2(0.80, 0.60, -0.60, 0.80) * p * 0.92 + vec2(-u_time * 0.16, u_time * 0.12) + vec2(swell, -swell) * 0.42;
@@ -809,23 +799,19 @@
       float hZ = tgNoise(rUv1 + vec2(0.0, eW)) * 0.65 + tgNoise(rUv2 + vec2(0.0, eW)) * 0.35;
       N = normalize(vec3((hC - hX) * 0.58, 1.0, (hC - hZ) * 0.58));
 
-      // Rich, deep, clear royal-sapphire liquid pond water (1998 deep blue, silky transparent liquid!)
       vec3 shallowCol = vec3(0.004, 0.054, 0.168);
       vec3 midCol     = vec3(0.002, 0.028, 0.162);
       vec3 deepCol    = vec3(0.001, 0.013, 0.118);
       vec3 pondBase = mix(mix(shallowCol, midCol, smoothstep(0.0, 0.52, wDeep)), deepCol, smoothstep(0.42, 1.0, wDeep));
-      // Gentle recessed bank contact shadow so the water clearly sits below the surrounding mud/dirt banks
       float bankAo = mix(0.68, 1.0, smoothstep(0.05, 0.55, wNear));
       pondBase *= bankAo * (0.94 + 0.12 * hC);
 
       albedo = (u_pbrFloor != 0) ? pondBase : mix(tgToLinear(texSrgb), midCol, 0.28);
 
-      // Soft liquid waterline edge hugging curved banks (gentle translucent aqua, never frosty white!)
       float shoreBand = smoothstep(0.06, 0.22, waterW) * (1.0 - smoothstep(0.24, 0.44, waterW));
       float shoreBreak = smoothstep(0.40, 0.82, tgNoise(p * 2.4 + vec2(u_time * 0.20, -u_time * 0.16)));
       float foam = (u_pbrFloor != 0) ? (shoreBand * (0.18 + 0.82 * shoreBreak) * 0.15) : 0.0;
 
-      // Animated white-cyan snorkel splash collar & concentric expanding wake ripple rings around underwater swimmers
       for (int i = 0; i < 8; i++) {
         if (i >= u_rippleCount) break;
         vec4 rp = u_ripples[i];
@@ -841,11 +827,9 @@
           foam = max(foam, clamp(collar * splashJitter * 0.92 + (ring1 + ring2) * 0.72, 0.0, 1.0));
         }
       }
-      // Crystal-clear shallow shelf -> richer translucent deep sapphire showing pond bed & submerged swimmers!
       float shoreAlpha = smoothstep(0.04, 0.36, waterW);
       outAlpha = shoreAlpha * mix(mix(0.18, 0.52, wDeep), 0.88, foam);
 
-      // Calm clear liquid lighting (deep royal-blue transparency, smooth liquid sun glints, ZERO icy frost!)
       float NoL = max(dot(N, u_keyDir), 0.0);
       float NoF = max(dot(N, u_fillDir), 0.0);
       float NoV = max(dot(N, V), 0.08);
@@ -879,67 +863,74 @@
       return;
     }
 
-    // Pass 0 (Opaque Land): Brand-New High-Res PBR Lighting-Reactive Floor Tiles (or Original 1998 Tiles toggle!)
+    // Pass 0 (Opaque Land): High-Res PBR Lighting-Reactive Floor Tiles (weight-guarded biomes + fast bevel/micro normals)
     if (u_pbrFloor != 0) {
       float wM = m0.r, wS = m0.g, wL = m0.b;
       float wG = max(0.0, 1.0 - wM - wS - wL - waterW);
       float wSum = max(wG + wM + wS + wL, 1e-4);
       wG /= wSum; wM /= wSum; wS /= wSum; wL /= wSum;
 
-      float macro = tgFbm(p * 0.42);
-      float med = tgFbm(p * 2.6);
-      float fine = tgNoise(p * 13.5) * 0.6 + tgNoise(p * 34.0) * 0.4;
+      float macro = tgFbm2(p * 0.42);
+      float med = tgFbm2(p * 2.6);
+      float fine = tgNoise(p * 14.5);
 
-      // 1. Lived-in backyard clay/dirt (g): rich humus mottling, gravel pebbles, organic mulch flecks, fine soil cracks & subtle edge moss
-      float peb = smoothstep(0.75, 0.90, tgNoise(p * 9.5 + vec2(4.2, 1.7)));
-      float mulch = smoothstep(0.77, 0.91, tgNoise(p * 18.0 + vec2(8.3, 3.1)));
-      float crack = pow(clamp(1.0 - abs(2.0 * tgNoise(p * 4.4 + vec2(med * 1.15, -macro * 0.8)) - 1.0), 0.0, 1.0), 7.5);
-      float edgeDist = min(min(p.x, u_mapSize.x - p.x), min(p.y, u_mapSize.y - p.y));
-      float edgeMoss = smoothstep(3.8, 0.0, edgeDist) * smoothstep(0.42, 0.78, macro * 0.6 + med * 0.4);
-      vec3 colDirt = mix(vec3(0.205, 0.140, 0.118), vec3(0.325, 0.232, 0.192), macro * 0.64 + med * 0.36);
-      colDirt = mix(colDirt, vec3(0.38, 0.30, 0.24), peb * 0.20);
-      colDirt = mix(colDirt, vec3(0.135, 0.092, 0.072), mulch * 0.14 + crack * 0.12);
-      colDirt = mix(colDirt, vec3(0.105, 0.195, 0.055), edgeMoss * 0.28) * (0.94 + 0.12 * fine);
-
-      // 2. Dark matte mud road (m): organic trampled garden loam with embedded grit flecks (earthy matte, zero mirror glare!)
-      float mudWet = smoothstep(0.30, 0.74, tgFbm(p * 1.35 + vec2(9.1, 3.3)));
-      float mudGrit = smoothstep(0.76, 0.92, tgNoise(p * 21.0 + vec2(1.4, 6.2)));
-      vec3 colMud = mix(vec3(0.056, 0.050, 0.049), vec3(0.104, 0.090, 0.085), med * 0.7 + fine * 0.3) * mix(1.0, 0.78, mudWet);
-      colMud = mix(colMud, vec3(0.165, 0.135, 0.115), mudGrit * 0.26);
-
-      // 3. Fine beach sand (d): natural warm ivory sand with wind ripples & scattered shell/mineral flecks
-      float dune = 0.5 + 0.5 * sin(p.x * 6.8 + p.y * 4.2 + tgNoise(p * 2.2) * 3.1);
-      vec3 colSand = mix(vec3(0.54, 0.48, 0.41), vec3(0.72, 0.65, 0.57), dune * 0.52 + macro * 0.48) * (0.94 + 0.12 * fine);
-      colSand = mix(colSand, vec3(0.42, 0.36, 0.30), mulch * 0.18);
-
-      // 4. Cool weathered slate stone (s): layered backyard shale with subtle hairline fissures & faint mossy crevices
-      vec3 colSlate = mix(vec3(0.19, 0.20, 0.29), vec3(0.35, 0.36, 0.47), med * 0.65 + fine * 0.35);
-      colSlate = mix(colSlate, vec3(0.10, 0.11, 0.16), crack * 0.30);
-      colSlate = mix(colSlate, vec3(0.12, 0.20, 0.08), crack * smoothstep(0.45, 0.80, macro) * 0.26);
+      vec3 colDirt = vec3(0.0), colMud = vec3(0.0), colSand = vec3(0.0), colSlate = vec3(0.0);
+      float mudWet = 0.0, crack = 0.0, dune = 0.5;
+      if (wG > 0.005 || wL > 0.005) {
+        crack = pow(clamp(1.0 - abs(2.0 * tgNoise(p * 4.4 + vec2(med * 1.15, -macro * 0.8)) - 1.0), 0.0, 1.0), 7.5);
+      }
+      if (wG > 0.005) {
+        float peb = smoothstep(0.75, 0.90, tgNoise(p * 9.5 + vec2(4.2, 1.7)));
+        float mulch = smoothstep(0.76, 0.91, fine);
+        float edgeDist = min(min(p.x, u_mapSize.x - p.x), min(p.y, u_mapSize.y - p.y));
+        float edgeMoss = smoothstep(3.8, 0.0, edgeDist) * smoothstep(0.42, 0.78, macro * 0.6 + med * 0.4);
+        colDirt = mix(vec3(0.205, 0.140, 0.118), vec3(0.325, 0.232, 0.192), macro * 0.64 + med * 0.36);
+        colDirt = mix(colDirt, vec3(0.38, 0.30, 0.24), peb * 0.20);
+        colDirt = mix(colDirt, vec3(0.135, 0.092, 0.072), mulch * 0.14 + crack * 0.12);
+        colDirt = mix(colDirt, vec3(0.105, 0.195, 0.055), edgeMoss * 0.28) * (0.94 + 0.12 * fine);
+      }
+      if (wM > 0.005) {
+        mudWet = smoothstep(0.30, 0.74, tgNoise(p * 1.35 + vec2(9.1, 3.3)));
+        float mudGrit = smoothstep(0.76, 0.92, fine);
+        colMud = mix(vec3(0.056, 0.050, 0.049), vec3(0.104, 0.090, 0.085), med * 0.7 + fine * 0.3) * mix(1.0, 0.78, mudWet);
+        colMud = mix(colMud, vec3(0.165, 0.135, 0.115), mudGrit * 0.26);
+      }
+      if (wS > 0.005) {
+        dune = 0.5 + 0.5 * sin(p.x * 6.8 + p.y * 4.2 + macro * 3.1);
+        float sMulch = smoothstep(0.76, 0.91, fine);
+        colSand = mix(vec3(0.54, 0.48, 0.41), vec3(0.72, 0.65, 0.57), dune * 0.52 + macro * 0.48) * (0.94 + 0.12 * fine);
+        colSand = mix(colSand, vec3(0.42, 0.36, 0.30), sMulch * 0.18);
+      }
+      if (wL > 0.005) {
+        colSlate = mix(vec3(0.19, 0.20, 0.29), vec3(0.35, 0.36, 0.47), med * 0.65 + fine * 0.35);
+        colSlate = mix(colSlate, vec3(0.10, 0.11, 0.16), crack * 0.30);
+        colSlate = mix(colSlate, vec3(0.12, 0.20, 0.08), crack * smoothstep(0.45, 0.80, macro) * 0.26);
+      }
 
       albedo = colDirt * wG + colMud * wM + colSand * wS + colSlate * wL;
       rough = wG * 0.88 + wM * mix(0.92, 0.78, mudWet) + wS * 0.82 + wL * 0.60;
       specBoost = wG * 0.025 + wM * mix(0.020, 0.042, mudWet) + wS * 0.04 + wL * 0.08;
 
-      // Soft naturally damp shoreline bank rim along curved water edges (matte damp earth, zero shiny glare)
+      // Soft damp shoreline bank rim using cheap direct mask taps (0 noise)
       float nearW = max(waterW, 0.25 * (
-        sampleMask(p + vec2(0.18, 0.0)).a + sampleMask(p - vec2(0.18, 0.0)).a +
-        sampleMask(p + vec2(0.0, 0.18)).a + sampleMask(p - vec2(0.0, 0.18)).a
+        sampleMaskRaw(p + vec2(0.18, 0.0)).a + sampleMaskRaw(p - vec2(0.18, 0.0)).a +
+        sampleMaskRaw(p + vec2(0.0, 0.18)).a + sampleMaskRaw(p - vec2(0.0, 0.18)).a
       ));
       float wetBank = smoothstep(0.02, 0.48, nearW);
       albedo *= mix(1.0, 0.76, wetBank);
       rough = mix(rough, 0.78, wetBank);
       specBoost = mix(specBoost, 0.036, wetBank);
 
-      // Real 3D bumped normal map from continuous world-space terrain height + beveled border transitions!
-      float eps = 0.038;
-      float hL = pbrTerrainHeight(p - vec2(eps, 0.0), sampleMask(p - vec2(eps, 0.0)));
-      float hR = pbrTerrainHeight(p + vec2(eps, 0.0), sampleMask(p + vec2(eps, 0.0)));
-      float hD = pbrTerrainHeight(p - vec2(0.0, eps), sampleMask(p - vec2(0.0, eps)));
-      float hU = pbrTerrainHeight(p + vec2(0.0, eps), sampleMask(p + vec2(0.0, eps)));
-      N = normalize(vec3((hL - hR) * 1.45, 1.0, (hD - hU) * 1.45));
+      // Fast bumped normal: beveled biome borders from 2 direct mask taps + micro-relief from screen-space derivatives (0 extra noise!)
+      float eps = 0.055;
+      float hC = pbrMaskHeight(m0);
+      float hR = pbrMaskHeight(sampleMaskRaw(p + vec2(eps, 0.0)));
+      float hU = pbrMaskHeight(sampleMaskRaw(p + vec2(0.0, eps)));
+      float microH = (wG * fine * 0.15 + wM * med * 0.10 + wS * dune * 0.11 + wL * fine * 0.09);
+      vec2 dp = max(fwidth(p), vec2(0.018));
+      vec2 microGrad = clamp(vec2(dFdx(microH), dFdy(microH)) / dp * 0.08, vec2(-0.35), vec2(0.35));
+      N = normalize(vec3((hC - hR) * 2.1 - microGrad.x, 1.0, (hC - hU) * 2.1 - microGrad.y));
 
-      // Subtle crevice darkening + crisp stepped slate rock-shelf drop-shadow rim
       float slope = clamp(length(N.xz), 0.0, 1.0);
       float ledgeFace = smoothstep(0.08, 0.45, wL) * (1.0 - smoothstep(0.56, 0.92, wL));
       float ledgeBaseAo = smoothstep(0.01, 0.16, wL) * (1.0 - smoothstep(0.22, 0.50, wL));
@@ -970,7 +961,7 @@
         vec4 s1 = rawIdx < 58.5 ? tgRiverPebble(localUv, vec2(0.80, 0.77), vec2(0.125, 0.100), -0.11, 0.99, p) : tgRiverPebble(localUv, vec2(0.69, 0.30), vec2(0.175, 0.112), -0.57, 0.82, p);
         vec4 s2 = rawIdx < 58.5 ? tgRiverPebble(localUv, vec2(0.66, 0.58), vec2(0.068, 0.044),  0.32, 0.95, p) : tgRiverPebble(localUv, vec2(0.26, 0.82), vec2(0.145, 0.082), -0.99, 0.06, p);
         float pMask = clamp(max(s1.z, s2.z) * wS, 0.0, 1.0), pAo = clamp(max(s1.w, s2.w) * (1.0 - pMask) * wS, 0.0, 1.0);
-        vec3 pebCol = mix(vec3(0.18, 0.175, 0.178), vec3(0.39, 0.375, 0.360), tgNoise(p * 17.0) * 0.6 + fine * 0.4);
+        vec3 pebCol = mix(vec3(0.18, 0.175, 0.178), vec3(0.39, 0.375, 0.360), fine * 0.7 + med * 0.3);
         albedo = mix(albedo * (1.0 - pAo * 0.28), pebCol, pMask);
         N = normalize(N + vec3(s1.x + s2.x, 0.0, s1.y + s2.y) * (2.8 * wS));
         rough = mix(rough, 0.38, pMask); specBoost = mix(specBoost, 0.14, pMask);
@@ -981,12 +972,11 @@
         vec2 aBase = vec2(aCol, aRow);
         float rotQ = floor(tgHash(cell + vec2(rawIdx * 0.37, 5.1)) * 4.0), dC = 0.042;
         float c0 = tgSlateCrack(aBase, localUv, rotQ, p);
-        float cL = tgSlateCrack(aBase, localUv - vec2(dC, 0.0), rotQ, p - vec2(dC, 0.0)), cR = tgSlateCrack(aBase, localUv + vec2(dC, 0.0), rotQ, p + vec2(dC, 0.0));
-        float cD = tgSlateCrack(aBase, localUv - vec2(0.0, dC), rotQ, p - vec2(0.0, dC)), cU = tgSlateCrack(aBase, localUv + vec2(0.0, dC), rotQ, p + vec2(0.0, dC));
-        float cC = c0 * 0.52 + 0.12 * (cL + cR + cD + cU);
-        float branch = pow(clamp(1.0 - abs(2.0 * tgNoise(p * 3.9 + vec2(med * 1.35, -macro)) - 1.0), 0.0, 1.0), 9.5) * 0.48;
-        float fiss = clamp(max(smoothstep(0.20, 0.76, cC) * 0.80, branch), 0.0, 1.0) * wL;
-        vec2 cBev = vec2(cR - cL, cU - cD) * (2.2 * wL);
+        float cR = tgSlateCrack(aBase, localUv + vec2(dC, 0.0), rotQ, p + vec2(dC, 0.0));
+        float cU = tgSlateCrack(aBase, localUv + vec2(0.0, dC), rotQ, p + vec2(0.0, dC));
+        float cC = c0 * 0.64 + 0.18 * (cR + cU);
+        float fiss = clamp(max(smoothstep(0.20, 0.76, cC) * 0.80, crack * 0.48), 0.0, 1.0) * wL;
+        vec2 cBev = vec2(cR - c0, cU - c0) * (3.2 * wL);
         N = normalize(N + vec3(cBev.x, 0.0, cBev.y));
         float lip = smoothstep(0.06, 0.36, cC) * (1.0 - smoothstep(0.42, 0.84, cC)) * max(dot(normalize(vec3(cBev.x, 0.32, cBev.y)), u_keyDir), 0.0);
         albedo = mix(albedo + vec3(0.115, 0.122, 0.145) * lip * wL, vec3(0.095, 0.105, 0.150), fiss * 0.62);
@@ -998,9 +988,7 @@
       specBoost = 0.03;
     }
 
-    // Gentle drifting dappled backyard canopy/cloud sunlight breaking up flat studio brightness!
-    vec2 windP = p * 0.095 + vec2(u_time * 0.018, u_time * 0.011);
-    float canopy = smoothstep(0.22, 0.78, tgNoise(windP) * 0.65 + tgNoise(windP * 2.1 + vec2(4.7, 1.9)) * 0.35);
+    float canopy = smoothstep(0.22, 0.78, tgNoise(p * 0.095 + vec2(u_time * 0.018, u_time * 0.011)));
     float dappleSun = mix(0.84, 1.10, canopy);
     vec3 dappleTint = mix(vec3(0.95, 0.98, 1.04), vec3(1.04, 1.01, 0.95), canopy);
 
@@ -1011,19 +999,17 @@
     vec3 shadowCool = mix(vec3(0.88, 0.91, 1.03), vec3(1.0), sh);
     vec3 lit = albedo * (u_keyColor * dappleTint * sunFactor * 0.27 + u_skyColor * 0.23 * u_lightMix.x * shadowCool + u_fillColor * NoF * 0.16);
 
-    // Real GGX microfacet specular reaction to sunlight, moonlight, sunset & neon (wet mud, banks, sand glints, slate!)
     if (u_pbrFloor != 0) {
       vec3 H = normalize(u_keyDir + V);
       float NoH = max(dot(N, H), 0.0);
       float NoV = max(dot(N, V), 0.05);
       float fres = 0.04 + 0.96 * pow(1.0 - NoV, 5.0);
       float ggx = tgDggx(NoH, max(rough * rough, 0.035));
-      float sandSparkle = m0.g * smoothstep(0.86, 0.97, tgNoise(p * 62.0)) * pow(NoH, 32.0) * 0.42;
+      float sandSparkle = m0.g > 0.05 ? (m0.g * smoothstep(0.86, 0.97, tgNoise(p * 62.0)) * pow(NoH, 32.0) * 0.42) : 0.0;
       lit += u_keyColor * (ggx * specBoost * 0.045 * NoL + sandSparkle) * sh;
       lit += u_skyColor * fres * specBoost * 0.12 * u_lightMix.x;
     }
 
-    // Dynamic colored emissive ground glow pools (firelight in Night/Sunset, neon accents in Neon Arcade!)
     for (int i = 0; i < 8; i++) {
       if (i >= u_glowCount) break;
       vec4 glw = u_glows[i];
@@ -1040,7 +1026,6 @@
       outCol = mix(outCol, flatCol, u_lightMix.w);
     }
 
-    // Refined hairline tile grid overlay aligned to every exact 1:1 square tile cell
     if (u_gridAlpha > 0.001) {
       vec2 gridD = abs(fract(p - 0.5) - 0.5) / max(fwidth(p), vec2(1e-4));
       float line = 1.0 - clamp(min(gridD.x, gridD.y), 0.0, 1.0);

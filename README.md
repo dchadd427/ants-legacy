@@ -98,7 +98,7 @@ The script builds the game each time it starts (quick when nothing changed) and 
 - [`BOT_187.md`](docs/BOT_187.md): the computer players in the game type 187: the brawl (packs on the enemy ants, no ant sent home because the hill is closed, what the engine allows), the measurements, what was tried and left out
 - [`MATCH_COUNTDOWN.md`](docs/MATCH_COUNTDOWN.md): the 30 s countdown with the chat open before an online match: the Begin that tells it, the card, the Fullscreen button
 - [`BOT_NAMES.md`](docs/BOT_NAMES.md): the names of the computer players ("Pip (bot, Hard)"): the list, the picker, the label, the names a person may not take, network protocol 20
-- [`ANT_3D_MODELS.md`](docs/ANT_3D_MODELS.md): procedural 3D ant models (`.glb`), 216 map items, 88 animation clips, `/test_3d/` showcase (Compare 1998, 3D Studio, Map Items, PBR Map Demo, Play 3D Preview, Audio A/B), and the separate Docker build stage
+- [`ANT_3D_MODELS.md`](docs/ANT_3D_MODELS.md): procedural 3D ant models (`.glb`), 216 map items, 88 animation clips, `/test_3d/` showcase (Compare 1998, 3D Studio, Map Items, PBR Map Demo), and the separate Docker build stage
 
 ## Reverse Engineering & Historical Preservation
 
