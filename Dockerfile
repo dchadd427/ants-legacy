@@ -199,7 +199,47 @@ COPY tools/make_ai_skills.py /src/tools/make_ai_skills.py
 RUN python3 tools/make_ai_skills.py --build ai_site && test -s ai_site/ai/skills/index.json && test -s ai_site/ai/skills/all.zip && test -s ai_site/ai/skills/ants-map-guide/SKILL.md
 
 # =============================================================================
-# Stage 3: High-Performance Lightweight Nginx Web Server
+# Stage 3: Stylized 3D Ant Models, Map Items & PBR Demo (/test_3d/)
+# =============================================================================
+# Kept in its own small stage so Emscripten's warm and builder stages stay untouched.
+# Pinned by tag and digest (same Debian base as Dockerfile.server; Dependabot updates it weekly).
+FROM debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS ant-models-env
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3 python3-numpy python3-pil && \
+    rm -rf /var/lib/apt/lists/*
+
+FROM ant-models-env AS ant-models
+
+WORKDIR /src
+
+# Only the inputs the 3D builders read: the original sprite archive/maps, community demo maps, public catalog/sprites (never docs/), atlas/art helpers, and 3D model/viewer sources.
+COPY Original-Ants/ants.chd /src/Original-Ants/ants.chd
+COPY Original-Ants/Maps/ /src/Original-Ants/Maps/
+COPY Community-Maps/*.lvl /src/Community-Maps/
+COPY asset_catalog/ /src/asset_catalog/
+COPY tools/front_page_art/artlib.py /src/tools/front_page_art/artlib.py
+COPY tools/map_atlas.py /src/tools/map_atlas.py
+COPY tools/ant_models/ /src/tools/ant_models/
+RUN mkdir -p test_3d/models/items test_3d/models/demo && \
+    python3 -m tools.ant_models.build_all --out test_3d/models --quiet && \
+    python3 -m tools.ant_models.map_items.build_items --out test_3d/models/items && \
+    python3 tools/ant_models/export_demo_maps.py --out test_3d/models/demo --items-manifest test_3d/models/items/manifest.json && \
+    cp tools/ant_models/*.html tools/ant_models/*.css tools/ant_models/*.js test_3d/ && \
+    python3 -c 'import gzip, pathlib; [p.with_name(p.name+".gz").write_bytes(gzip.compress(p.read_bytes(), compresslevel=6, mtime=0)) for p in sorted(pathlib.Path("test_3d/models").rglob("*")) if p.is_file() and p.suffix in (".glb", ".json")]' && \
+    test -s test_3d/compare.html && test -s test_3d/viewer.html && test -s test_3d/items.html && \
+    test -s test_3d/demo.html && \
+    test -s test_3d/models/manifest.json && test -s test_3d/models/orig_sprites.json && \
+    test -s test_3d/models/items/manifest.json && test -s test_3d/models/items/orig_items.json && \
+    test -s test_3d/models/demo/maps.json && test -s test_3d/models/demo/ground.png && test -s test_3d/models/demo/ground_masks.png && \
+    for c in worker combat thief bomber swimmer fire; do \
+        test -s "test_3d/models/${c}.glb" && test -s "test_3d/models/${c}.glb.gz" && \
+        test -s "test_3d/models/orig_sprites_extra_${c}.json" && \
+        test -s "test_3d/models/orig_sprites_extra_${c}.json.gz" || exit 1; \
+    done
+
+# =============================================================================
+# Stage 4: High-Performance Lightweight Nginx Web Server
 # =============================================================================
 # Pinned by tag and digest, like the base image of the first stage.
 FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS runner
@@ -339,6 +379,9 @@ COPY --from=builder /src/sitemap-library.xml /usr/share/nginx/html/
 
 # Copy Asset Catalog & Viewer for reference on beta site
 COPY asset_catalog/ /usr/share/nginx/html/asset_catalog/
+
+# 3D Ant Models, Map Items & PBR Map Demo (/test_3d/)
+COPY --from=ant-models /src/test_3d/ /usr/share/nginx/html/test_3d/
 
 # The admin page (docs/MAP_SUBMISSIONS.md "The admin page"): the address /admin is typed, nothing links to it; its API and the logon are paths of docker/nginx.conf
 COPY --from=builder /src/web/admin.html /usr/share/nginx/html/admin.html

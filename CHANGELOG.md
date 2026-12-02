@@ -26,7 +26,7 @@ Work that is not released yet is written in the same template under a heading th
 `tools/release.py X.Y.Z "title"` turns that heading into "## vX.Y.Z - date - title" and refuses when there is no "## Next" or it is empty.
 -->
 
-## Next
+## v0.24.1 - 2026-12-02 - Computer players stand around less
 
 **For players:**
 - A computer player that brings food or stolen loot near its hill, where it stops while nobody is going in, now sends it in within a few seconds (longer for easier computer players) instead of up to 45.
@@ -35,7 +35,10 @@ Work that is not released yet is written in the same template under a heading th
 - A computer player no longer thinks it is stuck, and gives up its raids for minutes, after clicking quickly or again and again on an ant that cannot move.
 - The front page no longer has its hidden box of screen numbers, and the installed app no longer lists "Screen numbers".
 
-**Details:** [commits](https://github.com/dchadd427/ants-server/compare/34824001...HEAD)
+**For operators:**
+- The 3D showcase pages at `/test_3d/` (the ant models, the 216 map items, the PBR map demo and the audio comparison) are served again from the web image.
+
+**Details:** [commits](https://github.com/dchadd427/ants-server/compare/6942f705...101f1a72)
 
 ## v0.24.0 - 2026-11-29 - Every ping shown, no more side channels
 
