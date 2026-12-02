@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Tests of the packaging tool (tools/package_game.py, docs/DOWNLOAD_AND_CLIENT.md; run by ./run_tests.sh --fast and by the CI):
 
-  the download of each system   what goes in (the data, the license, the program and its libraries), what never does (the original program, a file that no pattern names, a hidden file), the
-                                layout, the refusals (no program, no archive, a build of another version), a dry run that makes nothing, the same bytes from the same files
+  the download of each system   what goes in (the data, the license, the program and its libraries, the license text of each library), what never does (the original program, a file that no pattern
+                                names, a hidden file, a link, a file that git does not track, a file whose first bytes are not what its name says), the layout, the refusals (no program, no
+                                archive, a build of another version, a library with no license text), a dry run that makes nothing, the same bytes from the same files
   the macOS app                 (on a Mac) a real program that needs a library of its own is packaged, signed and run after its library is gone, universal files included
   the Linux download            the libraries that ldd names and the system's own left out, and (on Linux) a real program that needs a library of its own, run through the launcher
   the list of a release         SHA256SUMS and latest.json: the checksums, the fields, the refusals
+  the check of a download       what a release does with each download: unpack it, look at the files (links, first bytes, license texts), start it from another folder, and hold it to writing
+                                nothing into the package
   the packaged game             the real game of this build, packaged for this system and started from another folder with no data there: it finds its data in the package, draws a page and
                                 writes nothing into the package
 
@@ -23,6 +26,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -41,6 +45,25 @@ def write(path, data):
         f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
 
 
+MP3_START = b"ID3\x04\x00\x00\x00\x00\x00\x00"
+TTF_START = b"\x00\x01\x00\x00"
+PNG_START = b"\x89PNG\r\n\x1a\n"
+PROGRAM_BYTES = b"MZ\x90\x00 this was a Windows program"
+
+
+def made_up_bytes(name):
+    """Bytes for a made-up data file that start the way its kind does (an .mp3 with an ID3 tag, a .ttf with a font header, a .png with the signature)."""
+    kind = name.rsplit(".", 1)[-1].lower()
+    start = {"mp3": MP3_START, "ttf": TTF_START, "png": PNG_START}.get(kind, b"")
+    return start + ("data " + name).encode("utf-8")
+
+
+def make_licenses(folder, families=("SDL2", "SDL2_ttf", "freetype", "harfbuzz", "antsfake", "one", "two")):
+    """A folder of license texts in the layout that --licenses reads: FOLDER/LIBRARY/LICENSE.txt."""
+    for family in families:
+        write(os.path.join(folder, family, "LICENSE.txt"), "the license text of %s\n" % family)
+
+
 def make_source(root, version="1.2.3"):
     """A small source tree: the files that a download takes, and files that it must not take (the original program, notes, hidden files, a file of another kind in a data folder)."""
     write(os.path.join(root, "VERSION"), version + "\n")
@@ -49,11 +72,11 @@ def make_source(root, version="1.2.3"):
     os.makedirs(os.path.join(root, "web", "app"), exist_ok=True)
     shutil.copyfile(os.path.join(REPO, "web", "app", "icon-512.png"), os.path.join(root, "web", "app", "icon-512.png"))
     for name in ("ants.chd", "INTRO.MID", "INTRO.mp3", "LibreFranklin-Medium.ttf", "LibreFranklin-Black.ttf", "LibreFranklin-OFL.txt"):
-        write(os.path.join(root, "Original-Ants", name), "data " + name)
+        write(os.path.join(root, "Original-Ants", name), made_up_bytes(name))
     for name in ("TREASURE.LVL", "TINY.LVL"):
         write(os.path.join(root, "Original-Ants", "Maps", name), "map " + name)
     for name in ("hud_art.txt", "sheet_1x.png", "sheet_3x.png", "LibreBaskerville-Regular.ttf", "LibreBaskerville-OFL.txt"):
-        write(os.path.join(root, "assets", "hud_art", name), "art " + name)
+        write(os.path.join(root, "assets", "hud_art", name), made_up_bytes(name))
     for planted in ("Original-Ants/Ants.exe", "Original-Ants/ants.exe.c", "Original-Ants/notes.txt", "Original-Ants/.DS_Store", "Original-Ants/._INTRO.MID", "Original-Ants/Maps/readme.txt",
                     "assets/hud_art/draft.psd", "assets/other/extra.png", "docs/legacy/Ants.exe.c"):
         write(os.path.join(root, planted), "must not be packaged")
@@ -80,6 +103,10 @@ EXPECTED_DATA = {
 }
 
 
+# The Windows download carries SDL2 and SDL2_ttf, and SDL2_ttf has FreeType and HarfBuzz inside it: a text for each
+WINDOWS_LICENSES = {"licenses/%s/LICENSE.txt" % family for family in ("SDL2", "SDL2_ttf", "freetype", "harfbuzz")}
+
+
 class Folders(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -87,10 +114,13 @@ class Folders(unittest.TestCase):
         self.root = os.path.join(self.tmp.name, "source")
         self.build = os.path.join(self.tmp.name, "build")
         self.out = os.path.join(self.tmp.name, "dist")
+        self.licenses = os.path.join(self.tmp.name, "license-texts")
         make_source(self.root)
+        make_licenses(self.licenses)
 
-    def package(self, os_name, *extra, env=None):
-        return run_tool("package", "--os", os_name, "--repo", self.root, "--build-dir", self.build, "--out", self.out, *extra, env=env)
+    def package(self, os_name, *extra, env=None, licenses=True):
+        more = ["--licenses", self.licenses] if licenses else []
+        return run_tool("package", "--os", os_name, "--repo", self.root, "--build-dir", self.build, "--out", self.out, *more, *extra, env=env)
 
 
 class TheWindowsDownload(Folders):
@@ -107,7 +137,7 @@ class TheWindowsDownload(Folders):
         with zipfile.ZipFile(self.make()) as z:
             names = {n[len("Ants-1.2.3/"):] for n in z.namelist()}
             self.assertTrue(all(n.startswith("Ants-1.2.3/") for n in z.namelist()))
-        self.assertEqual(names, EXPECTED_DATA | {"AntsRemake.exe", "SDL2.dll", "SDL2_ttf.dll", "README.txt"})
+        self.assertEqual(names, EXPECTED_DATA | WINDOWS_LICENSES | {"AntsRemake.exe", "SDL2.dll", "SDL2_ttf.dll", "README.txt"})
 
     def test_the_original_program_a_hidden_file_and_a_file_that_no_pattern_names_never_get_in(self):
         with zipfile.ZipFile(self.make()) as z:
@@ -150,6 +180,78 @@ class TheWindowsDownload(Folders):
         self.assertFalse(os.path.exists(self.out) and os.listdir(self.out))
 
 
+    @unittest.skipIf(WINDOWS, "a link needs a privilege on Windows")
+    def test_a_link_in_a_data_folder_is_never_followed_and_never_packaged(self):
+        link = os.path.join(self.root, "Original-Ants", "INTRO.mp3")
+        os.remove(link)
+        os.symlink("Ants.exe", link)                                                       # (to the planted stand-in for the original program: a file whose name is on no list but whose bytes must not ride along)
+        with zipfile.ZipFile(self.make()) as z:
+            names = z.namelist()
+            data = b"".join(z.read(n) for n in names)
+        self.assertNotIn("Ants-1.2.3/Original-Ants/INTRO.mp3", names)
+        self.assertNotIn(b"must not be packaged", data)
+
+    def test_a_file_whose_first_bytes_are_not_what_its_name_says_is_refused_and_no_program_gets_in_under_a_data_name(self):
+        elf, script = b"\x7fELF\x02\x01\x01", b"#!/bin/sh\nexit 0\n"
+        wrong = (("Original-Ants/INTRO.mp3", PROGRAM_BYTES), ("Original-Ants/INTRO.mp3", b"just some text"), ("Original-Ants/LibreFranklin-Black.ttf", PROGRAM_BYTES),
+                 ("Original-Ants/LibreFranklin-Medium.ttf", b"just some text"), ("assets/hud_art/sheet_1x.png", b"just some text"), ("assets/hud_art/sheet_3x.png", PNG_START + b"x" * 8 + b"MZ"),
+                 ("Original-Ants/Maps/TINY.LVL", PROGRAM_BYTES), ("Original-Ants/LibreFranklin-OFL.txt", elf), ("assets/hud_art/hud_art.txt", script), ("LICENSE", PROGRAM_BYTES))
+        for rel, content in wrong:
+            with self.subTest(file=rel, starts=content[:4]):
+                write(os.path.join(self.root, rel), content)
+                result = self.package("windows")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(rel, result.stderr)
+                self.assertFalse(os.path.exists(self.out) and os.listdir(self.out))
+                make_source(self.root)
+        write(os.path.join(self.root, "Original-Ants", "INTRO.mp3"), b"\xff\xfb\x90\x00 an audio frame, no tag")
+        self.make()                                                                         # (the other start that an MP3 file has)
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_in_a_git_checkout_only_the_files_that_git_tracks_are_packaged(self):
+        local = ("Original-Ants/EXTRA.mp3", "Original-Ants/Maps/LOCAL.LVL")                   # (a file that a pattern names and that only this machine has)
+        for rel in local:
+            write(os.path.join(self.root, rel), made_up_bytes(rel))
+        with zipfile.ZipFile(self.make()) as z:
+            plain = {n[len("Ants-1.2.3/"):] for n in z.namelist()}
+        self.assertTrue(set(local) <= plain)                                                # (a tree that is no checkout: the names decide)
+        shutil.rmtree(self.out)
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q", self.root], check=True, env=env)
+        subprocess.run(["git", "-C", self.root, "add", "--", *sorted(EXPECTED_DATA)], check=True, env=env)
+        with zipfile.ZipFile(self.make()) as z:
+            names = {n[len("Ants-1.2.3/"):] for n in z.namelist()}
+        self.assertEqual(names, EXPECTED_DATA | WINDOWS_LICENSES | {"AntsRemake.exe", "SDL2.dll", "SDL2_ttf.dll", "README.txt"})
+
+    def test_every_library_has_the_text_of_its_license_in_the_download_and_so_has_what_sdl2_ttf_carries_inside_it(self):
+        with zipfile.ZipFile(self.make()) as z:
+            for name in WINDOWS_LICENSES:
+                self.assertIn("the license text of", z.read("Ants-1.2.3/" + name).decode("utf-8"), name)
+
+    def test_a_library_with_no_license_text_stops_the_packaging_and_the_text_of_a_library_that_is_not_carried_is_left_out(self):
+        shutil.rmtree(os.path.join(self.licenses, "harfbuzz"))
+        result = self.package("windows")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("harfbuzz", result.stderr)
+        self.assertFalse(os.path.exists(self.out) and os.listdir(self.out))
+        result = self.package("windows", licenses=False)                                    # (none given: the program's own folder has none either)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SDL2", result.stderr)
+
+    def test_the_runtime_of_the_program_is_in_the_file_beside_the_download_and_in_the_list_of_the_release(self):
+        for runtime in ("static", "dynamic"):
+            shutil.rmtree(self.out, ignore_errors=True)
+            self.assertEqual(self.package("windows", "--runtime", runtime).returncode, 0)
+            listed = run_tool("manifest", "--dir", self.out)
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            with open(os.path.join(self.out, "latest.json"), encoding="utf-8") as f:
+                self.assertEqual([entry["runtime"] for entry in json.load(f)["files"]], [runtime])
+            self.assertEqual("Visual C++" in listed.stdout, runtime == "dynamic")            # (the first reader of the run sees which download needs it)
+        self.assertNotEqual(self.package("windows", "--runtime", "sometimes").returncode, 0)
+        make_build(self.build, os_name="linux")
+        self.assertNotEqual(self.package("linux", "--runtime", "static").returncode, 0)     # (a runtime of a Windows program says nothing about another system's)
+
+
 class TheDryRun(Folders):
     def test_it_lists_the_files_of_every_system_and_makes_nothing_even_where_nothing_is_built(self):
         for os_name, program in (("windows", "AntsRemake.exe"), ("macos", "Ants.app/Contents/MacOS/ants"), ("linux", "Ants-1.2.3/bin/ants")):
@@ -175,10 +277,44 @@ class TheGuards(unittest.TestCase):
             with self.assertRaises(pg.PackageError, msg=bad):
                 pg.check_data_names([bad])
 
+    def test_a_license_text_goes_in_a_folder_of_its_library_and_nowhere_else(self):
+        pg.check_data_names(["licenses/SDL2/LICENSE.txt", "licenses/freetype/FTL.TXT", "licenses/libsdl2-2.0-0/copyright"])
+        for bad in ("licenses/LICENSE.txt", "licenses/SDL2/sub/LICENSE.txt", "licenses/SDL2/Ants.exe", "licenses/.hidden/LICENSE.txt", "licenses/SDL2/.DS_Store"):
+            with self.assertRaises(pg.PackageError, msg=bad):
+                pg.check_data_names([bad])
+
+    @unittest.skipIf(WINDOWS, "a link needs a privilege on Windows")
+    def test_a_link_is_refused_where_the_files_lie_on_disk_whatever_it_points_to(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(os.path.join(tmp, "Original-Ants", "ants.chd"), "data")
+            write(os.path.join(tmp, "elsewhere.mp3"), MP3_START + b"x")
+            pg.check_data_names(["Original-Ants/ants.chd"], pg.Path(tmp))
+            os.symlink(os.path.join(tmp, "elsewhere.mp3"), os.path.join(tmp, "Original-Ants", "INTRO.mp3"))
+            pg.check_data_names(["Original-Ants/INTRO.mp3"])                                 # (the names alone are fine: it is the disk that tells)
+            with self.assertRaises(pg.PackageError):
+                pg.check_data_names(["Original-Ants/INTRO.mp3"], pg.Path(tmp))
+            self.assertEqual(pg.folder_links(pg.Path(tmp)), ["Original-Ants/INTRO.mp3"])
+            self.assertNotIn("Original-Ants/INTRO.mp3", [rel for _, rel in pg.folder_files(pg.Path(tmp))])
+
+    def test_the_first_bytes_of_a_file_must_be_what_its_name_says_and_never_a_program(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def checks(rel, content):
+                write(os.path.join(tmp, rel), content)
+                try:
+                    pg.check_content(pg.Path(tmp) / rel, rel)
+                except pg.PackageError:
+                    return False
+                return True
+            for rel, content in (("a.mp3", MP3_START), ("a.mp3", b"\xff\xfb\x90"), ("a.ttf", TTF_START), ("a.ttf", b"OTTO"), ("a.otf", b"OTTO"), ("a.png", PNG_START), ("a.LVL", b"\x08\x00\x00\x00"), ("a.txt", b"text")):
+                self.assertTrue(checks(rel, content), (rel, content))
+            for rel, content in (("a.mp3", b"text"), ("a.mp3", b"\xff\x00"), ("a.ttf", b"text"), ("a.png", b"text"), ("a.png", PROGRAM_BYTES), ("a.LVL", PROGRAM_BYTES), ("a.txt", b"\x00\x00MZ"),
+                                 ("a.dat", b"\x7fELF"), ("a.dat", b"\xcf\xfa\xed\xfe"), ("a.dat", b"#!/bin/sh\n"), ("a.mp3", MP3_START + b"MZ")):
+                self.assertFalse(checks(rel, content), (rel, content))
+
     def test_the_real_data_of_this_repository_passes_its_own_guard_and_holds_what_the_game_needs(self):
         files = pg.data_files(pg.Path(REPO))
         names = {rel for _, rel in files}
-        pg.check_data_names(names)
+        pg.check_data_names(names, pg.Path(REPO))                                             # (the names, the links and the first bytes of the real files)
         for needed in ("Original-Ants/ants.chd", "Original-Ants/Maps/TREASURE.LVL", "Original-Ants/INTRO.MID", "assets/hud_art/hud_art.txt"):
             self.assertIn(needed, names)
         self.assertTrue(all(os.path.isfile(src) for src, _ in files))
@@ -253,17 +389,19 @@ class TheLinuxDownload(Folders):
         program = os.path.join(self.build, "src", "ants_app", "ants")
         self.assertTrue(shutil.which("readelf") or shutil.which("objdump"))
         subprocess.run([CC, "-o", program, os.path.join(libs, "main.c"), "-L" + libs, "-lantsfake", "-Wl,-rpath," + libs], check=True)
+        full = self.package("linux")                                                           # (both packagings are made while the library is still where the program finds it)
+        self.assertEqual(full.returncode, 0, full.stderr)
+        with tarfile.open(os.path.join(self.out, "Ants-1.2.3-linux-%s.tar.gz" % pg.normal_arch("linux", os.uname().machine))) as tar:
+            self.assertIn("Ants-1.2.3/lib/libantsfake.so", tar.getnames())
+            self.assertIn("Ants-1.2.3/licenses/antsfake/LICENSE.txt", tar.getnames())            # (the library of its own has its license text, the system's libc and loader are not carried)
         result = self.package("linux", "--stage-only")
         self.assertEqual(result.returncode, 0, result.stderr)
         stage = os.path.join(self.out, "stage-linux", "Ants-1.2.3")
         self.assertEqual(os.listdir(os.path.join(stage, "lib")), ["libantsfake.so"])             # (the library of its own, and none of the system's: not libc)
+        self.assertEqual(os.listdir(os.path.join(stage, "licenses")), ["antsfake"])
         shutil.rmtree(libs)
         run = subprocess.run([os.path.join(stage, "ants")], capture_output=True, text=True, cwd=self.tmp.name)
         self.assertEqual((run.returncode, run.stdout), (0, "fake 42\n"), run.stderr)
-        full = self.package("linux")
-        self.assertEqual(full.returncode, 0, full.stderr)
-        with tarfile.open(os.path.join(self.out, "Ants-1.2.3-linux-%s.tar.gz" % pg.normal_arch("linux", os.uname().machine))) as tar:
-            self.assertIn("Ants-1.2.3/lib/libantsfake.so", tar.getnames())
 
 
 @unittest.skipUnless(MAC and CC and shutil.which("install_name_tool") and shutil.which("codesign"), "needs a Mac with its developer tools")
@@ -342,6 +480,73 @@ class TheMacApp(Folders):
         self.assertTrue(image[0].startswith("Ants-1.2.3-macos-"))
 
 
+class TheLicenses(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def path(self, *parts):
+        return os.path.join(self.tmp.name, *parts)
+
+    def test_one_library_has_one_folder_for_its_license_on_every_system_and_two_libraries_have_two(self):
+        same = (("libSDL2-2.0.so.0", "libSDL2-2.0.0.dylib", "libSDL2.dylib", "SDL2.dll", "libSDL2.so"), ("libSDL2_ttf-2.0.so.0", "libSDL2_ttf-2.0.0.dylib", "SDL2_ttf.dll"),
+                ("libfreetype.so.6", "libfreetype.6.dylib", "libfreetype.so"), ("libharfbuzz.so.0", "libharfbuzz.0.dylib"))
+        for names in same:
+            self.assertEqual(len({pg.library_family(name) for name in names}), 1, names)
+        every = [name for names in same for name in names] + ["libpng16.so.16", "libz.so.1", "libglib-2.0.so.0", "libXss.so.1"]
+        families = {pg.library_family(name) for name in every}
+        self.assertEqual(len(families), len(same) + 4)
+        self.assertTrue(all(pg.LICENSE_FAMILY.match(family) for family in families), families)
+
+    def test_a_library_that_carries_others_brings_their_licenses_where_it_carries_them_and_only_there(self):
+        self.assertEqual(pg.required_families("windows", ["SDL2.dll", "SDL2_ttf.dll"]), ["SDL2", "SDL2_ttf", "freetype", "harfbuzz"])
+        self.assertEqual(pg.required_families("macos", ["libSDL2-2.0.0.dylib", "libSDL2_ttf-2.0.0.dylib"]), ["SDL2", "SDL2_ttf", "freetype", "harfbuzz"])
+        self.assertEqual(pg.required_families("linux", ["libSDL2_ttf-2.0.so.0"]), ["SDL2_ttf"])               # (a distribution's SDL2_ttf links the two as libraries of their own, which are carried by name)
+        self.assertEqual(pg.required_families("windows", ["SDL2.dll"]), ["SDL2"])
+        self.assertEqual(pg.required_families("linux", []), [])
+
+    def test_the_text_comes_from_the_folder_that_is_given_first_then_from_the_folder_above_the_library_and_an_empty_file_is_no_text(self):
+        keg = self.path("keg")
+        write(os.path.join(keg, "lib", "libx.dylib"), "lib")
+        write(os.path.join(keg, "COPYING"), "the copying text\n")
+        write(os.path.join(keg, "README"), "not a license\n")
+        library = pg.Path(keg) / "lib" / "libx.dylib"
+        self.assertEqual([name for _, name in pg.find_license_files("x", [library], [])], ["COPYING"])
+        write(self.path("given", "x", "LICENSE.txt"), "the given text\n")
+        write(self.path("given", "x", "EMPTY.txt"), "")
+        found = pg.find_license_files("x", [library], [pg.Path(self.path("given"))])
+        self.assertEqual([(name, src.read_text(encoding="utf-8")) for src, name in found], [("LICENSE.txt", "the given text\n")])
+        write(self.path("given", "y", "EMPTY.txt"), "")
+        self.assertEqual(pg.find_license_files("y", [], [pg.Path(self.path("given"))]), [])                  # (nowhere to look, and a file with nothing in it is no license)
+        self.assertEqual(pg.find_license_files("z", [], []), [])
+
+    def test_the_copyright_file_of_the_debian_package_that_owns_a_library_is_its_license_text(self):
+        docs = self.path("doc")
+        write(os.path.join(docs, "libsdl2-2.0-0", "copyright"), "Copyright of SDL2\n")
+        owned = subprocess.CompletedProcess([], 0, "libsdl2-2.0-0:amd64: /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0\n", "")
+        unowned = subprocess.CompletedProcess([], 1, "", "dpkg-query: no path found matching pattern /opt/x/libx.so\n")
+        with unittest.mock.patch.object(pg.shutil, "which", return_value="/usr/bin/dpkg"), unittest.mock.patch.object(pg, "DEBIAN_DOCS", pg.Path(docs)):
+            with unittest.mock.patch.object(pg.subprocess, "run", return_value=owned):
+                found = pg.debian_copyright(pg.Path("/usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0"))
+            with unittest.mock.patch.object(pg.subprocess, "run", return_value=unowned):
+                nobody = pg.debian_copyright(pg.Path("/opt/x/libx.so"))
+        self.assertEqual(found, pg.Path(os.path.realpath(os.path.join(docs, "libsdl2-2.0-0", "copyright"))))
+        self.assertIsNone(nobody)
+        with unittest.mock.patch.object(pg.shutil, "which", return_value=None):
+            self.assertIsNone(pg.debian_copyright(pg.Path("/usr/lib/libx.so")))                                    # (no dpkg: another system)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("dpkg") and shutil.which("ldd"), "needs a Debian system")
+    def test_on_a_debian_system_a_real_library_as_ldd_names_it_finds_the_copyright_file_of_its_package(self):
+        found_libraries, _ = pg.parse_ldd(subprocess.run(["ldd", os.path.realpath("/bin/sh")], capture_output=True, text=True).stdout)
+        libc = dict(found_libraries).get("libc.so.6")                                                   # (ldd's name is the one that a merged /usr may not know as a package's file: /lib/... for /usr/lib/...)
+        if libc is None or subprocess.run(["dpkg", "-S", os.path.realpath(libc)], capture_output=True).returncode != 0:
+            self.skipTest("the C library is not owned by a package here")
+        found = pg.debian_copyright(pg.Path(libc))
+        self.assertIsNotNone(found)
+        self.assertEqual(found.name, "copyright")
+        self.assertGreater(found.stat().st_size, 0)
+
+
 class TheList(Folders):
     def make_two(self):
         make_build(self.build, os_name="windows")
@@ -389,12 +594,14 @@ class TheList(Folders):
 
 
 FAKE_GAME = """#!/bin/sh
-# A stand-in for the game: says its version, and for --headless --screenshot prints the font that it "loaded" and writes a picture
+# A stand-in for the game: says its version, and for --headless --screenshot prints the fonts that it "loaded" (on Windows the system's Franklin Gothic comes first, so the face of the labels is
+# never the package's) and where the face of its numbers came from, and writes a picture
 here=$(cd "$(dirname "$0")" && pwd)
 case "$1" in --version) echo "ants v%(version)s build abc1234 (network protocol 1)"; exit 0;; esac
 shot=""
 while [ $# -gt 0 ]; do case "$1" in --screenshot) shot="$2"; shift;; esac; shift; done
-echo "[Renderer] High-quality TrueType font loaded: %(font)s/Original-Ants/LibreFranklin-Medium.ttf"
+echo "[Renderer] High-quality TrueType font loaded: /Windows/Fonts/framd.ttf"
+echo "[Renderer] Numbers font: %(font)s/Original-Ants/LibreFranklin-Black.ttf"
 %(extra)s
 printf 'BM' > "$shot"
 head -c 1500000 /dev/zero >> "$shot"
@@ -433,29 +640,64 @@ class TheCheck(Folders):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("wrote into the package", result.stderr)
 
+    def altered(self, good, drop=(), replace=None, add=()):
+        """A copy of a download (a zip) without the members that are named in `drop`, with other bytes for those in `replace`, and with the (ZipInfo, bytes) pairs of `add` at its end."""
+        bad = os.path.join(self.tmp.name, "bad", os.path.basename(good))
+        os.makedirs(os.path.dirname(bad), exist_ok=True)
+        replace = replace or {}
+        with zipfile.ZipFile(good) as source, zipfile.ZipFile(bad, "w") as target:
+            for info in source.infolist():
+                if info.filename not in drop and not any(info.filename.startswith(prefix) for prefix in drop if prefix.endswith("/")):
+                    target.writestr(info, replace.get(info.filename, source.read(info.filename)))
+            for info, data in add:
+                target.writestr(info, data)
+        return bad
+
     def test_a_download_with_the_original_program_or_a_file_of_another_kind_in_a_data_folder_fails(self):
         good = self.download()
         for extra in ("Ants-1.2.3/Original-Ants/Ants.exe", "Ants-1.2.3/assets/hud_art/notes.txt"):
-            bad = os.path.join(self.tmp.name, "bad", os.path.basename(good))
-            os.makedirs(os.path.dirname(bad), exist_ok=True)
-            with zipfile.ZipFile(good) as source, zipfile.ZipFile(bad, "w") as target:
-                for info in source.infolist():
-                    target.writestr(info, source.read(info.filename))
-                target.writestr(extra, "planted")
-            result = self.check(bad)
+            result = self.check(self.altered(good, add=[(zipfile.ZipInfo(extra), b"planted")]))
             self.assertNotEqual(result.returncode, 0, extra)
             self.assertIn(extra.split("/")[-1], result.stderr)
 
     def test_a_download_without_its_license_or_its_archive_fails(self):
         good = self.download()
         for missing in ("Ants-1.2.3/LICENSE", "Ants-1.2.3/Original-Ants/ants.chd"):
-            bad = os.path.join(self.tmp.name, "bad", os.path.basename(good))
-            os.makedirs(os.path.dirname(bad), exist_ok=True)
-            with zipfile.ZipFile(good) as source, zipfile.ZipFile(bad, "w") as target:
-                for info in source.infolist():
-                    if info.filename != missing:
-                        target.writestr(info, source.read(info.filename))
-            self.assertNotEqual(self.check(bad).returncode, 0, missing)
+            self.assertNotEqual(self.check(self.altered(good, drop=(missing,))).returncode, 0, missing)
+
+    def test_a_library_with_no_license_text_in_the_download_fails_and_so_does_what_sdl2_ttf_carries(self):
+        good = self.download()
+        for family in ("SDL2", "freetype"):
+            result = self.check(self.altered(good, drop=("Ants-1.2.3/licenses/%s/" % family,)))
+            self.assertNotEqual(result.returncode, 0, family)
+            self.assertIn(family, result.stderr)
+        result = self.check(self.altered(good, replace={"Ants-1.2.3/licenses/harfbuzz/LICENSE.txt": b""}))               # (a text with nothing in it is none)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("harfbuzz", result.stderr)
+
+    def test_a_link_in_the_download_fails_and_is_not_followed(self):
+        good = self.download()
+        link = zipfile.ZipInfo("Ants-1.2.3/Original-Ants/INTRO.mp3")
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        result = self.check(self.altered(good, drop=("Ants-1.2.3/Original-Ants/INTRO.mp3",), add=[(link, b"../AntsRemake.exe")]))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("link", result.stderr)
+
+    def test_a_data_file_whose_first_bytes_are_not_what_its_name_says_fails(self):
+        good = self.download()
+        for member, content in (("Ants-1.2.3/Original-Ants/INTRO.mp3", PROGRAM_BYTES), ("Ants-1.2.3/Original-Ants/LibreFranklin-Medium.ttf", b"plain text"), ("Ants-1.2.3/assets/hud_art/sheet_1x.png", b"plain text"),
+                                ("Ants-1.2.3/Original-Ants/ants.chd", PROGRAM_BYTES), ("Ants-1.2.3/licenses/SDL2/LICENSE.txt", PROGRAM_BYTES)):
+            result = self.check(self.altered(good, replace={member: content}))
+            self.assertNotEqual(result.returncode, 0, member)
+            self.assertIn(member.split("/", 1)[1], result.stderr)
+
+    def test_a_program_that_changes_a_file_of_the_package_without_adding_one_fails(self):
+        result = self.check(self.download(extra='echo "one more line" >> "$here/LICENSE"'))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("wrote into the package", result.stderr)
+
+    def test_the_face_of_the_labels_may_be_the_systems_own_and_the_check_still_finds_the_data_by_the_face_of_the_numbers(self):
+        self.assertEqual(self.check(self.download()).returncode, 0)                                                      # (the stand-in loads the system's framd.ttf for its labels, as Windows has it)
 
 
 def built_game():
@@ -475,7 +717,11 @@ class ThePackagedGame(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.out = os.path.join(cls.tmp.name, "dist")
         os_name = pg.default_os()
-        result = run_tool("package", "--os", os_name, "--build-dir", os.path.join(REPO, "build"), "--out", cls.out, "--stage-only")
+        cls.licenses = []                                                                            # (the license texts that the libraries' own folders do not have: the DLLs of the Windows build lie beside the program, and nothing near them says what they are)
+        if os_name == "windows":
+            make_licenses(os.path.join(cls.tmp.name, "license-texts"), ("SDL2", "SDL2_ttf", "freetype", "harfbuzz"))
+            cls.licenses = ["--licenses", os.path.join(cls.tmp.name, "license-texts")]
+        result = run_tool("package", "--os", os_name, "--build-dir", os.path.join(REPO, "build"), "--out", cls.out, "--stage-only", *cls.licenses)
         if result.returncode != 0:
             raise AssertionError(result.stdout + result.stderr)
         cls.folder = result.stdout.strip().splitlines()[-1].split("staged: ", 1)[1]
@@ -503,8 +749,9 @@ class ThePackagedGame(unittest.TestCase):
         shot = os.path.join(self.tmp.name, "page.bmp")                                             # (a .bmp is written as it is; a .png is converted by python and Pillow when the machine has them)
         result, _ = self.start("--headless", "--screenshot", shot, "--frames", "3")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        loaded = [line.split("loaded: ", 1)[1] for line in result.stdout.splitlines() if "High-quality TrueType font loaded: " in line]
-        self.assertEqual([os.path.realpath(path) for path in loaded], [os.path.realpath(os.path.join(self.data_root, "Original-Ants", "LibreFranklin-Medium.ttf"))])
+        # (the face of the labels may be the system's own, which Windows has first; the face of the numbers is the package's file whichever face draws the labels)
+        numbers = [line.split("Numbers font: ", 1)[1].strip() for line in result.stdout.splitlines() if "[Renderer] Numbers font: " in line]
+        self.assertEqual([os.path.realpath(path) for path in numbers], [os.path.realpath(os.path.join(self.data_root, "Original-Ants", "LibreFranklin-Black.ttf"))])
         with open(shot, "rb") as f:
             picture = f.read()
         self.assertEqual(picture[:2], b"BM")
@@ -532,7 +779,7 @@ class ThePackagedGame(unittest.TestCase):
 
     def test_the_whole_download_of_this_system_passes_the_check_that_a_release_makes(self):
         out = os.path.join(self.tmp.name, "whole")
-        made = run_tool("package", "--os", pg.default_os(), "--build-dir", os.path.join(REPO, "build"), "--out", out)
+        made = run_tool("package", "--os", pg.default_os(), "--build-dir", os.path.join(REPO, "build"), "--out", out, *self.licenses)
         self.assertEqual(made.returncode, 0, made.stderr)
         archives = [n for n in os.listdir(out) if pg.PACKAGE_NAME.match(n)]
         self.assertEqual(len(archives), 1)

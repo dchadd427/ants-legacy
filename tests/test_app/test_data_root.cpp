@@ -80,7 +80,7 @@ public:
     Scratch(const Scratch&) = delete;
     Scratch& operator=(const Scratch&) = delete;
     fs::path fresh(const std::string& tag) const {                  // an empty folder of its own
-        const fs::path p = path_ / tag;
+        const fs::path p = path_ / fs::u8path(tag);                  // (the tag is UTF-8: a test names folders with letters outside ASCII)
         std::error_code ec;
         fs::remove_all(p, ec);
         fs::create_directories(p);
@@ -103,8 +103,8 @@ fs::path with_marker(const fs::path& folder) {
     return folder;
 }
 
-// The folder's name as the lookup answers it: with a closing separator
-std::string with_separator(const fs::path& folder) { return (folder / "").string(); }
+// The folder's name as the lookup answers it: UTF-8, with a closing separator
+std::string with_separator(const fs::path& folder) { return (folder / "").u8string(); }
 
 // Every file and folder under a folder, as sorted names relative to it
 std::vector<std::string> everything_under(const fs::path& folder) {
@@ -192,6 +192,28 @@ int main(int argc, char* argv[]) {
         ASSERT_EQ(find_data_root(elsewhere.string(), with_separator(nothing / "missing")), std::string());
     } TEST_END();
 
+    TEST_CASE("DR1.8 A package folder with a letter outside ASCII in its path is found when the names are UTF-8, and is used where the game can open files by narrow names") {
+        const std::string accented = std::string("Jos\xC3\xA9 Downloads");                                  // (a UTF-8 e with an acute accent: the folder of a player called Jose, as Windows spells it)
+        const fs::path pkg = with_marker(scratch().fresh(accented + "/Ants-1.2.3"));
+        const fs::path elsewhere = scratch().fresh("accent_cwd");
+        std::string unusable = "not touched";
+        const std::string root = find_data_root(elsewhere.u8string(), with_separator(pkg), &unusable);
+#if defined(_WIN32)
+        ASSERT_EQ(root, std::string());                                                                      // (the limit that data_root.hpp states: found, and not used, with its name given back)
+        ASSERT_EQ(unusable, with_separator(pkg));
+#else
+        ASSERT_EQ(root, with_separator(pkg));
+        ASSERT_TRUE(unusable.empty());
+        ASSERT_TRUE(std::ifstream((root + kDataMarker).c_str(), std::ios::binary).good());                   // (the answer opens the archive's place by a narrow name)
+#endif
+    } TEST_END();
+
+    TEST_CASE("DR1.9 A working folder with a letter outside ASCII in its name that holds the data wins, as any other") {
+        const fs::path pkg = with_marker(scratch().fresh("accent_pkg"));
+        const fs::path repo = with_marker(scratch().fresh(std::string("r\xC3\xA9po")));
+        ASSERT_EQ(find_data_root(repo.u8string(), with_separator(pkg)), std::string());
+    } TEST_END();
+
     TEST_CASE("DR2.1 A config's data paths go behind the folder, once, and every other path is left alone") {
         ApplicationConfig cfg;
         const ApplicationConfig plain{};
@@ -233,14 +255,14 @@ int main(int argc, char* argv[]) {
         cfg.lan_port = 0;
         cfg.use_data_root(find_data_root(std::string(), with_separator(pkg / "bin")));
         const std::vector<std::string> before = everything_under(pkg);
-        std::ostringstream log;                                                                      // (the renderer says which face it loaded: the package's own Libre Franklin, by the path that the config's folder made)
+        std::ostringstream log;                                                                      // (the renderer says where the numbers' face came from: the package's own Libre Franklin Black, by the path that the config's folder made; it says so whichever face draws the labels, which on Windows may be the system's Franklin Gothic)
         std::streambuf* const console = std::cout.rdbuf(log.rdbuf());
         Application app;
         const bool started = app.init(cfg);
         app.run_frame_with_delta(0.05f);
         std::cout.rdbuf(console);
         ASSERT_TRUE(started);
-        ASSERT_TRUE(log.str().find("loaded: " + with_separator(pkg) + "Original-Ants/LibreFranklin-Medium.ttf") != std::string::npos);
+        ASSERT_TRUE(log.str().find("Numbers font: " + with_separator(pkg) + "Original-Ants/LibreFranklin-Black.ttf") != std::string::npos);
         ASSERT_TRUE(everything_under(pkg) == before);                                                // (nothing is written into the package: the settings and the rejoin keys go to the per-user folder)
     } TEST_END();
 

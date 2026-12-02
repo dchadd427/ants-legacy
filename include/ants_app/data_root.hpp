@@ -21,7 +21,10 @@ std::string program_folder();
 ///   2. Else the first of these folders that holds the data: `program_dir`, and the folder above it (the download's `bin/ants` has its data in the folder above `bin`).
 ///   3. Else "": the game then fails the way it always has when the data is missing, with the path it looked for in its message.
 /// `working_folder` is where the relative paths point to ("" is the process's working folder); `program_dir` is program_folder()'s answer (a parameter, so that a test can name a
-/// package it made).
-std::string find_data_root(const std::string& working_folder, const std::string& program_dir);
+/// package it made). Both are UTF-8, as SDL gives them, and are read as UTF-8 on every system (fs::u8path), so a package folder with an accented letter in its name is found.
+/// The answer is UTF-8 too, the narrow name that the rest of the game opens files with. On Windows that holds for plain ASCII names only (the C library reads a narrow name in the system's code
+/// page and SDL in UTF-8): a folder that has the data but a letter outside ASCII in its path is not used, the answer is "", and `*unusable` (when given) gets its name, so that the caller can say where
+/// it looked. On every other system the answer is the folder, whatever its letters; `*unusable` stays empty.
+std::string find_data_root(const std::string& working_folder, const std::string& program_dir, std::string* unusable = nullptr);
 
 }  // namespace ants::app

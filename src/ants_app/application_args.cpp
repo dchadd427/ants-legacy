@@ -371,7 +371,15 @@ ApplicationConfig Application::parse_arguments(int argc, char* argv[]) {
         }
     }
 #if !defined(__EMSCRIPTEN__)
-    if (const std::string root = find_data_root({}, program_folder()); !root.empty()) cfg.use_data_root(root);        // (a package's own folder, when the working folder has no data: data_root.hpp)
+    {                                                                                          // (a package's own folder, when the working folder has no data: data_root.hpp)
+        std::string unusable;
+        if (const std::string root = find_data_root({}, program_folder(), &unusable); !root.empty()) {
+            cfg.use_data_root(root);
+        } else if (!unusable.empty() && cfg.startup_error.empty()) {
+            cfg.startup_error = "The game's data is in " + unusable + ", but a folder name with a letter outside A to Z cannot be used yet (Windows reads such a name in two ways). "
+                                "Move the whole game folder to a path with plain letters only, for example C:\\Games\\Ants, and start it there.";
+        }
+    }
 #endif
     if (!cfg.replay_path.empty() && cfg.startup_error.empty() && (cfg.net_role != ApplicationConfig::NetRole::None || !cfg.bots.empty() || cfg.alone || cfg.play_at_once)) {
         cfg.startup_error = "--replay shows a recorded match: it cannot be combined with --host, --join, --join-url, --bot, --alone or --play.";
