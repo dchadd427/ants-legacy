@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -103,6 +104,18 @@ class FormattingTests(unittest.TestCase):
         long_bullet = "A" * 2001
         with self.assertRaises(ValueError):
             mod.format_discord_message("1.2.3", [long_bullet], [])
+
+    def test_fallback_for_release_older_than_newest_eight(self):
+        entries = ["# What's new\n"]
+        for i in range(10, 0, -1):
+            entries.append(
+                "## v1.0.%d - 2026-12-%02d - Release %d\n\n"
+                "**For players:**\n- Player bullet for release %d.\n" % (i, i, i, i)
+            )
+        md = "\n".join(entries)
+        players, fixes = mod.extract_release_notes(md, "1.0.1")
+        self.assertEqual(players, ["Player bullet for release 1."])
+        self.assertEqual(fixes, [])
 
 
 class StrictSafetyFilterTests(unittest.TestCase):
@@ -247,6 +260,65 @@ class DiscordApiAndIdempotencyTests(unittest.TestCase):
         self.assertEqual(captured["ua"], "DiscordBot (https://github.com/dchadd427/ants, 1)")
         self.assertEqual(json.loads(captured["body"].decode("utf-8")), {"content": "hello"})
 
+    def test_find_whats_new_emoji_prefixed_information_category(self):
+        channels = [
+            {"id": "40", "type": 4, "name": "📋 INFORMATION"},
+            {"id": "41", "type": 0, "name": "whats-new", "parent_id": "40"},
+        ]
+        cid = mod.find_whats_new_channel("999", "tok", request_fn=lambda *a, **kw: channels)
+        self.assertEqual(cid, "41")
+
+    def test_already_posted_no_version_prefix_collision(self):
+        msgs = [
+            {"id": "1", "content": "**Ants v1.2.10 — What's New**\n\n**New & improved**\n- Ten"},
+        ]
+        self.assertFalse(mod.already_posted("22", "1.2.1", "tok", request_fn=lambda *a, **kw: msgs))
+        self.assertTrue(mod.already_posted("22", "1.2.10", "tok", request_fn=lambda *a, **kw: msgs))
+
+    def test_post_message_disables_mentions(self):
+        captured = {}
+
+        def fake_req(method, path, token, payload=None):
+            captured["method"] = method
+            captured["path"] = path
+            captured["payload"] = payload
+            return {"id": "777"}
+
+        mod.post_message("22", "hello @everyone", "tok", request_fn=fake_req)
+        self.assertEqual(captured["method"], "POST")
+        self.assertEqual(captured["path"], "/channels/22/messages")
+        self.assertEqual(
+            captured["payload"],
+            {"content": "hello @everyone", "allowed_mentions": {"parse": []}},
+        )
+
+    def test_error_redaction_and_malformed_token_and_ids(self):
+        secret_tok = "super-secret-bot-token"
+        guild_id = "123456789012345678"
+
+        def failing_opener(req, timeout=15):
+            body = io.BytesIO(
+                ("bad request for " + secret_tok + " on guild " + guild_id).encode("utf-8")
+            )
+            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, body)
+
+        with self.assertRaises(mod.WhatsNewError) as ctx:
+            mod.discord_request("GET", "/guilds/%s/channels" % guild_id, secret_tok, opener=failing_opener)
+        err_msg = str(ctx.exception)
+        self.assertNotIn(secret_tok, err_msg)
+        self.assertNotIn(guild_id, err_msg)
+        self.assertIn("<id>", err_msg)
+
+        for bad_tok in ("", "has space", "has\nnewline", "ctrl\x07char"):
+            with self.subTest(bad_tok=bad_tok):
+                with self.assertRaises(mod.WhatsNewError):
+                    mod.validate_token(bad_tok)
+
+        with self.assertRaises(mod.WhatsNewError):
+            mod.find_whats_new_channel("not-a-number", "tok", request_fn=lambda *a, **kw: [])
+        with self.assertRaises(mod.WhatsNewError):
+            mod.already_posted("../bad", "1.2.3", "tok", request_fn=lambda *a, **kw: [])
+
     def test_main_skips_when_already_posted_and_posts_with_force(self):
         with tempfile.TemporaryDirectory() as tmp:
             cl_path = os.path.join(tmp, "CHANGELOG.md")
@@ -293,6 +365,7 @@ class DiscordApiAndIdempotencyTests(unittest.TestCase):
                 self.assertEqual(rc2, 0)
                 self.assertEqual(len(posted_payloads), 1)
                 self.assertIn("**Ants v1.2.3 — What's New**", posted_payloads[0]["content"])
+                self.assertEqual(posted_payloads[0]["allowed_mentions"], {"parse": []})
 
 
 class DryRunCliTests(unittest.TestCase):

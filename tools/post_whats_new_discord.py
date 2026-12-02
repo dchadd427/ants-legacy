@@ -152,6 +152,29 @@ def version_marker(version):
     return "**Ants v%s" % version.strip().lstrip("v")
 
 
+def version_marker_re(version):
+    """Regex matching **Ants vX.Y.Z without prefix collisions (e.g. 0.24.1 vs 0.24.10)."""
+    ver = version.strip().lstrip("v")
+    return re.compile(r"\*\*Ants v" + re.escape(ver) + r"(?![0-9.])")
+
+
+def validate_token(token):
+    if not token or any(c.isspace() or ord(c) < 32 for c in token):
+        raise WhatsNewError("invalid Discord bot token format")
+
+
+def validate_snowflake(value, label):
+    if not re.fullmatch(r"\d+", str(value)):
+        raise WhatsNewError("invalid Discord %s (expected numeric ID)" % label)
+
+
+def _redact_error(text, token):
+    out = str(text)
+    if token:
+        out = out.replace(token, "<redacted>")
+    return re.sub(r"\b\d{5,}\b", "<id>", out)
+
+
 def format_discord_message(version, players, fixes):
     """Format a clean Discord markdown announcement for a release."""
     ver = version.strip().lstrip("v")
@@ -174,6 +197,7 @@ def format_discord_message(version, players, fixes):
 
 def discord_request(method, path, token, payload=None, timeout=15, opener=None):
     """Send a Discord REST API v10 request using stdlib urllib."""
+    validate_token(token)
     url = DISCORD_API + path
     headers = {
         "Authorization": "Bot " + token,
@@ -186,6 +210,7 @@ def discord_request(method, path, token, payload=None, timeout=15, opener=None):
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     send = opener if opener is not None else urllib.request.urlopen
+    safe_path = _redact_error(path, token)
     try:
         with send(req, timeout=timeout) as resp:
             body = resp.read().decode("utf-8")
@@ -193,12 +218,13 @@ def discord_request(method, path, token, payload=None, timeout=15, opener=None):
     except urllib.error.HTTPError as e:
         detail = ""
         try:
-            detail = e.read().decode("utf-8", errors="replace")[:200]
+            detail = _redact_error(e.read().decode("utf-8", errors="replace")[:200], token)
         except Exception:
             pass
-        raise WhatsNewError("Discord API %s %s failed with HTTP %d: %s" % (method, path, e.code, detail)) from None
+        raise WhatsNewError("Discord API %s %s failed with HTTP %d: %s" % (method, safe_path, e.code, detail)) from None
     except urllib.error.URLError as e:
-        raise WhatsNewError("Discord API %s %s failed: %s" % (method, path, e.reason)) from None
+        reason = _redact_error(e.reason, token)
+        raise WhatsNewError("Discord API %s %s failed: %s" % (method, safe_path, reason)) from None
 
 
 def find_whats_new_channel(
@@ -209,15 +235,17 @@ def find_whats_new_channel(
     request_fn=None,
 ):
     """Find #whats-new under the Information category in the Discord guild."""
+    validate_snowflake(guild_id, "guild ID")
     req_fn = request_fn if request_fn is not None else discord_request
     channels = req_fn("GET", "/guilds/%s/channels" % guild_id, token)
     cat_target = category_name.strip().lower()
+    cat_re = re.compile(r"(?:^|\W)" + re.escape(cat_target) + r"(?:$|\W)")
     chan_target = channel_name.strip().lower().lstrip("#")
 
     category_ids = {
         str(ch.get("id"))
         for ch in channels
-        if ch.get("type") == CATEGORY_TYPE and str(ch.get("name", "")).strip().lower() == cat_target
+        if ch.get("type") == CATEGORY_TYPE and cat_re.search(str(ch.get("name", "")).lower())
     }
     if not category_ids:
         raise ChannelNotFoundError("category %r not found in guild" % category_name)
@@ -237,16 +265,19 @@ def find_whats_new_channel(
 
 def already_posted(channel_id, version, token, limit=20, request_fn=None):
     """Return True if **Ants v{version} appears in the last `limit` messages."""
+    validate_snowflake(channel_id, "channel ID")
     req_fn = request_fn if request_fn is not None else discord_request
-    marker = version_marker(version)
+    marker_re = version_marker_re(version)
     messages = req_fn("GET", "/channels/%s/messages?limit=%d" % (channel_id, limit), token)
-    return any(marker in str(msg.get("content", "")) for msg in messages)
+    return any(marker_re.search(str(msg.get("content", ""))) for msg in messages)
 
 
 def post_message(channel_id, content, token, request_fn=None):
     """Post `content` to the Discord channel and return the created message."""
+    validate_snowflake(channel_id, "channel ID")
     req_fn = request_fn if request_fn is not None else discord_request
-    return req_fn("POST", "/channels/%s/messages" % channel_id, token, payload={"content": content})
+    payload = {"content": content, "allowed_mentions": {"parse": []}}
+    return req_fn("POST", "/channels/%s/messages" % channel_id, token, payload=payload)
 
 
 def read_default_version(version_path):
@@ -313,12 +344,16 @@ def main(argv=None):
         token = resolve_setting("", "ANTS_HUB_DISCORD_BOT_TOKEN", env_values)
         if not token:
             raise WhatsNewError("ANTS_HUB_DISCORD_BOT_TOKEN is not set")
+        validate_token(token)
 
         channel_id = resolve_setting(args.channel_id, "ANTS_HUB_DISCORD_WHATS_NEW_CHANNEL", env_values)
-        if not channel_id:
+        if channel_id:
+            validate_snowflake(channel_id, "channel ID")
+        else:
             guild_id = resolve_setting("", "ANTS_HUB_DISCORD_GUILD", env_values)
             if not guild_id:
                 raise WhatsNewError("ANTS_HUB_DISCORD_GUILD is not set (or pass --channel-id)")
+            validate_snowflake(guild_id, "guild ID")
             channel_id = find_whats_new_channel(guild_id, token)
 
         if not args.force and already_posted(channel_id, version, token):
