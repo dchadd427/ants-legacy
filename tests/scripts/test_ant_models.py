@@ -12,6 +12,7 @@ import glob
 import json
 import math
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -1099,6 +1100,14 @@ class BaseAntAndBuildPipeline(unittest.TestCase):
             self.assertNotEqual(m2["models_hash"], m1["models_hash"])
             self.assertEqual(m2["version"], "v-" + m2["build_hash"][:8])
 
+            # Dynamic viewer file discovery hashes all viewer*/compare* .html/.css/.js files present.
+            viewer_files = build_all._discover_viewer_files()
+            for fname in viewer_files:
+                self.assertTrue(fname.startswith(("viewer", "compare")))
+                self.assertTrue(fname.endswith((".html", ".css", ".js")))
+            if os.path.isfile(os.path.join(build_all.THIS_DIR, "viewer.html")):
+                self.assertIn("viewer.html", viewer_files)
+
 
 @unittest.skipUnless(HAS_PIL, "Pillow is needed")
 class OrigSpritesBundleTests(unittest.TestCase):
@@ -1178,8 +1187,8 @@ class SoftwarePreviewRenderer(unittest.TestCase):
         self.assertGreater(center_luma, edge_luma + 35.0)
 
 
-class All1998ClipsTests(unittest.TestCase):
-    """Regression coverage for all 88 1998 glTF clips, hidden FX props, and CI stdlib guards."""
+class All1998ClipsAndViewerTests(unittest.TestCase):
+    """Regression coverage for all 88 1998 glTF clips, hidden FX props, CI stdlib guards, and viewer JS."""
 
     _EXPECTED_CLIPS = {
         "worker": {
@@ -1229,7 +1238,7 @@ class All1998ClipsTests(unittest.TestCase):
             "stun_stars", "swimmer_splash_ring", "swimmer_dirt_toss", "swimmer_water_toss",
             "snorkel_water_glob", "snorkel_water_spray_a", "snorkel_water_spray_b",
         ),
-        "fire": ("stun_stars", "drown_splash", "fire_mag_glass", "fire_spark", "fire_extinguisher", "fire_foam"),
+        "fire": ("stun_stars", "drown_splash", "fire_mag_glass", "fire_sunbeam", "fire_spark", "fire_extinguisher", "fire_foam"),
     }
 
     _SCENES_CACHE = None
@@ -1337,6 +1346,56 @@ class All1998ClipsTests(unittest.TestCase):
         proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0, f"Pure-stdlib import failed:\n{proc.stderr}")
 
+    def test_extra_sprite_specs_match_viewer_actions_registry_and_js_syntax(self):
+        from tools.ant_models import orig_sprites
+
+        shared_extra_ids = {spec[0] for spec in orig_sprites.EXTRA_SHARED_SPECS}
+        class_extra_by_id = {}
+        for cls_name, specs in orig_sprites.EXTRA_CLASS_SPECS.items():
+            for spec in specs:
+                class_extra_by_id.setdefault(spec[0], []).append(cls_name)
+        all_orig_ids = set(orig_sprites.ACTIONS) | shared_extra_ids | set(class_extra_by_id.keys())
+        self.assertEqual(len(all_orig_ids), 22)
+
+        js_dir = os.path.join(REPO, "tools", "ant_models")
+        js_files = sorted(glob.glob(os.path.join(js_dir, "*.js")))
+        self.assertTrue(js_files, f"Expected viewer JS files under {js_dir}")
+
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node is not installed; skipping viewer_actions.js execution and node --check")
+
+        for js_path in js_files:
+            chk = subprocess.run([node, "--check", js_path], capture_output=True, text=True, check=False)
+            self.assertEqual(chk.returncode, 0, f"node --check failed on {os.path.basename(js_path)}:\n{chk.stderr}")
+
+        # Execute viewer_actions.js in a minimal Node sandbox to cross-check live registry behavior.
+        actions_js = os.path.join(js_dir, "viewer_actions.js")
+        probe = (
+            "const fs = require('fs'), vm = require('vm');\n"
+            "const sandbox = { window: {} };\n"
+            f"vm.runInNewContext(fs.readFileSync({actions_js!r}, 'utf8'), sandbox);\n"
+            "const reg = sandbox.window.__antActions;\n"
+            "const near = reg.nearestAvailableAngle('201', ['301', '901', '701']);\n"
+            "console.log(JSON.stringify({ actions: reg.ACTIONS, quick: reg.QUICK_ACTIONS, near }));\n"
+        )
+        run = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=False)
+        self.assertEqual(run.returncode, 0, f"viewer_actions.js execution failed:\n{run.stderr}")
+        payload = json.loads(run.stdout)
+        viewer_actions = payload["actions"]
+        viewer_ids = {a["id"] for a in viewer_actions}
+        self.assertEqual(viewer_ids, all_orig_ids)
+        self.assertEqual(payload["quick"], ["idle", "walk", "attack", "hit"])
+        self.assertIn(payload["near"]["angle"], ("301", "901"))
+        self.assertFalse(payload["near"]["exact"])
+
+        by_id = {a["id"]: a for a in viewer_actions}
+        self.assertNotIn("swimmer", by_id["drown"]["classes"])
+        for aid, classes in class_extra_by_id.items():
+            self.assertEqual(sorted(by_id[aid]["classes"]), sorted(classes), f"Class list mismatch for {aid!r}")
+        for aid in shared_extra_ids:
+            self.assertTrue(by_id[aid].get("extra"), f"Shared extra action {aid!r} must set extra=true")
+
     def test_orig_sprites_catalog_js_fallback_matches_docs_table(self):
         from pathlib import Path
         from tools.ant_models import orig_sprites
@@ -1372,7 +1431,7 @@ class All1998ClipsTests(unittest.TestCase):
                     checked += 1
         self.assertGreaterEqual(checked, 200)
 
-        # Fallback activates automatically when DEFAULT_ANIM_JSON is absent.
+        # Fallback activates automatically when DEFAULT_ANIM_JSON is absent (Docker / web_without_docker).
         missing = Path("/nonexistent_docs_chd_table4_animations.json")
         old_default = orig_sprites.DEFAULT_ANIM_JSON
         try:
@@ -1382,6 +1441,177 @@ class All1998ClipsTests(unittest.TestCase):
             self.assertEqual(loaded["agst301"]["subitems"], from_catalog["agst301"]["subitems"])
         finally:
             orig_sprites.DEFAULT_ANIM_JSON = old_default
+
+    @unittest.skipUnless(HAS_NUMPY, "numpy is needed")
+    def test_thief_idle_drives_left_right_eyes_and_viewer_loads_idle_lookout(self):
+        thief = self._build_all_six()["thief"]
+        idle_clip = next(c for c in thief.animations if c.name == "Idle")
+        by_target = {(ch.target_node, ch.path): ch for ch in idle_clip.channels}
+        for side in ("left", "right"):
+            ch = by_target.get((f"eye_ball_{side}", "rotation"))
+            self.assertIsNotNone(ch, f"Thief Idle clip must animate eye_ball_{side} rotation")
+            qys = [float(v[1]) for v in ch.values]
+            self.assertLess(min(qys), -0.30, f"Thief eye_ball_{side} must look hard left: {qys}")
+            self.assertGreater(max(qys), 0.30, f"Thief eye_ball_{side} must look hard right: {qys}")
+
+        node = shutil.which("node")
+        if node is None:
+            return
+        gltf_js = os.path.join(REPO, "tools", "ant_models", "viewer_gltf.js")
+        with tempfile.TemporaryDirectory(prefix="ants_thief_idle_") as tmpdir:
+            glb_path = os.path.join(tmpdir, "thief.glb")
+            with open(glb_path, "wb") as f:
+                f.write(gltf_writer.scene_to_glb_bytes(thief))
+            probe = (
+                "const fs = require('fs'), vm = require('vm');\n"
+                "globalThis.window = {};\n"
+                "globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });\n"
+                "const gl = new Proxy({}, { get: (_, prop) => prop === 'getParameter' ? () => 0 : () => ({}) });\n"
+                f"vm.runInThisContext(fs.readFileSync({gltf_js!r}, 'utf8'));\n"
+                f"const buf = fs.readFileSync({glb_path!r});\n"
+                "const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);\n"
+                "globalThis.window.__antGltf.parseGlb(ab, gl).then((m) => {\n"
+                "  console.log(JSON.stringify({ idle: m.idleAnims.map((a) => a.name) }));\n"
+                "});\n"
+            )
+            run = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=False)
+        self.assertEqual(run.returncode, 0, f"viewer_gltf.js parseGlb failed:\n{run.stderr}")
+        parsed = json.loads(run.stdout)
+        self.assertEqual(parsed["idle"][0], "Idle")
+        self.assertIn("IdleLookout", parsed["idle"])
+
+    @unittest.skipUnless(HAS_NUMPY, "numpy is needed")
+    def test_slim_heads_flush_gear_fire_holster_and_ability_swaps(self):
+        from tools.ant_models import ant_fire
+
+        scenes = self._build_all_six()
+        # 1. Worker & Thief heads stay well-proportioned (not overly wide).
+        for cls_name, max_ratio in (("worker", 1.06), ("thief", 1.24)):
+            cran = next(p for p in scenes[cls_name].world_parts() if p.name == "cranium")
+            b0, b1 = cran.bounds()
+            ratio = float((b1[0] - b0[0]) / (b1[1] - b0[1]))
+            self.assertLessEqual(ratio, max_ratio, f"{cls_name} cranium W/H {ratio:.3f} > {max_ratio}")
+
+        # 2. Bomber's backpack sits flush against the rear thorax (zero floating air gap).
+        bomber_wp = scenes["bomber"].world_parts()
+        b_thorax = next(p for p in bomber_wp if p.name == "thorax_core").bounds()
+        b_pack = next(p for p in bomber_wp if p.name == "pack_rucksack_body").bounds()
+        self.assertGreater(float(b_pack[1][2]), float(b_thorax[0][2]), "Bomber pack must contact rear thorax with zero air gap")
+
+        # 3. Thief's crossbody strap stays tight to thorax_core (no floating shoulder arc).
+        thief_wp = scenes["thief"].world_parts()
+        t_thorax = next(p for p in thief_wp if p.name == "thorax_core").bounds()
+        t_strap = next(p for p in thief_wp if p.name == "rogue_crossbody_strap").bounds()
+        self.assertLessEqual(float(t_strap[1][1]), float(t_thorax[1][1]) + 0.015, "Thief strap floats above thorax")
+
+        # 4. Fire Ant wears belt + side-holstered magnifying glass at rest; StartFire swaps belt glass -> hand glass + sunbeam.
+        fire = scenes["fire"]
+        self.assertIn("fire_belt", fire.nodes)
+        self.assertIn("fire_belt_mag_glass", fire.nodes)
+        sf_clip = next(c for c in fire.animations if c.name == "StartFire")
+        sf_by = {(ch.target_node, ch.path): ch for ch in sf_clip.channels}
+        belt_sc = sf_by[("fire_belt_mag_glass", "scale")].values
+        hand_sc = sf_by[("fire_mag_glass", "scale")].values
+        beam_sc = sf_by[("fire_sunbeam", "scale")].values
+        self.assertGreater(belt_sc[0][0], 0.9)
+        self.assertGreater(belt_sc[-1][0], 0.9)
+        self.assertLess(min(v[0] for v in belt_sc), 1e-3, "belt glass must hide while held during StartFire")
+        self.assertGreater(max(v[0] for v in hand_sc), 0.9, "hand glass must appear during StartFire")
+        self.assertGreater(max(v[0] for v in beam_sc), 0.9, "sunbeam must activate during StartFire")
+        # Never show BOTH holstered belt glass and hand-held glass at the same keyframe!
+        for b_v, h_v in zip(belt_sc, hand_sc):
+            self.assertFalse(b_v[0] > 0.5 and h_v[0] > 0.5, "duplicate Fire magnifying glasses visible simultaneously")
+        # hold_magnifying_glass=True omits belt-holstered copy.
+        fire_held = ant_fire.build_fire(hold_magnifying_glass=True)
+        self.assertNotIn("fire_belt_mag_glass", fire_held.nodes)
+
+        # 5. Bomber PlantBomb pulls center bomb out of pack and plants it solidly on Y = 0.0.
+        pb_clip = next(c for c in scenes["bomber"].animations if c.name == "PlantBomb")
+        pb_by = {(ch.target_node, ch.path): ch for ch in pb_clip.channels}
+        pack_sc = pb_by[("pack_bomb_center", "scale")].values
+        self.assertGreater(pack_sc[0][0], 0.9)
+        self.assertLess(min(v[0] for v in pack_sc), 1e-3, "pack_bomb_center must hide while held/planted")
+        self.assertIn(("forearm_left", "rotation"), pb_by)
+        self.assertIn(("forearm_right", "rotation"), pb_by)
+
+    @unittest.skipUnless(HAS_NUMPY, "numpy is needed")
+    def test_back_silhouette_tail_rings_burrow_dive_and_swimmer_flippers(self):
+        scenes = self._build_all_six()
+        # 1. No protruding dorsal lumps on the back/petiole; concentric tail seams stay present.
+        for cls_name, sc in scenes.items():
+            part_names = {p.name for p in sc.world_parts()}
+            for unwanted in ("dorsal_ridge", "dorsal_plate", "petiole_node"):
+                self.assertNotIn(unwanted, part_names, f"{cls_name} should not contain protruding lump {unwanted}")
+            self.assertIn("gaster_seam_0", part_names, f"{cls_name} missing gaster_seam_0")
+            self.assertIn("gaster_seam_1", part_names, f"{cls_name} missing gaster_seam_1")
+
+        # 2. Enter & Hatch keep every ant 100% full size (no shrink scale channel) and plunge below Y = 0.
+        for cls_name, sc in scenes.items():
+            for clip_name in ("Enter", "Hatch"):
+                clip = next(c for c in sc.animations if c.name == clip_name)
+                ub_scale = [ch for ch in clip.channels if ch.target_node == "upper_body" and ch.path == "scale"]
+                self.assertEqual(ub_scale, [], f"{cls_name} {clip_name} must stay full size instead of shrinking")
+                ub_t = next(ch for ch in clip.channels if ch.target_node == "upper_body" and ch.path == "translation")
+                self.assertLess(min(v[1] for v in ub_t.values), 0.0, f"{cls_name} {clip_name} must dive below Y=0")
+
+        # 3. Swimmer's 4 flippers attach directly onto individual `leg_*` nodes (never left grounded in static node).
+        swimmer = scenes["swimmer"]
+        self.assertNotIn("flippers", swimmer.nodes, "Swimmer flippers must ride on individual leg_* nodes")
+        for tag in ("mid_left", "mid_right", "rear_left", "rear_right"):
+            leg_parts = {p.name for p in swimmer.nodes[f"leg_{tag}"]}
+            self.assertIn(f"flipper_{tag}", leg_parts, f"flipper_{tag} missing from leg_{tag}")
+
+        # 4. Combat Ant's gold bandolier clears the outer thighs with zero intersection.
+        combat = scenes["combat"]
+        bm = combat.get_world_matrix("gear_bandolier")
+        bp = np.vstack([p.positions for p in combat.nodes["gear_bandolier"]])
+        bw = (bp @ bm[:3, :3].T) + bm[:3, 3]
+        for ln in ("leg_mid_left", "leg_mid_right", "leg_rear_left", "leg_rear_right"):
+            lm = combat.get_world_matrix(ln)
+            lp = np.vstack([p.positions for p in combat.nodes[ln]])
+            lw = (lp @ lm[:3, :3].T) + lm[:3, 3]
+            outer = lw[np.abs(lw[:, 0]) > 0.16]
+            near = bw[
+                (np.sign(bw[:, 0]) == np.sign(outer[0, 0]))
+                & (np.abs(bw[:, 0]) > 0.16)
+                & (bw[:, 2] >= outer[:, 2].min() - 0.02)
+                & (bw[:, 2] <= outer[:, 2].max() + 0.02)
+            ]
+            if len(near):
+                self.assertGreater(
+                    float(near[:, 1].min()),
+                    float(outer[:, 1].max()) - 0.01,
+                    f"Combat bandolier clips outer thigh of {ln}",
+                )
+
+        # 5. Thief, Bomber, and Fire stand upright matching 1998 proportions (not over-crouched).
+        for cls_name in ("thief", "bomber", "fire"):
+            tx = next(p for p in scenes[cls_name].world_parts() if p.name == "thorax_core")
+            self.assertGreaterEqual(
+                float(tx.bounds()[0][1]),
+                0.21,
+                f"{cls_name} thorax sits too low (over-crouched): {tx.bounds()[0][1]:.3f}",
+            )
+
+    def test_chd_table4_fallback_matches_docs_json_metrics(self):
+        """Docker builds omit docs/; Table-4 parsing from ants.chd must produce identical demo metrics."""
+        from tools.ant_models import export_demo_maps
+
+        docs_json = os.path.join(REPO, "docs", "chd_table4_animations.json")
+        chd_path = os.path.join(REPO, "Original-Ants", "ants.chd")
+        if not (os.path.isfile(docs_json) and os.path.isfile(chd_path)):
+            self.skipTest("docs/chd_table4_animations.json or Original-Ants/ants.chd not present")
+        with open(docs_json, encoding="utf-8") as f:
+            from_docs = json.load(f)
+        from_chd = export_demo_maps._load_t4_entries_from_chd(chd_path)
+        self.assertEqual(len(from_chd), len(from_docs))
+        for d, c in zip(from_docs, from_chd):
+            self.assertEqual(c["entry_index"], d["entry_index"])
+            self.assertEqual(c["name"], d["name"])
+            self.assertEqual(len(c["subitems"]), len(d["subitems"]))
+            for sd, sc in zip(d["subitems"], c["subitems"]):
+                self.assertEqual(sc["bounds"], sd["bounds"])
+                self.assertEqual(sc["frames"], sd["frames"])
 
 
 if __name__ == "__main__":

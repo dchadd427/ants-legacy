@@ -141,8 +141,8 @@ def _build_aviator_cup(
     z_rim_front = lens_z + 0.016
 
     r_in = bore_r
-    r_can_out = bore_r + 0.0095
-    r_rim_out = bore_r + 0.0105
+    r_can_out = bore_r + 0.0145
+    r_rim_out = bore_r + 0.0165
 
     # 1. Snug dark rubber face cushion tucking neatly onto the orbital rim.
     cushion_prof = [
@@ -256,8 +256,8 @@ def _build_goggles(
     ez = 0.5 * (eye_left[2] + eye_right[2])
 
     pitch = -0.10
-    yaw_mag = 0.11
-    mount_dx = 0.0
+    yaw_mag = 0.13
+    mount_dx = 0.004
     mount_dz = 0.001
 
     max_lid_r, max_lid_z = _measure_eyelid_sweep_in_goggle_frame(
@@ -267,9 +267,9 @@ def _build_goggles(
         goggle_yaw=yaw_mag,
         mount_offset=(mount_dx, 0.0, mount_dz),
     )
-    # Compact sleek circular diameter scaled to Bomber's narrow sleek head + long metallic cans!
-    bore_r = max(0.045, max_lid_r + 0.0042)
-    lens_z = max(0.124, max_lid_z + 0.056)
+    # Chunky wide aviator goggle barrels matching 1998 abst301/abst201/abst901 front width & projection!
+    bore_r = max(0.056, max_lid_r + 0.0060)
+    lens_z = max(0.130, max_lid_z + 0.054)
 
     for side_sign, eye_pos in ((+1.0, eye_left), (-1.0, eye_right)):
         mount = (eye_pos[0] + side_sign * mount_dx, eye_pos[1], eye_pos[2] + mount_dz)
@@ -502,144 +502,116 @@ def _build_cup_bomb(
     return parts
 
 
+def _snap_pts_to_thorax(
+    pts: List[Tuple[float, float, float]],
+    thorax_core: Optional[MeshPart],
+    center: Tuple[float, float, float],
+    offset: float = 0.0055,
+) -> List[Tuple[float, float, float]]:
+    """Ray-cast harness points onto `thorax_core` so straps hug Bomber's torso with zero gap."""
+    if thorax_core is None:
+        return pts
+    ctr = np.asarray(center, dtype=np.float64)
+    tri = thorax_core.positions.astype(np.float64)[thorax_core.indices.reshape(-1, 3)]
+    v0, e1, e2 = tri[:, 0] - ctr, tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    snapped: List[Tuple[float, float, float]] = []
+    for pt in pts:
+        v = np.asarray(pt, dtype=np.float64) - ctr
+        norm = float(np.linalg.norm(v))
+        if norm < 1e-8:
+            snapped.append(pt)
+            continue
+        d = v / norm
+        h = np.cross(d[None, :], e2)
+        a = np.einsum("ij,ij->i", e1, h)
+        ok = np.abs(a) > 1e-12
+        f = np.where(ok, 1.0 / np.where(ok, a, 1.0), 0.0)
+        u, q = f * np.einsum("ij,ij->i", -v0, h), np.cross(-v0, e1)
+        vv, t = f * (q @ d), f * np.einsum("ij,ij->i", e2, q)
+        hit = ok & (u >= -1e-6) & (vv >= -1e-6) & (u + vv <= 1.0 + 1e-6) & (t > 0.0)
+        snapped.append(tuple(float(c) for c in (ctr + d * (float(np.max(t[hit])) + offset))) if np.any(hit) else pt)
+    return snapped
+
+
 def _build_dynamite_pack(
     scene: SceneBuilder,
     back_anchor: Tuple[float, float, float],
     thorax_center: Tuple[float, float, float],
     head_back_z: float,
 ) -> None:
-    """Build Bomber's sculpted tan-leather tactical backpack physically holding 3 riveted cup-bombs."""
-    bx, by, bz = back_anchor
-    _, ty, tz = thorax_center
-    pack_y = by + 0.112
-    pack_z = min(bz - 0.068, head_back_z - 0.028)
+    """Build Bomber's tan-leather tactical backpack seated flush against his back (zero air gap)."""
+    bx, _, bz = back_anchor
+    tx, ty, tz = thorax_center
+    # Front of pack embeds ~1.8 cm into rear dorsal thorax (`z ~ -0.088`), tilted cleanly behind cranium.
+    pack_y = ty + 0.060
+    pack_z = bz - 0.022
+    pack_rx = -0.36
 
-    # 1. Compact sculpted tan/brown canvas-leather main rucksack body flush against the dorsal carapace
-    # and extending solidly rearward to physically house & cradle all 3 fuller cup-bombs (zero floating!).
-    pack_body = (
-        rounded_box(0.194, 0.192, 0.142, bevel=0.028, segs=4, name="pack_rucksack_body", material="prop_brown")
-        .rotate_xyz(rx=-0.30)
-        .translate(bx, pack_y + 0.012, pack_z - 0.052)
-    )
-    scene.add("dynamite_pack", pack_body)
+    pack_body = rounded_box(0.214, 0.184, 0.140, bevel=0.028, segs=4, name="pack_rucksack_body", material="prop_brown").rotate_xyz(rx=pack_rx).translate(bx, pack_y + 0.010, pack_z - 0.046)
+    pack_base = rounded_box(0.198, 0.048, 0.128, bevel=0.015, segs=3, name="pack_base_boot", material="gear_dark").rotate_xyz(rx=pack_rx).translate(bx, pack_y - 0.072, pack_z - 0.018)
+    rear_pouch = rounded_box(0.150, 0.100, 0.042, bevel=0.015, segs=3, name="pack_rear_pouch", material="prop_brown").rotate_xyz(rx=pack_rx).translate(bx, pack_y - 0.010, pack_z - 0.112)
+    scene.add("dynamite_pack", [pack_body, pack_base, rear_pouch])
 
-    # Reinforced dark leather lower pack base pad (keeps tidy clearance above petiole/gaster).
-    pack_base = (
-        rounded_box(0.178, 0.052, 0.130, bevel=0.016, segs=3, name="pack_base_boot", material="gear_dark")
-        .rotate_xyz(rx=-0.30)
-        .translate(bx, pack_y - 0.072, pack_z - 0.026)
-    )
-    scene.add("dynamite_pack", pack_base)
-
-    # Sculpted rear flap / ordnance pouch on the back face of the backpack with a gleaming gold buckle.
-    rear_pouch = (
-        rounded_box(0.140, 0.104, 0.044, bevel=0.016, segs=3, name="pack_rear_pouch", material="prop_brown")
-        .rotate_xyz(rx=-0.30)
-        .translate(bx, pack_y - 0.008, pack_z - 0.118)
-    )
-    scene.add("dynamite_pack", rear_pouch)
-
-    # Side canvas holster pouches on left & right flanks of the rucksack cradling the two flanking bombs.
     for side_sign, tag in ((+1.0, "left"), (-1.0, "right")):
-        side_pouch = (
-            rounded_box(0.064, 0.116, 0.086, bevel=0.017, segs=3, name=f"pack_side_pouch_{tag}", material="prop_brown")
-            .rotate_xyz(rx=-0.30, rz=-side_sign * 0.24)
-            .translate(bx + side_sign * 0.094, pack_y + 0.024, pack_z - 0.062)
-        )
+        side_pouch = rounded_box(0.066, 0.112, 0.086, bevel=0.016, segs=3, name=f"pack_side_pouch_{tag}", material="prop_brown").rotate_xyz(rx=pack_rx, rz=-side_sign * 0.24).translate(bx + side_sign * 0.104, pack_y + 0.022, pack_z - 0.056)
         scene.add("dynamite_pack", side_pouch)
 
-    # Snug shoulder straps & chest belt routed cleanly from the backpack over Bomber's petite thorax.
+    # Thorax-hugging shoulder straps & lower waist side straps anchored directly into the rucksack.
+    thorax_core = next((p for p in scene.get_node("body") if p.name == "thorax_core"), None)
     for side_sign, tag in ((+1.0, "left"), (-1.0, "right")):
-        s_pts = [
-            (side_sign * 0.058, pack_y + 0.040, pack_z + 0.014),
-            (side_sign * 0.066, ty + 0.106, tz - 0.026),
-            (side_sign * 0.064, ty + 0.094, tz + 0.048),
-            (side_sign * 0.058, ty + 0.026, tz + 0.094),
-            (side_sign * 0.054, ty - 0.026, tz + 0.086),
-        ]
-        s_strap = curved_tube(
-            s_pts,
-            (0.0095, 0.0145),
-            samples_per_seg=4,
-            radial_segs=10,
-            cap_rings=2,
-            name=f"harness_shoulder_{tag}",
-            material="gear_dark",
+        upper_pack_anchor = (side_sign * 0.054, pack_y + 0.050, pack_z - 0.012)
+        shoulder_mid = _snap_pts_to_thorax(
+            [
+                (side_sign * 0.054, ty + 0.088, tz - 0.046),
+                (side_sign * 0.058, ty + 0.092, tz + 0.016),
+                (side_sign * 0.058, ty + 0.064, tz + 0.068),
+                (side_sign * 0.054, ty + 0.020, tz + 0.086),
+                (side_sign * 0.052, ty - 0.026, tz + 0.078),
+            ],
+            thorax_core, (tx, ty, tz), offset=0.0052,
         )
-        scene.add("dynamite_pack", s_strap)
+        scene.add("dynamite_pack", curved_tube([upper_pack_anchor, *shoulder_mid], (0.0092, 0.0135), samples_per_seg=4, radial_segs=10, cap_rings=2, name=f"harness_shoulder_{tag}", material="gear_dark"))
 
-        chest_buckle = (
-            rounded_box(0.024, 0.028, 0.016, bevel=0.0045, segs=2, name=f"harness_buckle_{tag}", material="gear_gold_metal")
-            .rotate_xyz(rx=-0.16, ry=side_sign * 0.28)
-            .translate(side_sign * 0.058, ty + 0.030, tz + 0.098)
+        lower_pack_anchor = (side_sign * 0.064, pack_y - 0.050, pack_z - 0.012)
+        side_mid = _snap_pts_to_thorax(
+            [
+                (side_sign * 0.056, ty - 0.024, tz + 0.072),
+                (side_sign * 0.074, ty - 0.022, tz + 0.022),
+                (side_sign * 0.072, ty - 0.014, tz - 0.038),
+            ],
+            thorax_core, (tx, ty, tz), offset=0.0048,
         )
-        scene.add("dynamite_pack", chest_buckle)
+        scene.add("dynamite_pack", curved_tube([*side_mid, lower_pack_anchor], (0.0085, 0.0115), samples_per_seg=4, radial_segs=8, cap_rings=2, name=f"harness_side_{tag}", material="gear_dark"))
 
-    chest_belt = curved_tube(
-        [
-            (-0.072, ty - 0.020, tz + 0.052),
-            (-0.046, ty - 0.020, tz + 0.096),
-            (0.000, ty - 0.020, tz + 0.104),
-            (0.046, ty - 0.020, tz + 0.096),
-            (0.072, ty - 0.020, tz + 0.052),
-        ],
-        (0.012, 0.0085),
-        samples_per_seg=4,
-        radial_segs=8,
-        cap_rings=2,
-        name="harness_chest_belt",
-        material="gear_dark",
+        b_pt = shoulder_mid[3]
+        scene.add("dynamite_pack", rounded_box(0.022, 0.026, 0.015, bevel=0.0042, segs=2, name=f"harness_buckle_{tag}", material="gear_gold_metal").rotate_xyz(rx=-0.16, ry=side_sign * 0.28).translate(b_pt[0], b_pt[1] + 0.004, b_pt[2] + 0.005))
+
+    belt_pts = _snap_pts_to_thorax(
+        [(-0.062, ty - 0.022, tz + 0.056), (-0.038, ty - 0.022, tz + 0.084), (0.0, ty - 0.022, tz + 0.092), (0.038, ty - 0.022, tz + 0.084), (0.062, ty - 0.022, tz + 0.056)],
+        thorax_core, (tx, ty, tz), offset=0.0052,
     )
-    scene.add("dynamite_pack", chest_belt)
+    scene.add("dynamite_pack", curved_tube(belt_pts, (0.011, 0.0082), samples_per_seg=4, radial_segs=8, cap_rings=2, name="harness_chest_belt", material="gear_dark"))
 
-    # Dark leather cinch straps wrapping tightly around the 3-pocket backpack with gleaming gold buckle!
-    for strap_idx, y_off, z_off in ((0, 0.044, -0.128), (1, -0.020, -0.132)):
+    for strap_idx, y_off, z_off in ((0, 0.040, -0.120), (1, -0.022, -0.124)):
         c_pts = [
-            (-0.128, pack_y + y_off - 0.012, pack_z - 0.044),
-            (-0.106, pack_y + y_off + 0.008, pack_z + z_off + 0.024),
-            (0.000, pack_y + y_off + 0.016, pack_z + z_off),
-            (+0.106, pack_y + y_off + 0.008, pack_z + z_off + 0.024),
-            (+0.128, pack_y + y_off - 0.012, pack_z - 0.044),
+            (-0.124, pack_y + y_off - 0.012, pack_z - 0.038), (-0.104, pack_y + y_off + 0.008, pack_z + z_off + 0.024),
+            (0.0, pack_y + y_off + 0.016, pack_z + z_off), (+0.104, pack_y + y_off + 0.008, pack_z + z_off + 0.024),
+            (+0.124, pack_y + y_off - 0.012, pack_z - 0.038),
         ]
-        c_strap = curved_tube(
-            c_pts,
-            (0.015, 0.011),
-            samples_per_seg=4,
-            radial_segs=10,
-            cap_rings=2,
-            name=f"pack_cinch_strap_{strap_idx}",
-            material="gear_dark",
-        )
-        scene.add("dynamite_pack", c_strap)
+        scene.add("dynamite_pack", curved_tube(c_pts, (0.014, 0.0105), samples_per_seg=4, radial_segs=10, cap_rings=2, name=f"pack_cinch_strap_{strap_idx}", material="gear_dark"))
 
-    rack_buckle = (
-        rounded_box(0.044, 0.038, 0.020, bevel=0.006, segs=3, name="bomb_rack_buckle", material="gear_gold_metal")
-        .rotate_xyz(rx=-0.30)
-        .translate(0.0, pack_y + 0.060, pack_z - 0.136)
-    )
-    scene.add("dynamite_pack", rack_buckle)
+    scene.add("dynamite_pack", rounded_box(0.042, 0.036, 0.018, bevel=0.0055, segs=3, name="bomb_rack_buckle", material="gear_gold_metal").rotate_xyz(rx=pack_rx).translate(0.0, pack_y + 0.058, pack_z - 0.128))
 
-    # Seat 3 fuller (~1.08x) hot-magenta cup-bombs SOLIDLY INTO the 3 pockets of the tan backpack (zero floating!):
-    # center bomb seated squarely in the middle pocket + left & right flanking bombs fanned cleanly outward.
+    # Seat 3 cup-bombs into rucksack pockets (`pack_bomb_center` node lets `PlantBomb` draw center bomb!).
     pack_specs = (
-        (+22.0, -19.0, -0.094, 0.052, -0.074, 0.088, -0.036),
-        (0.0, -23.0, 0.000, 0.086, -0.094, 0.091, 0.000),
-        (-22.0, -19.0, +0.094, 0.052, -0.074, 0.088, +0.036),
+        (+25.0, -24.0, -0.106, 0.042, -0.070, 0.088, -0.036, "dynamite_pack"),
+        (0.0, -27.0, 0.000, 0.068, -0.090, 0.090, 0.000, "pack_bomb_center"),
+        (-25.0, -24.0, +0.106, 0.042, -0.070, 0.088, +0.036, "dynamite_pack"),
     )
-    for idx, (rz_deg, rx_deg, ox, oy, oz, cup_h, fuse_dx) in enumerate(pack_specs):
-        holster = (
-            cylinder(0.50 * cup_h, 0.46 * cup_h, 0.048, radial_segs=16, bevel=0.006, axis="y", name=f"pack_holster_{idx}", material="gear_dark")
-            .rotate_xyz(rx=rx_deg, rz=rz_deg, degrees=True)
-            .translate(bx + ox, pack_y + oy, pack_z + oz)
-        )
-        scene.add("dynamite_pack", holster)
-
+    for idx, (rz_deg, rx_deg, ox, oy, oz, cup_h, fuse_dx, target_node) in enumerate(pack_specs):
+        scene.add("dynamite_pack", cylinder(0.50 * cup_h, 0.46 * cup_h, 0.046, radial_segs=16, bevel=0.006, axis="y", name=f"pack_holster_{idx}", material="gear_dark").rotate_xyz(rx=rx_deg, rz=rz_deg, degrees=True).translate(bx + ox, pack_y + oy, pack_z + oz))
         for part in _build_cup_bomb(f"pack_bomb_{idx}", cup_h, fuse_dx, lit=True, rivet_count=10):
-            placed = (
-                part.rotate_xyz(rx=rx_deg, rz=rz_deg, degrees=True)
-                .translate(bx + ox, pack_y + oy, pack_z + oz)
-            )
-            scene.add("dynamite_pack", placed)
+            scene.add(target_node, part.rotate_xyz(rx=rx_deg, rz=rz_deg, degrees=True).translate(bx + ox, pack_y + oy, pack_z + oz))
 
 
 def _add_bomber_idle(scene: SceneBuilder) -> AnimationClip:
@@ -960,10 +932,10 @@ def _scale_bomber_head_and_tall_antennae(
     scene: SceneBuilder,
     anchors: dict,
     *,
-    head_scale_x: float = 0.64,
-    head_scale_y: float = 0.77,
-    head_scale_z: float = 0.79,
-    eye_inward_dx: float = 0.002,
+    head_scale_x: float = 0.88,
+    head_scale_y: float = 0.82,
+    head_scale_z: float = 0.84,
+    eye_inward_dx: float = -0.006,
 ) -> Tuple[
     Tuple[float, float, float],
     Tuple[float, float, float],
@@ -971,10 +943,10 @@ def _scale_bomber_head_and_tall_antennae(
     Tuple[float, float, float],
     float,
 ]:
-    """Sculpt Bomber's sleek narrow vertical-oval cranium (`sx=0.64, sy=0.77, sz=0.79`) with flush antennae.
+    """Sculpt Bomber's chunky broad 1998 cranium (`sx=0.88, sy=0.82, sz=0.84`) with compact flush antennae.
 
-    Matches `abst301`/`abst901`/`abst701`: sleek narrow head fitting snugly above the two closely-set
-    yellow goggles (NOT wide horizontally), softly-domed top crown, spherical eyes & tucked eyelids
+    Matches `abst301`/`abst201`/`abst901`/`abst701`: broad rounded head matching the wide yellow aviator
+    goggles from the front (not pinched skinny), softly-domed top crown, spherical eyes & tucked eyelids
     (zero blink=0 forehead/temple protrusion), and compact antennae seated flush on the crown.
     """
     hc = anchors["head_center"]
@@ -985,13 +957,13 @@ def _scale_bomber_head_and_tall_antennae(
         if head_xf is not None
         else anchors["neck_center"]
     )
-    # Anchor scaling near the neck base so Bomber's sleek narrow head stays seated flush on neck_joint.
+    # Anchor scaling near the neck base so Bomber's head stays seated flush on neck_joint.
     piv = (hc[0], hc[1] - 0.125, hc[2])
     p_hg = (piv[0] - neck_pivot[0], piv[1] - neck_pivot[1], piv[2] - neck_pivot[2])
     sx = float(head_scale_x)
     sy = float(head_scale_y)
     sz = float(head_scale_z)
-    s_uni = float(head_scale_x)
+    s_uni = float(min(head_scale_x, head_scale_y))
 
     def _scale_pt_aniso(pt: Tuple[float, float, float]) -> Tuple[float, float, float]:
         return (
@@ -1105,17 +1077,17 @@ def _scale_bomber_head_and_tall_antennae(
         )
         by = surf_y - 0.002
         base_p = (bx, by, bz)
-        # Slightly shorter (~-16%) small-to-thick flared antennae matching ORIG abst301/201/901/701.
-        h_boost = 0.012 if side > 0 else -0.008
-        z_extra = -0.007 if side > 0 else +0.005
+        # Compact small-to-thick flared antennae matching 1998 abst301/201/901/701 proportions (not overly tall!).
+        h_boost = 0.010 if side > 0 else -0.006
+        z_extra = -0.006 if side > 0 else +0.004
         pts = [
             (bx - side * 0.003, by - 0.018, bz + 0.003),
             base_p,
-            (bx + side * 0.012, by + 0.078 + 0.35 * h_boost, bz - 0.014 + 0.3 * z_extra),
-            (bx + side * 0.024, by + 0.144 + 0.70 * h_boost, bz - 0.040 + 0.6 * z_extra),
-            (bx + side * 0.034, by + 0.190 + 0.90 * h_boost, bz - 0.075 + 0.85 * z_extra),
-            (bx + side * 0.041, by + 0.210 + h_boost, bz - 0.107 + z_extra),
-            (bx + side * 0.044, by + 0.207 + 0.95 * h_boost, bz - 0.130 + 1.05 * z_extra),
+            (bx + side * 0.014, by + 0.062 + 0.35 * h_boost, bz - 0.012 + 0.3 * z_extra),
+            (bx + side * 0.026, by + 0.114 + 0.70 * h_boost, bz - 0.036 + 0.6 * z_extra),
+            (bx + side * 0.036, by + 0.148 + 0.90 * h_boost, bz - 0.066 + 0.85 * z_extra),
+            (bx + side * 0.042, by + 0.164 + h_boost, bz - 0.094 + z_extra),
+            (bx + side * 0.045, by + 0.160 + 0.95 * h_boost, bz - 0.116 + 1.05 * z_extra),
         ]
         stalk = swept_tube(
             pts,
@@ -1144,111 +1116,82 @@ def _scale_bomber_head_and_tall_antennae(
 
 
 def _bomber_arm_pose(side: int, crouch: float) -> List[Tuple[float, float, float]]:
-    """Build lifted, forward-reaching athletic Bomber arm curve clearing every leg cleanly (abst901)."""
+    """Build broader, forward-reaching athletic Bomber arm curve clearing every leg cleanly (abst301/abst901)."""
     s = 1.0 if side >= 0 else -1.0
     dy_s = 0.010 if side >= 0 else -0.008
     dz_s = 0.010 if side >= 0 else -0.008
     return [
-        (s * 0.074, 0.456 - crouch, 0.014),
-        (s * 0.138, 0.422 - crouch + 0.5 * dy_s, 0.038 + 0.4 * dz_s),
-        (s * 0.110, 0.404 - crouch + 0.8 * dy_s, 0.144 + 0.8 * dz_s),
-        (s * 0.088, 0.400 - crouch + dy_s, 0.190 + dz_s),
+        (s * 0.086, 0.456 - crouch, 0.014),
+        (s * 0.158, 0.422 - crouch + 0.5 * dy_s, 0.038 + 0.4 * dz_s),
+        (s * 0.130, 0.404 - crouch + 0.8 * dy_s, 0.144 + 0.8 * dz_s),
+        (s * 0.106, 0.400 - crouch + dy_s, 0.190 + dz_s),
     ]
 
 
-def _oriented_joint_armor(
-    center: np.ndarray,
-    prev_pt: np.ndarray,
-    next_pt: np.ndarray,
-    radii: Tuple[float, float, float],
-    push: float,
-    *,
-    name: str,
-    material: str,
-) -> MeshPart:
-    """Build a flared exoskeleton joint condyle/collar shell oriented along the exterior bend bisector."""
-    v1 = center - prev_pt
-    v1 /= max(1e-8, float(np.linalg.norm(v1)))
-    v2 = center - next_pt
-    v2 /= max(1e-8, float(np.linalg.norm(v2)))
-    bis = v1 + v2
-    if float(np.linalg.norm(bis)) < 1e-4:
-        bis = np.array([0.0, 0.0, 1.0], dtype=np.float64)
-    bis /= max(1e-8, float(np.linalg.norm(bis)))
-    hy = np.cross(v1, v2)
-    if float(np.linalg.norm(hy)) < 1e-4:
-        hy = np.array([1.0, 0.0, 0.0], dtype=np.float64)
-    hy /= max(1e-8, float(np.linalg.norm(hy)))
-    hx = np.cross(hy, bis)
-    hx /= max(1e-8, float(np.linalg.norm(hx)))
-    hy = np.cross(bis, hx)
-    mat = np.eye(4, dtype=np.float64)
-    mat[:3, 0], mat[:3, 1], mat[:3, 2] = hx, hy, bis
-    mat[:3, 3] = center + push * bis
-    return superellipsoid(
-        radii[0], radii[1], radii[2], e1=0.62, e2=0.66, u_segs=14, v_segs=10, name=name, material=material
-    ).transform(mat)
-
-
 def _rebuild_bomber_legs(scene: SceneBuilder, crouch: float) -> None:
-    """Rebuild Bomber's 4 legs as segmented body-colored (`chitin_team`) exoskeleton insect legs.
+    """Rebuild Bomber's 4 legs as continuous, streamlined, ball-free body-colored (`chitin_team`) insect legs.
 
-    Sculpts pinched hip/knee/ankle joints, muscular spindle femurs, flared armored knee condyles and
-    ankle collars, tapered angular tibias, and 2-segment pointed claw tarsi grounded on Y = 0.0 while
-    preserving Bomber's narrow upright stance and zero leg-vs-leg / arm-vs-leg phasing.
+    Sweeps a single smooth tapered exoskeleton curve per leg (zero protruding coxa/knee/ankle balls or
+    pinched bead segments) while preserving Bomber's narrow upright stance and ground planting at Y = 0.0.
     """
     c = float(crouch)
     leg_mat = "chitin_team"
     radii = [
-        (0.027, 0.031), (0.017, 0.019), (0.029, 0.035), (0.034, 0.042), (0.027, 0.033), (0.022, 0.026),
-        (0.0155, 0.018), (0.022, 0.027), (0.024, 0.030), (0.019, 0.024),
-        (0.0135, 0.0155), (0.0185, 0.021), (0.0125, 0.0135), (0.0175, 0.0165), (0.0145, 0.0135), (0.0068, 0.0062),
+        (0.0255, 0.0280),
+        (0.0290, 0.0330),
+        (0.0325, 0.0375),
+        (0.0275, 0.0310),
+        (0.0260, 0.0290),
+        (0.0245, 0.0270),
+        (0.0230, 0.0252),
+        (0.0205, 0.0222),
+        (0.0195, 0.0210),
+        (0.0185, 0.0196),
+        (0.0195, 0.0175),
+        (0.0178, 0.0156),
+        (0.0086, 0.0078),
     ]
     lift = np.array([0.0, 1.0, 0.0], dtype=np.float64)
     specs = (
-        ("mid_left", +1, 0.062, 0.326 - c, +0.044, (0.122, 0.214, +0.146), (0.118, 0.104, +0.076), (0.114, 0.0, +0.138), +0.15, +0.038),
-        ("mid_right", -1, 0.062, 0.326 - c, +0.044, (0.118, 0.218, +0.140), (0.114, 0.106, +0.072), (0.110, 0.0, +0.132), -0.14, +0.038),
-        ("rear_left", +1, 0.060, 0.302 - c, -0.062, (0.132, 0.194, -0.040), (0.128, 0.094, -0.132), (0.122, 0.0, -0.068), +0.20, -0.058),
-        ("rear_right", -1, 0.060, 0.302 - c, -0.062, (0.128, 0.198, -0.046), (0.124, 0.096, -0.138), (0.118, 0.0, -0.074), -0.18, -0.058),
+        ("mid_left", +1, 0.072, 0.320 - c, +0.042, (0.146, 0.252, +0.128), (0.138, 0.138, +0.056), (0.132, 0.0, +0.114), +0.15, +0.036),
+        ("mid_right", -1, 0.072, 0.320 - c, +0.042, (0.142, 0.256, +0.122), (0.134, 0.140, +0.052), (0.128, 0.0, +0.108), -0.14, +0.036),
+        ("rear_left", +1, 0.070, 0.298 - c, -0.062, (0.156, 0.244, -0.044), (0.148, 0.128, -0.132), (0.140, 0.0, -0.058), +0.20, -0.058),
+        ("rear_right", -1, 0.070, 0.298 - c, -0.062, (0.152, 0.248, -0.050), (0.144, 0.130, -0.138), (0.136, 0.0, -0.064), -0.18, -0.058),
     )
     for label, side, hx, hy, hz, knee, ankle, foot, foot_yaw, root_z in specs:
         s = 1.0 if side >= 0 else -1.0
-        p_root = np.array([s * 0.044, hy + 0.006, root_z], dtype=np.float64)
+        p_root = np.array([s * 0.034, hy + 0.006, root_z], dtype=np.float64)
         p_hip = np.array([s * hx, hy, hz], dtype=np.float64)
         p_knee = np.array([s * knee[0], knee[1], knee[2]], dtype=np.float64)
         p_ankle = np.array([s * ankle[0], ankle[1], ankle[2]], dtype=np.float64)
         p_foot = np.array([s * foot[0], 0.0, foot[2]], dtype=np.float64)
         fwd = np.array([math.sin(foot_yaw), 0.0, math.cos(foot_yaw)], dtype=np.float64)
 
-        femur_lo = 0.76 * p_hip + 0.24 * p_knee + np.array([s * 0.002, 0.007, 0.003])
-        femur_mid = 0.46 * p_hip + 0.54 * p_knee + np.array([s * 0.004, 0.015, 0.006])
-        femur_hi = 0.22 * p_hip + 0.78 * p_knee + np.array([s * 0.002, 0.007, 0.004])
-        pre_knee = 0.08 * p_hip + 0.92 * p_knee + np.array([s * 0.001, 0.002, 0.002])
-        post_knee = 0.90 * p_knee + 0.10 * p_ankle + np.array([s * 0.002, -0.002, 0.003])
-        tibia_mid = 0.54 * p_knee + 0.46 * p_ankle + np.array([s * 0.004, 0.001, -0.004])
-        pre_ankle = 0.16 * p_knee + 0.84 * p_ankle + np.array([s * 0.002, 0.003, -0.005])
-        tarsus_1 = 0.70 * p_ankle + 0.30 * (p_foot + 0.020 * lift) + np.array([0.0, -0.004, -0.002])
-        tarsus_joint = 0.36 * p_ankle + 0.64 * (p_foot + 0.017 * lift)
-        tarsus_heel = p_foot + 0.0165 * lift - 0.005 * fwd
-        tarsus_ball = p_foot + 0.0135 * lift + 0.018 * fwd
-        tarsus_tip = p_foot + 0.0075 * lift + 0.044 * fwd
+        femur_mid = 0.50 * p_hip + 0.50 * p_knee + np.array([s * 0.002, 0.006, 0.003])
+        pre_knee = 0.16 * p_hip + 0.84 * p_knee + np.array([s * 0.001, 0.002, 0.001])
+        post_knee = 0.86 * p_knee + 0.14 * p_ankle
+        tibia_mid = 0.48 * p_knee + 0.52 * p_ankle + np.array([s * 0.001, 0.001, -0.002])
+        pre_ankle = 0.14 * p_knee + 0.86 * p_ankle
+        tarsus_heel = p_foot + 0.0150 * lift - 0.006 * fwd
+        tarsus_mid = 0.50 * p_ankle + 0.50 * tarsus_heel
+        tarsus_ball = p_foot + 0.0130 * lift + 0.019 * fwd
+        tarsus_tip = p_foot + 0.0062 * lift + 0.046 * fwd
 
         leg_tube = curved_tube(
             [
-                p_root, p_hip, femur_lo, femur_mid, femur_hi, pre_knee,
-                p_knee, post_knee, tibia_mid, pre_ankle,
-                p_ankle, tarsus_1, tarsus_joint, tarsus_heel, tarsus_ball, tarsus_tip,
+                p_root, p_hip, femur_mid, pre_knee,
+                p_knee,
+                post_knee, tibia_mid, pre_ankle,
+                p_ankle,
+                tarsus_mid, tarsus_heel, tarsus_ball, tarsus_tip,
             ],
             radii,
-            samples_per_seg=3,
-            radial_segs=10,
+            samples_per_seg=4,
+            radial_segs=14,
             cap_rings=3,
             name=f"leg_{label}",
             material=leg_mat,
         )
-        coxa = ellipsoid(0.023, 0.023, 0.023, u_segs=12, v_segs=8, name=f"leg_coxa_{label}", material=leg_mat).translate(*p_hip)
-        kneecap = _oriented_joint_armor(p_knee, femur_hi, post_knee, (0.021, 0.019, 0.026), 0.005, name=f"leg_kneecap_{label}", material=leg_mat)
-        ankle_cap = _oriented_joint_armor(p_ankle, pre_ankle, tarsus_1, (0.017, 0.015, 0.021), 0.004, name=f"leg_anklecap_{label}", material=leg_mat)
 
         def _ground_sole(pos: np.ndarray) -> np.ndarray:
             p = pos.copy()
@@ -1258,17 +1201,14 @@ def _rebuild_bomber_legs(scene: SceneBuilder, crouch: float) -> None:
         ball = p_foot + 0.018 * fwd
         pivot = (float(ball[0]), 0.0, float(ball[2]))
         node = f"leg_{label}"
-        scene.nodes[node] = [
-            part.deform(_ground_sole).translate(-pivot[0], 0.0, -pivot[2])
-            for part in (leg_tube, coxa, kneecap, ankle_cap)
-        ]
+        scene.nodes[node] = [leg_tube.deform(_ground_sole).translate(-pivot[0], 0.0, -pivot[2])]
         scene.set_node_parent(node, "legs")
         scene.set_node_transform(node, translation=pivot)
 
 
 def build_bomber(blink: float = 0.0) -> SceneBuilder:
-    """Build the sculpted 3D Bomber Ant SceneBuilder with compact upright stance, goggles, Blink, and 1.70s Idle."""
-    bomber_crouch = 0.095
+    """Build the sculpted 3D Bomber Ant SceneBuilder with upright 1998 stance, goggles, Blink, and 1.70s Idle."""
+    bomber_crouch = 0.022
     scene, anchors = build_base_ant(
         scene_name="ant_bomber",
         include_antennae=True,
@@ -1291,12 +1231,19 @@ def build_bomber(blink: float = 0.0) -> SceneBuilder:
         blink=blink,
     )
     _rebuild_bomber_legs(scene, bomber_crouch)
+    # Broaden Bomber's thorax slightly in X (`1.16x`) so his chest & waist match 1998 abst301 sturdiness!
+    if "body" in scene.nodes:
+        tcx, tcy, tcz = anchors["thorax_center"]
+        scene.nodes["body"] = [
+            p.translate(-tcx, -tcy, -tcz).scale(1.16, 1.0, 1.04).translate(tcx, tcy, tcz)
+            for p in scene.nodes["body"]
+        ]
     head_c, head_r, eye_l, eye_r, head_back_z = _scale_bomber_head_and_tall_antennae(
         scene,
         anchors,
-        head_scale_x=0.64,
-        head_scale_y=0.77,
-        head_scale_z=0.79,
+        head_scale_x=0.88,
+        head_scale_y=0.82,
+        head_scale_z=0.84,
     )
     _build_goggles(
         scene,
@@ -1314,10 +1261,11 @@ def build_bomber(blink: float = 0.0) -> SceneBuilder:
     if head_xf is not None:
         scene.set_node_transform("goggles", translation=head_xf.translation)
     scene.attach_world_node("dynamite_pack", "upper_body", preserve_world_pose=False)
+    scene.attach_world_node("pack_bomb_center", "upper_body", preserve_world_pose=False)
     _add_bomber_idle(scene)
     _add_bomber_attack(scene)
-    # Uniform similarity scale so Bomber lands cleanly at ~0.86-0.88 total height with smaller head & narrow stance.
-    scene.scale_all(1.072)
+    # Uniform similarity scale matching 1998 `abst901` (`0.96x` Worker height) with upright stance.
+    scene.scale_all(1.012)
     add_bomber_hit_animation(scene)
     add_bomber_abilities(scene)
     return scene

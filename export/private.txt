@@ -142,6 +142,7 @@ tests/scripts/stack_command.py
 tests/scripts/submissions_server_check.py
 tests/scripts/test_ai_skills.py
 tests/scripts/test_ant_models.py
+tests/scripts/test_audio_remaster.py
 tests/scripts/test_bot_names_blocklist.py
 tests/scripts/test_ants_server.sh
 tests/scripts/test_changelog_to_html.py
