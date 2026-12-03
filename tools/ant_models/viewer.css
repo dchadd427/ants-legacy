@@ -1232,7 +1232,11 @@ summary:focus-visible,
   .toggle-thumb,
   .panel-chevron,
   .compare-card,
-  .drop-overlay {
+  .drop-overlay,
+  .dl-zip-trigger,
+  .dl-zip-caret,
+  .dl-zip-item,
+  .card-glb-dl {
     transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease, opacity 160ms ease;
   }
 }
@@ -1250,6 +1254,10 @@ summary:focus-visible,
   .inspector-action-btn,
   .card-focus-btn,
   .solo-btn,
+  .dl-zip-trigger,
+  .dl-zip-item,
+  .card-glb-dl,
+  a.solo-btn.card-glb-dl,
   select.action-select {
     min-inline-size: 44px;
     min-block-size: 44px;
@@ -1275,6 +1283,10 @@ summary:focus-visible,
 @media (max-width: 1180px) {
   .app-topbar {
     flex-wrap: wrap;
+  }
+
+  .topbar-right {
+    margin-inline-start: auto;
   }
 
   .topbar-toolbar {
@@ -1452,7 +1464,6 @@ summary:focus-visible,
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
-  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .dl-zip-trigger::-webkit-details-marker {
@@ -1462,7 +1473,6 @@ summary:focus-visible,
 .dl-zip-caret {
   font-size: 10px;
   opacity: 0.9;
-  transition: transform 140ms ease;
 }
 
 .dl-zip-menu[open] .dl-zip-caret {
@@ -1474,7 +1484,8 @@ summary:focus-visible,
   inset-block-start: calc(100% + 6px);
   inset-inline-end: 0;
   z-index: 40;
-  min-inline-size: 248px;
+  min-inline-size: min(248px, calc(100vw - 16px));
+  max-inline-size: calc(100vw - 16px);
   padding: 5px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
@@ -1493,7 +1504,6 @@ summary:focus-visible,
   border-radius: var(--radius-sm);
   color: var(--ink-primary);
   text-decoration: none;
-  transition: background-color 100ms ease;
 }
 
 .dl-zip-item-title {
@@ -1543,7 +1553,6 @@ summary:focus-visible,
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 a.inspector-action-btn,

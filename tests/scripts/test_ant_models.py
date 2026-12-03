@@ -1666,11 +1666,16 @@ class All1998ClipsAndViewerTests(unittest.TestCase):
                         self.assertEqual(info.compress_type, zipfile.ZIP_DEFLATED)
                     self.assertIn("glTF 2.0", zf.read("README.txt").decode("utf-8"))
 
-            # Missing .glb fails cleanly in both API and CLI.
+            # Empty (0-byte) or missing .glb fails cleanly in both API and CLI.
+            (dir1 / "worker.glb").write_bytes(b"")
+            with self.assertRaises(FileNotFoundError):
+                package_models.package_models(dir1)
             (dir1 / "worker.glb").unlink()
             with self.assertRaises(FileNotFoundError):
                 package_models.package_models(dir1)
-            self.assertNotEqual(package_models.main(["--models-dir", str(dir1), "--quiet"]), 0)
+            import contextlib, io
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertNotEqual(package_models.main(["--models-dir", str(dir1), "--quiet"]), 0)
 
 
 if __name__ == "__main__":

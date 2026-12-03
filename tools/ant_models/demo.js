@@ -1365,10 +1365,20 @@
   });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    for (const menu of document.querySelectorAll("details.dl-zip-menu[open]")) {
+    const openMenus = document.querySelectorAll("details.dl-zip-menu[open]");
+    if (!openMenus.length) return;
+    for (const menu of openMenus) {
+      const hadFocus = menu.contains(document.activeElement);
       menu.open = false;
+      if (hadFocus) {
+        const summary = menu.querySelector("summary");
+        if (summary) summary.focus();
+      }
     }
-  });
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+  }, true);
 
   syncUi();
   activateMap(state.mapId, true);

@@ -1169,7 +1169,6 @@
       dl.download = `${cls}.glb`;
       dl.title = `Download ${ANT_LABELS[cls] || cls} .GLB`;
       dl.textContent = "\u2193 .GLB";
-      dl.addEventListener("click", (e) => e.stopPropagation());
       foot.append(meta, dl);
       card.appendChild(foot);
     }
@@ -1190,10 +1189,20 @@
     });
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      for (const menu of document.querySelectorAll("details.dl-zip-menu[open]")) {
+      const openMenus = document.querySelectorAll("details.dl-zip-menu[open]");
+      if (!openMenus.length) return;
+      for (const menu of openMenus) {
+        const hadFocus = menu.contains(document.activeElement);
         menu.open = false;
+        if (hadFocus) {
+          const summary = menu.querySelector("summary");
+          if (summary) summary.focus();
+        }
       }
-    });
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    }, true);
 
     btnBackAll.addEventListener("click", () => selectAnt("all"));
     btnSoloReset.addEventListener("click", () => {

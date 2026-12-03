@@ -418,3 +418,10 @@
   font-family: var(--font-sans);
   font-size: 12px;
 }
+
+@media (pointer: coarse) {
+  a.solo-btn.card-glb-dl {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
