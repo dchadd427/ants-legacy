@@ -444,7 +444,7 @@ void RaidTask::step(TaskContext& c) {
             if (held) c.ledger.release(a.id, id());
             continue;
         }
-        if (!launching_ || (v.game_mode() == sim::GameMode::HighestScore && v.mine().size() <= 2 && tactics_.memory.last_loss() != 0 && !tactics_.gone && !tactics_.no_work)) {     // no raid is wanted now (or too few ants left after losses to risk a raid): the thief is the economy's again
+        if (!launching_ || (tactics_.plan.score_discipline && v.game_mode() == sim::GameMode::HighestScore && v.mine().size() <= 2 && tactics_.memory.last_loss() != 0 && !tactics_.gone && !tactics_.no_work)) {     // no raid is wanted now (or too few ants left after losses to risk a raid): the thief is the economy's again
             if (held) c.ledger.release(a.id, id());
             waiting_.erase(a.id);
             continue;
@@ -792,7 +792,7 @@ void RushTask::step(TaskContext& c) {
     const uint64_t since = last_look_ != 0 && now > last_look_ ? now - last_look_ : 0;
     last_look_ = now;
     if (active_) rush_ticks_ += since;
-    if (!plan.rush || !v.has_grid() || tactics_.guard_stance || v.mine().size() <= tactics_.reserve_of(v)) {
+    if (!plan.rush || !v.has_grid() || tactics_.guard_stance || (plan.score_discipline && v.mine().size() <= tactics_.reserve_of(v))) {
         disband(c, now);
         return;
     }
@@ -851,7 +851,7 @@ void RushTask::step(TaskContext& c) {
         }
         for (const AntView* a : cands) own.add(a->hp, blow_damage(a->type));
         const Strength theirs = hill_defenders(*foe_hill, static_cast<uint8_t>(st.leader));
-        if (theirs.n > 0 && own.value() * 100u < theirs.value() * 80u) {
+        if (plan.score_discipline && theirs.n > 0 && own.value() * 100u < theirs.value() * 80u) {
             paused_until_ = now + kRushPauseTicks;
             return;
         }
@@ -895,7 +895,7 @@ void RushTask::step(TaskContext& c) {
             if (a != nullptr) own.add(a->hp, blow_damage(a->type));
         }
         const Strength theirs = hill_defenders(hill, static_cast<uint8_t>(target_));
-        if (theirs.n > 0 && own.value() * 100u < theirs.value() * 60u) {
+        if (plan.score_discipline && theirs.n > 0 && own.value() * 100u < theirs.value() * 60u) {
             disband(c, now);
             return;
         }

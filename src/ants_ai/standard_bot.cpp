@@ -288,13 +288,13 @@ void StandardBot::think(const BotView& view, Orders& orders) {
         for (const sim::Command& refused : refusals_.filter(view, orders)) on_command(refused, Fate::Filtered, now);        // (the click that was refused before: the tasks are told, as for one that the controller refuses)
     }
     if (!tactics_.gate_map && !tactics_.field_map) detour_.apply(view, plan, profile_, orders);        // the last look: the walk round a bomb of another team (BombDetour)
-    {
+    if (plan.score_discipline) {
         std::vector<Intent>& intents = orders.edit();
         std::vector<Intent> kept;
         kept.reserve(intents.size());
         for (Intent& in : intents) {
             const sim::TileCoord tile{in.command.tile_x, in.command.tile_y};
-            bool drop = !in.pickup && in.chain == 0 && sim::is_group_order(in.command.type) && view.powerup_at(tile) != nullptr;
+            bool drop = !in.pickup && in.chain == 0 && (in.command.type == sim::CommandType::GroupMove || in.command.type == sim::CommandType::GroupAttack) && view.powerup_at(tile) != nullptr;
             if (!drop && in.chain == 0 && in.command.type == sim::CommandType::GroupSpecial) {
                 for (const AntView& a : view.mine()) {
                     if (a.tile == tile) {

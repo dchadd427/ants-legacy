@@ -371,6 +371,13 @@ void without_idle_batch(LevelPlan& p) noexcept {
     p.idle_jobs = false;
 }
 
+void without_score_batch(LevelPlan& p) noexcept {
+    p.score_discipline = false;
+    p.thief_guard_unwalled = false;
+    if (p.assault_odds_percent == 95) p.assault_odds_percent = 60;
+    p.fire_defence_hold = 1800;
+}
+
 void without_unstick_batch(LevelPlan& p) noexcept {
     p.plugs = false;
     p.refusal_memory = false;

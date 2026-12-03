@@ -520,6 +520,7 @@ struct LevelPlan {
     uint32_t raid_recheck_black{300};    // ... a hill that was called off for walls, bombs, a box that shows too little or a missing walk is not chosen again for this long (the walls last 3,600 ticks, a bomb stays); an ant on the raid tile is gone in seconds and costs no wait
     bool thief_guard{false};             // an enemy Thief on its way to the own hole, standing at it or walking home with loot is met by the nearest free fighters (ThiefGuardTask)
     bool thief_guard_unwalled{false};    // ... conditional guard: active only when the hill's fire walls are down or no live wall-keeper Fire Ant exists (zero economy tax while walls are intact)
+    bool score_discipline{true};         // Highest-Score discipline batch: conservative offence odds/refill/pause, odds-gated fire defence, low-ant economy protection, and pre-controller click guard
     int32_t thief_guard_radius{14};      // ... a Thief this close to the own raid tile (Chebyshev) counts, when it comes nearer or stands
     uint32_t thief_guard_force{2};       // ... the strikers sent to it, at most (Combat Ants first): they wait on the column east of the hole and go at a Thief that stands
     uint32_t thief_guard_block{3};       // ... the blockers: one ant on each tile in front of the hole that the walls and bombs leave open shuts the hole (a raid order ends in "Can't go there.") while the Thief is near
@@ -574,6 +575,8 @@ void without_kill_batch(LevelPlan& plan) noexcept;
 void without_thief_batch(LevelPlan& plan) noexcept;
 /// The idle batch off (docs/BOT_IDLE.md): the bot as it was before it. For `bot_arena --tune idlebatch=0` and the tests whose subject is an older rule
 void without_idle_batch(LevelPlan& plan) noexcept;
+/// The Highest-Score discipline batch off: for pinned history fixtures and older whole-match tests
+void without_score_batch(LevelPlan& plan) noexcept;
 /// The unstick batch off (docs/BOT_UNSTUCK.md): no plug task, no refusal memory, no rescue of a walled-in Thief: the bot as it was before it. For `bot_arena --tune unstick=0` and
 /// the tests whose subject is an older rule
 void without_unstick_batch(LevelPlan& plan) noexcept;

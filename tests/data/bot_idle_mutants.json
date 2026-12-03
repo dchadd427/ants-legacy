@@ -67,8 +67,8 @@
     {
       "id": "answer_rule_off_ignored",
       "file": "src/ants_ai/thief_guard.cpp",
-      "old": "if (!(plan.thief_guard || plan.thief_answer) || !v.has_grid()",
-      "new": "if (!v.has_grid()",
+      "old": "if (!(plan.thief_guard || plan.thief_answer || unwalled_guard)) {",
+      "new": "if (false) {",
       "build": "test_ai",
       "test": "timeout 900 env ANTS_TEST_FILTER='AI58.3 ' ./build/tests/test_ai/test_ai",
       "expect": "AI58.3"
