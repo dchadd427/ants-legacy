@@ -607,7 +607,7 @@ void run_thief_tests() {
         ASSERT_EQ(rc.second, 0u);
     } TEST_END();
 
-    TEST_CASE("AI53.8 Conditional Unwalled Thief Guard: Hard Activates ThiefGuardTask When Fire Walls Are Down And No Live Wall-Keeper Exists, With Zero Tax While A Keeper Or Walls Stand")
+    TEST_CASE("AI53.9 Conditional Unwalled Thief Guard: Hard Activates ThiefGuardTask When Fire Walls Are Down And No Live Wall-Keeper Exists, With Zero Tax While A Keeper Or Walls Stand")
     {
         sim::SimulationEngine probe;
         empty_field(probe, 79);

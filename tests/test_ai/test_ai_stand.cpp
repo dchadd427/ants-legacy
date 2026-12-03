@@ -893,7 +893,7 @@ void run_stand_tests() {
         }
     } TEST_END();
 
-    TEST_CASE("AI25.10 Rush Discipline: RushTask Respects Reserve And Does Not Suicide Into Stronger Defenders Near The Target Hill")
+    TEST_CASE("AI25.11 Rush Discipline: RushTask Respects Reserve And Does Not Suicide Into Stronger Defenders Near The Target Hill")
     {
         LevelPlan plan = plan_for(Level::Hard);
         plan.raider_hunt = false;

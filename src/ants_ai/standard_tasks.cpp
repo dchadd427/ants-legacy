@@ -262,7 +262,7 @@ void FightTask::start_fire_defence(TaskContext& c) {
                 if (a.tile.chebyshev_dist(e.tile) > (ring_target && plan.fire_draft && a.type == sim::AntType::Combat ? plan.fire_draft_far : kFireHuntReach)) continue;
                 if (plan.reach_fights && !fire_striker && !walk_reaches(c.map, c.seat, a.tile, e.tile)) continue;
                 const TaskId owner = c.ledger.owner(a.id);
-                if (owner != kNoTask && owner != id() && c.ledger.rank(owner) >= 3 && !(fire_striker && c.ledger.rank(owner) < c.ledger.rank(id()))) continue;
+                if (owner != kNoTask && c.ledger.rank(owner) >= 3 && !(fire_striker && c.ledger.rank(owner) < c.ledger.rank(id()))) continue;
                 near_fire.push_back(&a);
             }
             std::stable_sort(near_fire.begin(), near_fire.end(), [&](const AntView* x, const AntView* y) {
@@ -481,7 +481,7 @@ void FightTask::start_offence(TaskContext& c) {
                 const uint32_t odds = !eg ? assault_odds : wipe ? plan.gone_wipe_odds_percent : plan.gone_odds_percent;      // (with the food gone a fight pays only when it is won: the odds are asked for, a wipe-out is worth less of them)
                 bool has_non_combat = false;
                 for (const AntView* a : near) {
-                    if (a->type == sim::AntType::Worker || a->type == sim::AntType::Bomber || a->type == sim::AntType::Thief) has_non_combat = true;
+                    if (a->type != sim::AntType::Combat) has_non_combat = true;
                 }
                 const uint32_t eff_odds = (!eg && has_non_combat) ? std::max<uint32_t>(odds, 100u) : odds;
                 if (own.value() * 100u >= theirs.value() * eff_odds) {
@@ -496,7 +496,7 @@ void FightTask::start_offence(TaskContext& c) {
                         best_hunt = false;
                         best_vicinity = false;
                         best_assault = true;
-                        best_odds = odds;
+                        best_odds = eff_odds;
                     }
                 }
             }

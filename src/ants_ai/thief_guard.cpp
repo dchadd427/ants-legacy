@@ -54,6 +54,14 @@ bool fighter_ok(const BotView& v, const AntLedger& ledger, TaskId mine, const An
     return owner == kNoTask || owner == mine || ledger.rank(owner) <= 2;
 }
 
+bool has_live_keeper(const BotView& v, const Tactics& t) noexcept {
+    if (t.wall_keeper != 0) return true;
+    for (const AntView& a : v.mine()) {
+        if (a.type == sim::AntType::Fire && a.hp >= 3) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 sim::TileCoord ThiefGuardTask::post_of(const HillInfo& hill, size_t n) noexcept {
@@ -148,7 +156,7 @@ void ThiefGuardTask::top_up(TaskContext& c, Meet& meet, const AntView& thief, co
         int32_t d;
     };
     std::vector<Cand> cands;
-    const bool unwalled_guard = plan.thief_guard_unwalled && open_east_tiles(grid, hill) > 0 && tactics_.wall_keeper == 0 && !tactics_.island_play && v.score() >= 50;
+    const bool unwalled_guard = plan.thief_guard_unwalled && open_east_tiles(grid, hill) > 0 && !has_live_keeper(v, tactics_) && !tactics_.island_play && v.score() >= 50;
     const bool idle_only = !(plan.thief_guard || unwalled_guard);
     for (const AntView& a : v.mine()) {
         if (!fighter_ok(v, c.ledger, id(), a, idle_only) || c.ledger.owner(a.id) == id()) continue;
@@ -269,7 +277,7 @@ void ThiefGuardTask::step(TaskContext& c) {
     }
     const sim::Grid& grid = v.grid();
     const bool gate_closed = open_east_tiles(grid, hill) == 0;
-    const bool unwalled_guard = plan.thief_guard_unwalled && !gate_closed && tactics_.wall_keeper == 0 && !tactics_.island_play && v.score() >= 50;
+    const bool unwalled_guard = plan.thief_guard_unwalled && !gate_closed && !has_live_keeper(v, tactics_) && !tactics_.island_play && v.score() >= 50;
     if (!(plan.thief_guard || plan.thief_answer || unwalled_guard)) {
         if (!meets_.empty()) release_all(c);
         return;
