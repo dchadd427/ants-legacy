@@ -59,8 +59,16 @@ class RealTableServerSuites(unittest.TestCase):
 class PythonRunnerTables(unittest.TestCase):
     """The tables of costs_private.py, as run_python_tests.py has them."""
 
-    def test_the_two_long_mutation_classes_are_the_sharded_ones(self):
-        self.assertEqual(sorted(rpt.SHARDS), ["test_web_home_chat.TheChecksAreNotVacuous", "test_web_home_games.TheChecksAreNotVacuous"])      # (test_run_python_tests.py checks what a sharded class must be)
+    def test_the_long_mutation_classes_are_the_sharded_ones(self):
+        self.assertEqual(sorted(rpt.SHARDS), [
+            "test_web_admin.TheChecksAreNotVacuous",
+            "test_web_home_chat.TheChecksAreNotVacuous",
+            "test_web_home_games.TheChecksAreNotVacuous",
+            "test_web_home_mod.TheChecksAreNotVacuous",
+            "test_web_home_players.TheChecksAreNotVacuous",
+            "test_web_mapmaker.TheCodeRuns",
+            "test_web_mapmaker.TheGroundAndTheSprites",
+        ])      # (test_run_python_tests.py checks what a sharded class must be)
 
     def test_many_page_tests_stay_off_the_macos_job(self):
         self.assertGreaterEqual(len(rpt.LINUX_ONLY), 10)

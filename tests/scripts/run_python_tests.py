@@ -4,7 +4,7 @@
 usage: run_python_tests.py [--dir DIR] [--jobs N] [--list] [--shard K/N] [--skip-linux-only] [--only GLOB[,GLOB...]] [--breaks-since BASE]
 
 The result is that of `python3 -m unittest discover -s tests/scripts -p 'test_*.py'`: every test runs and the exit status is 1 when any failed. What differs is the time: every
-test CLASS of every test_*.py file runs in a process of its own, N at a time (N = the number of cores, at most 8), so that the slowest class and not the sum of all of them
+test CLASS of every test_*.py file runs in a process of its own, N at a time (N = the number of cores, at most 12), so that the slowest class and not the sum of all of them
 decides (the long ones, listed in COSTS, start first). The output is a line for each class, in the order of the files, the full output of the classes that failed, and a total. The classes share nothing (each makes its
 folders under its own temporary folder), which is what lets them run together. A file without a class that has tests runs as a whole (an import error then shows up).
 
@@ -35,7 +35,7 @@ import time
 # order of the run starts the longest first, so that the last one to start is a short one and a runner with three cores does not begin a class of two minutes when the others are nearly done
 # (the output stays in the order of the files); --shard shares the groups between its slices by the same numbers. A name that is not a class here is refused by test_run_python_tests.
 COSTS = {
-    "test_web_mapmaker.TheGroundAndTheSprites": 194, "test_web_mapmaker.TheCodeRuns": 89, "test_web_map_files.ThePagesOwnCode": 84, "test_web_mapmaker_play.ThePlayChecks": 57,
+    "test_web_mapmaker.TheGroundAndTheSprites": 390, "test_web_mapmaker.TheCodeRuns": 175, "test_web_map_files.ThePagesOwnCode": 84, "test_web_mapmaker_play.ThePlayChecks": 57,
     "test_run_tests.SuiteLimit": 45, "test_web_replay_open.TheChecksAreNotVacuous": 43, "test_bot_names.TheMutants": 35, "test_web_mapmaker.ThePage": 22, "test_run_tests.ParallelResources": 16,
     "test_web_game_menu.TheMutants": 14, "test_web_player_name.TheChecksAreNotVacuous": 14, "test_map_atlas.TheAtlas": 11, "test_web_shapes.TheMutantsOfTheTable": 11,
     "test_hygiene.RealRepository": 8, "test_package_game.ThePackagedGame": 8, "test_mutate_tool.WithABuildStep": 7, "test_ci_light.Decision": 6, "test_community_maps.TheList": 6, "test_mutate_tool.Project": 6,
@@ -44,9 +44,11 @@ COSTS = {
 
 # The mutation classes that run as several units (the groups of this table, `NAME[K/N]`, K from 1): each unit gets the environment variable SHARD_ENV, "K/N", and the class (through
 # tests/scripts/mutant_shard.py) tries every N-th mutant of its list from the K-th on, in the same order as the whole list, so that the units together try exactly the mutants of the list, each
-# once, and a plain `python3 -m unittest` of the class (no variable) tries all of them. The cost of a unit is its class's cost in COSTS divided by N (rounded up). A unit is a class of the
-# page tests that LINUX_ONLY names, as the class is (the names there and in COSTS are the class's, without the brackets).
-SHARDS = {}
+# once, and a plain `python3 -m unittest` of the class (no variable) tries all of them. The cost of a unit is its class's cost in COSTS divided by N (rounded up).
+SHARDS = {
+    "test_web_mapmaker.TheGroundAndTheSprites": 6,
+    "test_web_mapmaker.TheCodeRuns": 4,
+}
 SHARD_ENV = "ANTS_MUTANT_SHARD"
 
 # The groups that the macOS job leaves to Linux (--skip-linux-only): page tests only. They run the JavaScript of the site's pages with node against the files of the checkout (or build the map
@@ -201,7 +203,7 @@ def annotations(results):
 def main(argv):
     parser = argparse.ArgumentParser(description="Runs the python tests of tests/scripts side by side (see the top of this file).")
     parser.add_argument("--dir", default=os.path.dirname(os.path.abspath(__file__)), help="the folder of the test_*.py files (default: this script's folder)")
-    parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 4, 8), help="how many classes at a time (default: the number of cores, at most 8)")
+    parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 4, 12), help="how many classes at a time (default: the number of cores, at most 12)")
     parser.add_argument("--list", action="store_true", help="print what would run (one class or file per line) and exit")
     parser.add_argument("--shard", metavar="K/N", help="run only slice K of N (K from 1) of the groups: the slices take about the same time and together they are every group")
     parser.add_argument("--skip-linux-only", action="store_true", help="leave out the groups of LINUX_ONLY (the page tests that the macOS job leaves to Linux)")

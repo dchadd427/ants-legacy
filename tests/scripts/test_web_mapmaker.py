@@ -33,6 +33,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mutant_shard  # noqa: E402
 from private_files import needs, present  # noqa: E402
 FRONT = os.path.join(REPO, "web", "front")
 CHECK = os.path.join(REPO, "tests", "scripts", "web_mapmaker_check.js")
@@ -253,7 +254,7 @@ class TheCodeRuns(unittest.TestCase):
             "a drag from the dimmed page into the dialog closes it": ("hit = down && e.target === node; down = false; });", "hit = down; down = false; });"),
             "a drag from inside the dialog to the dimmed page closes it": ("hit = down && e.target === node; down = false; });", "hit = e.target === node; down = false; });"),
         }
-        for what, (old, new) in mutants.items():
+        for what, (old, new) in mutant_shard.from_environment(list(mutants.items())):
             with self.subTest(what):
                 text = read("web", "front", "mapmaker_dialog.js")
                 self.assertEqual(text.count(old), 1, "the text that this mutant changes is not in mapmaker_dialog.js exactly once: %s" % old)
@@ -304,7 +305,7 @@ class TheCodeRuns(unittest.TestCase):
             "a map that comes with no description shown with empty quotes": ("mapmaker_props.js", "props.description ? '\\u201c' + props.description + '\\u201d' : 'No description'", "'\\u201c' + props.description + '\\u201d'"),
             "a dialog whose box of lines is not in the Tab trap": ("mapmaker_dialog.js", "textarea:not([disabled]), ", ""),
         }
-        for what, (name, old, new) in mutants.items():
+        for what, (name, old, new) in mutant_shard.from_environment(list(mutants.items())):
             with self.subTest(what):
                 text = read("web", "front", name)
                 self.assertEqual(text.count(old), 1, "the text that this mutant changes is not in %s exactly once: %s" % (name, old))
@@ -405,7 +406,7 @@ class TheCodeRuns(unittest.TestCase):
             "a New map that asks the core for a Classic map": ("mapmaker_app.js", "if (!f.ok || f.kind !== 'extended' || MapSizes", "if (!f.ok || MapSizes"),
             "a New map that asks the core for a file that does not read": ("mapmaker_app.js", "if (!f.ok || f.kind !== 'extended' || MapSizes", "if (f.kind !== 'extended' || MapSizes"),
         }
-        for what, (name, old, new) in mutants.items():
+        for what, (name, old, new) in mutant_shard.from_environment(list(mutants.items())):
             with self.subTest(what):
                 text = read("web", "front", name)
                 self.assertEqual(text.count(old), 1, "the text that this mutant changes is not in %s exactly once: %s" % (name, old))
@@ -434,7 +435,7 @@ class TheCodeRuns(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))
@@ -613,7 +614,7 @@ class TheCodeRuns(unittest.TestCase):
             "a lift that leaves the names of the pieces that the stroke replaced": ("mapmaker_tools.js", "edges.strokeEnd(env.file, ground, current);", "void 0;"),
             "a stroke that gives no ring to water": ("mapmaker_tools.js", "edges.strokeStep(env.file, rect, ground, state.ground, current)", "edges.strokeStep(env.file, rect, ground, 485, current)"),
         }
-        for what, (name, old, new) in mutants.items():
+        for what, (name, old, new) in mutant_shard.from_environment(list(mutants.items())):
             with self.subTest(what):
                 text = read("web", "front", name)
                 self.assertEqual(text.count(old), 1, "the text that this mutant changes is not in %s exactly once: %s" % (name, old))
@@ -661,7 +662,7 @@ class TheCodeRuns(unittest.TestCase):
             "a solid bit that row 0 loses": ("mapmaker_edit.js", "if (!on && idx < f.columns) return;", "void 0;"),
             "a solid bit that takes the other flags with it": ("mapmaker_edit.js", "on ? (was | 1) : (was & ~1)", "on ? 1 : 0"),
         }
-        for what, (name, old, new) in mutants.items():
+        for what, (name, old, new) in mutant_shard.from_environment(list(mutants.items())):
             with self.subTest(what):
                 text = read("web", "front", name)
                 self.assertEqual(text.count(old), 1, "the text that this mutant changes is not in %s exactly once: %s" % (name, old))
@@ -711,7 +712,7 @@ class TheCodeRuns(unittest.TestCase):
             "a clump's ants put that touch the pile list": ("mapmaker_blocks.js", "{ rel: lay.b1.length, removed: new Uint8Array(0), inserted: bytes }", "{ rel: lay.b1.length + 2, removed: new Uint8Array(0), inserted: bytes }"),
             "an undo that gives back every byte but the lists": ("mapmaker_edit.js", "self.file = hooks.rebase(spliceAt(self.file.bytes, at, out.length, into));", "void 0;"),
         }
-        for what, (name, old, new) in mutants.items():
+        for what, (name, old, new) in mutant_shard.from_environment(list(mutants.items())):
             with self.subTest(what):
                 text = read("web", "front", name)
                 self.assertEqual(text.count(old), 1, "the text that this mutant changes is not in %s exactly once: %s" % (name, old))
@@ -763,7 +764,7 @@ class TheCodeRuns(unittest.TestCase):
             "a download named like a Windows device": ("mapmaker_file.js", "clean = '_' + clean;", "void 0;"),
             "a meter that cannot show the Extended limit": ("mapmaker_sizes.js", "side: Math.floor(Math.sqrt(e.cells))", "side: 512"),
         }
-        for what, (name, old, new) in mutants.items():
+        for what, (name, old, new) in mutant_shard.from_environment(list(mutants.items())):
             with self.subTest(what):
                 text = read("web", "front", name)
                 self.assertEqual(text.count(old), 1, "the text that this mutant changes is not in %s exactly once: %s" % (name, old))
@@ -1336,7 +1337,7 @@ class TheGroundAndTheSprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))
@@ -1361,7 +1362,7 @@ class TheGroundAndTheSprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))
@@ -1405,7 +1406,7 @@ class TheGroundAndTheSprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))
@@ -1435,7 +1436,7 @@ class TheGroundAndTheSprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))
@@ -1461,7 +1462,7 @@ class TheGroundAndTheSprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))
@@ -1502,7 +1503,7 @@ class TheGroundAndTheSprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))
@@ -1532,7 +1533,7 @@ class TheGroundAndTheSprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))
@@ -1560,7 +1561,7 @@ class TheGroundAndTheSprites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ALL_SCRIPTS:
                 shutil.copy(os.path.join(FRONT, name), os.path.join(tmp, name))
-            for m in spec["mutants"]:
+            for m in mutant_shard.from_environment(spec["mutants"]):
                 with self.subTest(m["id"]):
                     name = os.path.basename(m["file"])
                     text = read(*m["file"].split("/"))

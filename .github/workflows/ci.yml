@@ -54,8 +54,8 @@ defaults:
 jobs:
   # Every test of the tree, once. ./run_tests.sh is the table of every suite (the test programs, the tool self-tests and the sweep of Community-Maps, the E2E runner, the start script's suite, the server's
   # script suites and checks, the python tests of every file, the version check and the lists of the export), so a test that is added to the table is run here without a change of this file
-  # (tests/scripts/test_ci_workflow_private.py holds the table to every test that CMake registers). Four suites at a time (as the legs of the older layout ran ctest on the runner), and
-  # the python tests alone (--alone 5.2: they run eight processes side by side, and the suites that wait for a clock must not wait for a busy machine).
+  # (tests/scripts/test_ci_workflow_private.py holds the table to every test that CMake registers). Eight suites at a time, and
+  # the python tests alone (--alone 5.2: they run up to twelve processes side by side, and the suites that wait for a clock must not wait for a busy machine).
   tests:
     name: Tests
     runs-on: [self-hosted, linux, ants-ci]
@@ -119,7 +119,7 @@ jobs:
           ANTS_REQUIRE_PILLOW: "1"
           ANTS_REQUIRE_FILTER_REPO: "1"
           ANTS_BREAKS_SINCE: ${{ github.event.pull_request.base.sha }}
-        run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log
+        run: ./run_tests.sh --jobs 8 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log
 
       - name: Keep the logs of a failed run
         if: ${{ failure() }}
