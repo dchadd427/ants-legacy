@@ -39,6 +39,8 @@ Work that is not released yet is written in the same template under a heading th
 - Added desktop release packaging and the public release workflow for downloadable builds.
 - Added a helper (`tools/post_whats_new_discord.py`) to post player-visible release notes to Discord `#whats-new`.
 
+**Details:** [commits](https://github.com/dchadd427/ants-server/compare/5f86cdde...d3d0dad1)
+
 ## v0.24.1 - 2026-12-02 - Computer players stand around less
 
 **For players:**
