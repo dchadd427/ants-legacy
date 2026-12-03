@@ -54,6 +54,14 @@ bool fighter_ok(const BotView& v, const AntLedger& ledger, TaskId mine, const An
     return owner == kNoTask || owner == mine || ledger.rank(owner) <= 2;
 }
 
+bool has_live_keeper(const BotView& v, const Tactics& t) noexcept {
+    if (t.wall_keeper != 0) return true;
+    for (const AntView& a : v.mine()) {
+        if (a.type == sim::AntType::Fire && a.hp >= 3) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 sim::TileCoord ThiefGuardTask::post_of(const HillInfo& hill, size_t n) noexcept {
@@ -148,8 +156,10 @@ void ThiefGuardTask::top_up(TaskContext& c, Meet& meet, const AntView& thief, co
         int32_t d;
     };
     std::vector<Cand> cands;
+    const bool unwalled_guard = plan.thief_guard_unwalled && open_east_tiles(grid, hill) > 0 && !has_live_keeper(v, tactics_) && !tactics_.island_play && v.score() >= 50;
+    const bool idle_only = !(plan.thief_guard || unwalled_guard);
     for (const AntView& a : v.mine()) {
-        if (!fighter_ok(v, c.ledger, id(), a, !plan.thief_guard) || c.ledger.owner(a.id) == id()) continue;
+        if (!fighter_ok(v, c.ledger, id(), a, idle_only) || c.ledger.owner(a.id) == id()) continue;
         const int32_t d = a.tile.chebyshev_dist(centre);
         if (d > static_cast<int32_t>(plan.thief_guard_reach)) continue;
         if (!walk_reaches(c.map, c.seat, a.tile, centre)) continue;
@@ -261,12 +271,17 @@ void ThiefGuardTask::step(TaskContext& c) {
     const uint64_t now = v.tick();
     const LevelPlan& plan = tactics_.plan;
     const HillInfo& hill = c.map.hill(c.seat);
-    if (!(plan.thief_guard || plan.thief_answer) || !v.has_grid() || !hill.present || tactics_.guard_stance) {
+    if (!v.has_grid() || !hill.present || tactics_.guard_stance) {
         if (!meets_.empty()) release_all(c);
         return;
     }
     const sim::Grid& grid = v.grid();
     const bool gate_closed = open_east_tiles(grid, hill) == 0;
+    const bool unwalled_guard = plan.thief_guard_unwalled && !gate_closed && !has_live_keeper(v, tactics_) && !tactics_.island_play && v.score() >= 50;
+    if (!(plan.thief_guard || plan.thief_answer || unwalled_guard)) {
+        if (!meets_.empty()) release_all(c);
+        return;
+    }
     for (auto it = rest_.begin(); it != rest_.end();) it = it->second <= now ? rest_.erase(it) : std::next(it);
     // the meetings in hand: the Thief is still a target, or was a moment ago
     for (auto it = meets_.begin(); it != meets_.end();) {

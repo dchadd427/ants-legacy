@@ -108,6 +108,8 @@ private:
         uint64_t last_hurt{0};               // the last look at which the target had lost hit points
         uint8_t seen_hp{0};                  // the target's hit points at the last look
         std::map<uint32_t, Defender> defenders;
+        uint32_t losses{0};                  // own ants lost in this fight without killing the target (stops 1-by-1 feeding on offence)
+        bool had_defenders{false};           // at least one own ant joined this fight
         bool dead_end{false};                // the reach guard took an attack of this fight out (no walk takes the ants to the target): the fight ends and the target is left alone, as for a refused attack
     };
 

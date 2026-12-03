@@ -892,4 +892,45 @@ void run_stand_tests() {
             }
         }
     } TEST_END();
+
+    TEST_CASE("AI25.11 Rush Discipline: RushTask Respects Reserve And Does Not Suicide Into Stronger Defenders Near The Target Hill")
+    {
+        LevelPlan plan = plan_for(Level::Hard);
+        plan.raider_hunt = false;
+        plan.sabotage = false;
+        plan.assault = false;
+        plan.war_bombers = plan.war_fires = plan.mine_per_pile = plan.mine_gate = 0;
+        plan.rush_after = 100;
+        plan.rush_workers = true;
+        {   // (a) Overwhelming enemy defenders near target hill (5 Combat Ants vs 4 own Workers): rush is refused
+            sim::SimulationEngine sim;
+            empty_field(sim, 260);
+            for (int i = 0; i < 4; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{8 + i, 12});
+            for (int i = 0; i < 5; ++i) sim.spawn_unit(1, sim::AntType::Combat, TileCoord{kFightHills[1].x + i % 3, kFightHills[1].y - 4 - i / 3});
+            sim.set_player_score(0, 100);
+            sim.set_player_score(1, 900);
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(plan), 4, 4);
+            rig.run(300);
+            ASSERT_EQ(rig.as<StandardBot>().rush().rushes_started(), 0u);
+        }
+        {   // (b) Reserve guard: active rush disbands as soon as own ant count drops to reserve_of(v)
+            sim::SimulationEngine sim;
+            empty_field(sim, 261);
+            add_pile(sim, 50, 50, 10, 50);                                                                  // (with reachable food on the map, reserve_of is fight_reserve = 2, and ants are still empty-handed at tick 120)
+            std::vector<uint32_t> mine;
+            for (int i = 0; i < 5; ++i) mine.push_back(sim.spawn_unit(0, sim::AntType::Combat, TileCoord{8 + i, 12}));
+            sim.spawn_unit(1, sim::AntType::Worker, TileCoord{kFightHills[1].x + 1, kFightHills[1].y - 4});
+            sim.set_player_score(0, 100);
+            sim.set_player_score(1, 900);
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(plan), 4, 4);
+            rig.run(120);
+            ASSERT_TRUE(rig.as<StandardBot>().rush().active());
+            // Drop down to 2 ants (<= fight_reserve)
+            sim.kill_unit(mine[0]);
+            sim.kill_unit(mine[1]);
+            sim.kill_unit(mine[2]);
+            rig.run(20);
+            ASSERT_FALSE(rig.as<StandardBot>().rush().active());
+        }
+    } TEST_END();
 }

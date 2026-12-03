@@ -981,7 +981,7 @@ void run_contest_tests() {
                 ASSERT_EQ(extinguish_orders(rig) >= 1u, hold == 200u);
                 for (const auto& e : rig.proposed) ASSERT_TRUE(!(e.second.type == CommandType::GroupSpecial && e.second.tile_x == ring[0].x && e.second.tile_y == ring[0].y));
             }
-            ASSERT_EQ(plan_for(Level::Hard).fire_defence_hold, 1800u);
+            ASSERT_EQ(plan_for(Level::Hard).fire_defence_hold, 500u);
         }
         {   // (e2) the hold starts again with every fire on the ring: the walls burn out (the ring is dark for a while), are lit again with the Fire Ant still on its tile, and wait for it for
             //      plan.fire_defence_hold ticks again (a clock that was never reset would be over at once)
@@ -1320,6 +1320,28 @@ void run_contest_tests() {
                 ASSERT_TRUE(rig.as<StandardBot>().fight().fights_started() >= 1u);
                 ASSERT_EQ(rig.as<StandardBot>().fight().defenders_of(enemy).size(), last_minute ? 4u : 3u);
             }
+        }
+    } TEST_END();
+
+    TEST_CASE("AI20.10 Fire-Defence Odds Gate: An Enemy Fire Ant Backed By Stronger Escorts Near The Ring Does Not Bait Fighters Into A Losing Trap")
+    {
+        for (const bool trap : {false, true}) {
+            sim::SimulationEngine sim;
+            empty_field(sim, 98);
+            const MapInfo map(sim);
+            const std::array<TileCoord, 8> ring = SabotageTask::ring_of(map.hill(0));
+            for (int i = 0; i < 3; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{9 + i, 12});
+            sim.grid_mut().place_firewall(static_cast<uint32_t>(ring[0].x), static_cast<uint32_t>(ring[0].y), 1);
+            sim.spawn_unit(1, sim::AntType::Fire, TileCoord{14, 12});
+            if (trap) {
+                for (int i = 0; i < 3; ++i) sim.spawn_unit(1, sim::AntType::Combat, TileCoord{15, 11 + i});
+            }
+            LevelPlan p = plan_for(Level::Hard);
+            p.assault = false;
+            p.raider_hunt = false;
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+            rig.run(40);
+            ASSERT_EQ(rig.as<StandardBot>().fight().fire_hunts() >= 1u, !trap);
         }
     } TEST_END();
 }

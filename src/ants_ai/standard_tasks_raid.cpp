@@ -444,7 +444,7 @@ void RaidTask::step(TaskContext& c) {
             if (held) c.ledger.release(a.id, id());
             continue;
         }
-        if (!launching_) {                                                              // no raid is wanted now (the pressure fell): the thief is the economy's again
+        if (!launching_ || (tactics_.plan.score_discipline && v.game_mode() == sim::GameMode::HighestScore && v.mine().size() <= 2 && tactics_.memory.last_loss() != 0 && !tactics_.gone && !tactics_.no_work)) {     // no raid is wanted now (or too few ants left after losses to risk a raid): the thief is the economy's again
             if (held) c.ledger.release(a.id, id());
             waiting_.erase(a.id);
             continue;
@@ -792,7 +792,7 @@ void RushTask::step(TaskContext& c) {
     const uint64_t since = last_look_ != 0 && now > last_look_ ? now - last_look_ : 0;
     last_look_ = now;
     if (active_) rush_ticks_ += since;
-    if (!plan.rush || !v.has_grid() || tactics_.guard_stance) {
+    if (!plan.rush || !v.has_grid() || tactics_.guard_stance || (plan.score_discipline && v.mine().size() <= tactics_.reserve_of(v))) {
         disband(c, now);
         return;
     }
@@ -832,8 +832,29 @@ void RushTask::step(TaskContext& c) {
         if (owner != kNoTask && (c.ledger.rank(owner) == 3 || c.ledger.rank(owner) >= c.ledger.rank(id()))) continue;       // a pick-up, a raid, the sabotage, the islands; a fight (the ledger gives nothing to a task of the same rank)
         cands.push_back(&a);
     }
+    const auto hill_defenders = [&](const HillInfo& foe, uint8_t leader_seat) {
+        const uint8_t friend_seat = v.rows()[leader_seat].ally;
+        Strength theirs;
+        for (const AntView& e : v.others()) {
+            if (e.team != leader_seat && e.team != friend_seat) continue;
+            if (!attackable(v, e) || e.holding || e.tile.chebyshev_dist(foe.queue) > kRushRadius) continue;
+            theirs.add(e.hp, blow_damage(e.type));
+        }
+        return theirs;
+    };
     if (!active_) {
         if (force_.size() + cands.size() < kRushMinForce) return;
+        Strength own;
+        for (const auto& m : force_) {
+            const AntView* a = find_ant(v.mine(), m.first);
+            if (a != nullptr) own.add(a->hp, blow_damage(a->type));
+        }
+        for (const AntView* a : cands) own.add(a->hp, blow_damage(a->type));
+        const Strength theirs = hill_defenders(*foe_hill, static_cast<uint8_t>(st.leader));
+        if (plan.score_discipline && theirs.n > 0 && own.value() * 100u < theirs.value() * 80u) {
+            paused_until_ = now + kRushPauseTicks;
+            return;
+        }
         const sim::TileCoord rally = rally_tile(c, static_cast<uint8_t>(st.leader));
         if (rally.x < 0) {                                                            // no walk joins the two hills (an island): the ants would stand at the water
             paused_until_ = now + kRushPauseTicks;
@@ -866,6 +887,18 @@ void RushTask::step(TaskContext& c) {
             if (a != nullptr && (rally_.x < 0 || a->tile.chebyshev_dist(rally_) <= kRallyRadius)) ++there;
         }
         if (rally_.x < 0 || there * 10u >= force_.size() * 7u || now > started_ + kGatherTicks) assault_ = true;
+    }
+    if (assault_) {
+        Strength own;
+        for (const auto& m : force_) {
+            const AntView* a = find_ant(v.mine(), m.first);
+            if (a != nullptr) own.add(a->hp, blow_damage(a->type));
+        }
+        const Strength theirs = hill_defenders(hill, static_cast<uint8_t>(target_));
+        if (plan.score_discipline && theirs.n > 0 && own.value() * 100u < theirs.value() * 60u) {
+            disband(c, now);
+            return;
+        }
     }
 
     // 4. the orders
