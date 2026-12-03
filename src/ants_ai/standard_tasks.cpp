@@ -347,8 +347,11 @@ void FightTask::start_offence(TaskContext& c) {
     const uint64_t assault_from = war >= 1 ? std::min<uint64_t>(plan.assault_after, plan.behind_assault_after) : plan.assault_after;
     const bool eg = tactics_.gone && plan.gone;                                                // (the food-gone batch: no food to walk to, so no wait and no surplus)
     const bool last_ants = v.mine().size() <= tactics_.reserve_of(v);                           // the last ants stay out of every fight (idle_hunt: but with nothing to bank and nothing to lose only the last one) ...
+    const Memory& m = tactics_.memory;
+    const bool has_ally = v.ally() < sim::MAX_PLAYERS && v.rows()[v.ally()].present && !v.rows()[v.ally()].dropped;
+    const bool team_struck = plan.score_discipline && has_ally && v.mine().size() >= 4 && !m.ally_hits().empty();
     const size_t assault_min = eg ? plan.gone_assault_min : plan.assault_min;
-    const bool assault_on = plan.assault && (eg || now >= assault_from) && (eg || tactics_.surplus >= plan.assault_min || pull) && v.ticks_left() > 200;
+    const bool assault_on = plan.assault && (eg || now >= assault_from) && (eg || tactics_.surplus >= plan.assault_min || pull || team_struck) && v.ticks_left() > 200;
     const uint32_t assault_odds = plan.assault_odds_percent * (100u - std::min<uint32_t>(plan.score_discipline ? 20u : 80u, plan.behind_odds_ease * war)) / 100u;
     const size_t assault_force = plan.assault_force + (war >= 2 ? 1u : 0u);
     if (!(plan.skirmish || plan.hunt || pressure_fights || assault_on) || !v.has_grid() || now < offence_pause_until_ || tactics_.guard_stance) return;     // (the leader of the last minute guards: no offence)

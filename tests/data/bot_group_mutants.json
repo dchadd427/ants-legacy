@@ -65,8 +65,8 @@
   {
    "id": "recruiting_uses_the_defence_reach_only",
    "file": "src/ants_ai/defence.cpp",
-   "old": "const int32_t reach = plan.defend_by_strength ? recruit_reach(plan) : std::numeric_limits<int32_t>::max();",
-   "new": "const int32_t reach = plan.defend_by_strength ? std::min(plan.defend_reach, plan.leash_tiles) : std::numeric_limits<int32_t>::max();",
+   "old": "const int32_t reach = f.ally ? plan.ally_help_radius : (plan.defend_by_strength ? recruit_reach(plan) : std::numeric_limits<int32_t>::max());",
+   "new": "const int32_t reach = f.ally ? plan.ally_help_radius : (plan.defend_by_strength ? std::min(plan.defend_reach, plan.leash_tiles) : std::numeric_limits<int32_t>::max());",
    "test": "timeout 900 env ANTS_TEST_FILTER='AI38.' ./build/tests/test_ai/test_ai",
    "expect": "AI38.2"
   },
@@ -147,8 +147,8 @@
   {
    "id": "the_batch_reaches_fights_that_are_not_by_strength",
    "file": "src/ants_ai/defence.cpp",
-   "old": "const int32_t reach = plan.defend_by_strength ? recruit_reach(plan) : std::numeric_limits<int32_t>::max();",
-   "new": "const int32_t reach = recruit_reach(plan);",
+   "old": "const int32_t reach = f.ally ? plan.ally_help_radius : (plan.defend_by_strength ? recruit_reach(plan) : std::numeric_limits<int32_t>::max());",
+   "new": "const int32_t reach = f.ally ? plan.ally_help_radius : recruit_reach(plan);",
    "test": "timeout 900 env ANTS_TEST_FILTER='AI38.' ./build/tests/test_ai/test_ai",
    "expect": "AI38.6"
   },

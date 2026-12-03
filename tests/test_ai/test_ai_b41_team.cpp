@@ -580,4 +580,50 @@ void run_b41_team_tests() {
             }
         }
     } TEST_END();
+
+    TEST_CASE("AI8.8 Team-Aware War Standing And Hard Ally Help: A Paired Hard Bot Evaluates Per-Head Score And Teammate Ant Losses So A Shared Team Score Box Does Not Hide Danger, And Hard Enables Ally Help Within 18 Tiles") {
+        sim::SimulationEngine sim;
+        empty_field(sim, 88);
+        sim.form_alliance(0, 1);
+        sim.set_player_score(0, 600);
+        sim.set_player_score(1, 600);   // shared team box = 1200 (600 per head)
+        sim.set_player_score(2, 900);   // lone opponent = 900 (ahead per head)
+        for (int i = 0; i < 6; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{14 + i % 3, 12 + i / 3});
+        for (int i = 0; i < 2; ++i) sim.spawn_unit(1, sim::AntType::Worker, TileCoord{44 + i, 12});   // ally down to 2 ants
+        for (int i = 0; i < 6; ++i) sim.spawn_unit(2, sim::AntType::Worker, TileCoord{14 + i % 3, 44 + i / 3});
+        const MapInfo map(sim);
+        const BotView view = BotView::build(sim, 0, &map);
+        const LevelPlan hard = plan_for(Level::Hard);
+        ASSERT_TRUE(hard.ally_help);
+        ASSERT_EQ(hard.ally_help_radius, 18);
+        const Standing team_st = standing_of(hard, view, map);
+        ASSERT_TRUE(team_st.war >= 1);
+        LevelPlan legacy = hard;
+        without_score_batch(legacy);
+        ASSERT_FALSE(legacy.ally_help);
+        ASSERT_EQ(standing_of(legacy, view, map).war, 0u);
+        // Real fight: ally hit 14 tiles away is recruited by Hard (ally_help_radius=18), not with radius=10
+        for (const int32_t radius : {18, 10}) {
+            sim::SimulationEngine fsim;
+            empty_field(fsim, 89);
+            fsim.form_alliance(0, 1);
+            for (int i = 0; i < 4; ++i) fsim.spawn_unit(0, sim::AntType::Worker, TileCoord{14 + i, 24});
+            const uint32_t enemy_ant = fsim.spawn_unit(2, sim::AntType::Worker, TileCoord{31, 24});
+            const uint32_t ally_ant = fsim.spawn_unit(1, sim::AntType::Worker, TileCoord{32, 24});
+            LevelPlan p = plan_for(Level::Hard);
+            p.ally_help_radius = radius;
+            p.assault = false;
+            p.skirmish = false;
+            p.hunt = false;
+            p.idle_hunt = false;
+            Rig rig(fsim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+            rig.run(3);
+            for (int t = 0; t < 160; ++t) {
+                keep_attacking(fsim, 2, enemy_ant, ally_ant);
+                rig.tick();
+            }
+            const bool answered = rig.proposed_count(CommandType::GroupAttack) > 0;
+            ASSERT_EQ(answered, radius == 18);
+        }
+    } TEST_END();
 }
