@@ -206,7 +206,7 @@ void WallTask::step(TaskContext& c) {
         }
     }
     int renew = -1;
-    if (tactics_.wall_demand && pick < 0 && plan.renew_lead_ticks > 0) {
+    if (tactics_.wall_demand && pick < 0 && !have_counter && plan.renew_lead_ticks > 0) {
         // calm: no thief within twelve tiles of the raid tile (it would be there before a new wall: the tile is open for about 60 ticks, a thief needs 8 per tile)
         bool calm = true;
         for (const ThiefSighting& t : tactics_.memory.thieves()) calm = calm && t.tile.chebyshev_dist(hill.raid) > 12;

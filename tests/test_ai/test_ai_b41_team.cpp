@@ -602,5 +602,28 @@ void run_b41_team_tests() {
         without_score_batch(legacy);
         ASSERT_FALSE(legacy.ally_help);
         ASSERT_EQ(standing_of(legacy, view, map).war, 0u);
+        // Real fight: ally hit 14 tiles away is recruited by Hard (ally_help_radius=18), not with radius=10
+        for (const int32_t radius : {18, 10}) {
+            sim::SimulationEngine fsim;
+            empty_field(fsim, 89);
+            fsim.form_alliance(0, 1);
+            for (int i = 0; i < 4; ++i) fsim.spawn_unit(0, sim::AntType::Worker, TileCoord{14 + i, 24});
+            const uint32_t enemy_ant = fsim.spawn_unit(2, sim::AntType::Worker, TileCoord{31, 24});
+            const uint32_t ally_ant = fsim.spawn_unit(1, sim::AntType::Worker, TileCoord{32, 24});
+            LevelPlan p = plan_for(Level::Hard);
+            p.ally_help_radius = radius;
+            p.assault = false;
+            p.skirmish = false;
+            p.hunt = false;
+            p.idle_hunt = false;
+            Rig rig(fsim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+            rig.run(3);
+            for (int t = 0; t < 160; ++t) {
+                keep_attacking(fsim, 2, enemy_ant, ally_ant);
+                rig.tick();
+            }
+            const bool answered = rig.proposed_count(CommandType::GroupAttack) > 0;
+            ASSERT_EQ(answered, radius == 18);
+        }
     } TEST_END();
 }

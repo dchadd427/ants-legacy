@@ -376,8 +376,8 @@ void without_idle_batch(LevelPlan& p) noexcept {
 void without_score_batch(LevelPlan& p) noexcept {
     p.score_discipline = false;
     p.thief_guard_unwalled = false;
-    p.ally_help = false;
-    p.ally_help_radius = 10;
+    if (p.style != Style::Defensive) p.ally_help = false;
+    if (p.level == Level::Hard) p.ally_help_radius = 10;
     if (p.assault_odds_percent == 95) p.assault_odds_percent = 60;
     p.fire_defence_hold = 1800;
 }

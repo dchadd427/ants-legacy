@@ -215,8 +215,8 @@ void StandardBot::think(const BotView& view, Orders& orders) {
         // the war batch: Bomber Ants for the mines, Fire Ants for the fire-in (the power-ups that the flowers let fall and those on the map; the pick-up trips are the ordinary ones)
         const Memory& mem_war = tactics_.memory;
         const bool has_ally = view.ally() < sim::MAX_PLAYERS && view.rows()[view.ally()].present && !view.rows()[view.ally()].dropped;
-        const bool struck_recently = plan.score_discipline && has_ally && !mem_war.ally_hits().empty();
-        const bool war_now = !plan.war_free_only || tactics_.surplus > 0 || (plan.behind_war && st.war >= 1 && st.war >= plan.behind_free_tier) || struck_recently;
+        const bool ally_struck = plan.score_discipline && has_ally && !mem_war.ally_hits().empty();
+        const bool war_now = !plan.war_free_only || tactics_.surplus > 0 || (plan.behind_war && st.war >= 1 && st.war >= plan.behind_free_tier) || ally_struck;
         const bool mine_now = war_now || (plan.behind_war && st.war >= 1 && st.war >= plan.behind_mine_tier)        // (the stand batch: a loser wants its Bomber from an earlier tier ...
                               || (plan.mine_home > 0 && now >= plan.mine_home_after);                              // ... and every bot for the mines round its hill)
         if (mine_now && (plan.mine_per_pile > 0 || plan.mine_gate > 0)) tactics_.wants[static_cast<size_t>(sim::AntType::Bomber)] = static_cast<uint8_t>(std::max<uint32_t>(tactics_.wants[static_cast<size_t>(sim::AntType::Bomber)], plan.war_bombers));

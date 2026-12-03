@@ -174,20 +174,15 @@ bool PowerUpTask::try_start(TaskContext& c, sim::AntType kind) {
         // the Fire of the walls has to walk home to be of any use: it is not taken where no walk leads home (an ant that took the Fire of a corner row of ISLANDS, or a Swimmer that swam into a water ring on POPcOrN, stood there for the rest of the match;
         // plan.fire_home_only; the Swimmer and the Bomber have their own ways off an island)
         bool fire_home = true;
-        bool fire_chain_home = false;
+        // (plan.fire_hats: the chain home is dug for it, BridgeJob::Kind::Home, while the bot has Swimmers to spare for the dig and time to use the Fire Ant)
+        const bool chain_home = tactics_.plan.fire_hats && tactics_.plan.island_flower_link && swimmers_ > tactics_.plan.endraid_keep_swimmers && v.ticks_left() > 3600;
         if (kind == sim::AntType::Fire) {
             const HillInfo& own = c.map.hill(c.seat);
             fire_home = !own.present || own.starts.empty();
             for (const sim::TileCoord& s : own.starts) fire_home = fire_home || (v.grid().in_bounds(s) && f[tile_index(v.grid(), s)] >= 0);
-            fire_chain_home = tactics_.plan.fire_hats && tactics_.plan.island_flower_link && swimmers_ > tactics_.plan.endraid_keep_swimmers && v.ticks_left() > 3600;
         }
         if (tactics_.plan.fire_home_only && tactics_.far_work && !tactics_.gate_map && !tactics_.field_map && kind == sim::AntType::Fire) {
-            const HillInfo& own = c.map.hill(c.seat);
-            bool home = !own.present || own.starts.empty();
-            for (const sim::TileCoord& s : own.starts) home = home || (v.grid().in_bounds(s) && f[tile_index(v.grid(), s)] >= 0);
-            // (plan.fire_hats: the chain home is dug for it, BridgeJob::Kind::Home, while the bot has Swimmers to spare for the dig and time to use the Fire Ant)
-            const bool chain_home = tactics_.plan.fire_hats && tactics_.plan.island_flower_link && swimmers_ > tactics_.plan.endraid_keep_swimmers && v.ticks_left() > 3600;
-            if (!home && !chain_home) {
+            if (!fire_home && !chain_home) {
                 ++stranded_skips_;
                 continue;
             }
@@ -198,7 +193,7 @@ bool PowerUpTask::try_start(TaskContext& c, sim::AntType kind) {
             if (blacklisted(a->id, p.tile, now) || !grid.in_bounds(a->tile)) continue;
             int32_t cost = f[tile_index(grid, a->tile)];
             if (cost < 0 && (tactics_.plan.island_endraid || tactics_.plan.fire_hats) && a->type == sim::AntType::Swimmer && a->type != v.default_ant_type() && swappable(*a, kind, now)) {
-                if (tactics_.plan.score_discipline && kind == sim::AntType::Fire && !fire_home && !fire_chain_home) continue;       // never swim into a water ring to morph into a Fire Ant that cannot walk out
+                if (tactics_.plan.score_discipline && kind == sim::AntType::Fire && !fire_home && !chain_home) continue;       // never swim into a water ring to morph into a Fire Ant that cannot walk out
                 cost = 21 * a->tile.chebyshev_dist(p.tile);       // (a Swimmer swims over the water that the walkers' field leaves out: a step costs 21)
             }
             if (cost < 0 || (best != nullptr && cost >= best_cost)) continue;
