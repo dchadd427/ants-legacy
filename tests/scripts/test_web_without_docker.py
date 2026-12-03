@@ -379,7 +379,10 @@ class TheRealDockerfileReplayed(Scratch):
                      os.path.join("test_3d", "models", "manifest.json"), os.path.join("test_3d", "models", "orig_sprites.json"),
                      os.path.join("test_3d", "models", "worker.glb"), os.path.join("test_3d", "models", "worker.glb.gz"),
                      os.path.join("test_3d", "models", "items", "manifest.json"),
-                     os.path.join("test_3d", "models", "demo", "maps.json")):
+                     os.path.join("test_3d", "models", "demo", "maps.json"),
+                     os.path.join("test_3d", "models", "ants_3d_models.zip"),
+                     os.path.join("test_3d", "models", "ants_units_3d.zip"),
+                     os.path.join("test_3d", "models", "ants_items_3d.zip")):
             self.assertTrue(os.path.isfile(self.html("plain", name)), name)
         self.assertTrue(os.path.isdir(self.html("plain", "asset_catalog")))
         with open(self.html("plain", "index.html"), "rb") as a, open(self.html("plain", "play.html"), "rb") as b:

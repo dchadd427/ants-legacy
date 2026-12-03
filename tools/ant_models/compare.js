@@ -1155,13 +1155,54 @@
     const gridOrbit = attachHorizontalDrag(gridEl, (t) => (t && t.closest ? t.closest("[data-stage-ant]") : null), 0.55);
     attachHorizontalDrag(soloOrigCanvas, () => soloOrigCanvas, 0.5);
 
+    for (const cls of ANT_CLASSES) {
+      const card = gridEl.querySelector(`[data-card-ant="${cls}"]`);
+      if (!card || card.querySelector(".card-glb-dl")) continue;
+      const foot = document.createElement("footer");
+      foot.className = "compare-card-foot";
+      const meta = document.createElement("span");
+      meta.className = "card-glb-meta";
+      meta.textContent = `${cls}.glb`;
+      const dl = document.createElement("a");
+      dl.className = "card-glb-dl";
+      dl.href = `models/${cls}.glb`;
+      dl.download = `${cls}.glb`;
+      dl.title = `Download ${ANT_LABELS[cls] || cls} .GLB`;
+      dl.textContent = "\u2193 .GLB";
+      foot.append(meta, dl);
+      card.appendChild(foot);
+    }
+
     gridEl.addEventListener("click", (e) => {
+      if (e.target.closest(".card-glb-dl")) return;
       const focusBtn = e.target.closest("button[data-focus-ant]");
       if (focusBtn) { selectAnt(focusBtn.dataset.focusAnt); return; }
       if (gridOrbit.shouldSuppressClick()) return;
       const stageHit = e.target.closest("[data-stage-ant]");
       if (stageHit) selectAnt(stageHit.dataset.stageAnt);
     });
+
+    document.addEventListener("click", (e) => {
+      for (const menu of document.querySelectorAll("details.dl-zip-menu[open]")) {
+        if (!menu.contains(e.target) || e.target.closest(".dl-zip-item")) menu.open = false;
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const openMenus = document.querySelectorAll("details.dl-zip-menu[open]");
+      if (!openMenus.length) return;
+      for (const menu of openMenus) {
+        const hadFocus = menu.contains(document.activeElement);
+        menu.open = false;
+        if (hadFocus) {
+          const summary = menu.querySelector("summary");
+          if (summary) summary.focus();
+        }
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    }, true);
 
     btnBackAll.addEventListener("click", () => selectAnt("all"));
     btnSoloReset.addEventListener("click", () => {
