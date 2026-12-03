@@ -239,7 +239,7 @@ LevelPlan plan_for(Level level) noexcept {
             p.assault = true;
             p.assault_force = 3;
             p.assault_min = 2;
-            p.assault_odds_percent = 60;
+            p.assault_odds_percent = 95;
             p.assault_after = 600;
             p.sabotage = true;
             p.sabotage_safe = false;
@@ -332,6 +332,7 @@ LevelPlan plan_for(Level level) noexcept {
         p.raid_recheck = true;
         p.fire_home_only = true;
         p.thief_guard_force = level == Level::Hard ? 2u : 1u;
+        if (level == Level::Hard) p.thief_guard_unwalled = true;
     }
     return p;
 }
@@ -352,6 +353,7 @@ void without_thief_batch(LevelPlan& p) noexcept {
     p.thief_answer = false;                                                         // (the answer of the idle batch is the meeting of the thief batch with the idle ants: the bot as it was has neither)
     p.raid_recheck = false;
     p.thief_guard = false;
+    p.thief_guard_unwalled = false;
     p.thief_trap = false;
     p.fire_home_only = false;
 }

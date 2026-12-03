@@ -480,7 +480,9 @@ void PowerUpTask::step(TaskContext& c) {
     step_off(c);
 
     // 2. new trips for what is wanted and missing, in the order of value (Fire, Bomber, Thief, Combat, Swimmer), as many as max_active allows: the opening sends them all at the first look
+    const bool low_ants_econ = v.game_mode() == sim::GameMode::HighestScore && v.mine().size() <= 2 && !tactics_.gone && !tactics_.no_work && !tactics_.far_work;
     for (const sim::AntType kind : tactics_.plan.opening_order) {
+        if (low_ants_econ && (kind == sim::AntType::Bomber || kind == sim::AntType::Thief)) continue;
         size_t want = tactics_.wants[static_cast<size_t>(kind)];
         if (want == 0 && kind == sim::AntType::Fire && tactics_.plan.idle_swap) {          // the idle swap: a Bomber or Swimmer that has stood idle long enough wants the Fire power-up, when the bot has no Fire Ant
             for (const AntView& a : v.mine()) want = std::max<size_t>(want, swappable(a, kind, now) ? 1u : 0u);
