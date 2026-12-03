@@ -2,10 +2,11 @@
 is there and adds the entries to its own COSTS, SHARDS and LINUX_ONLY (what they mean is explained there); a tree without those tests has no such file and no entry for them."""
 
 COSTS = {
-    "test_web_home_games.TheChecksAreNotVacuous": 490, "test_web_home_chat.TheChecksAreNotVacuous": 355, "test_web_home_players.TheChecksAreNotVacuous": 68,
-    "test_nginx_history.TheBlocksRun": 60, "test_web_home_screen.TheChecksAreNotVacuous": 44, "test_web_death_map.TheCards": 35, "test_web_admin.ThePagesOwnCode": 30,
+    "test_web_home_games.TheChecksAreNotVacuous": 490, "test_web_home_chat.TheChecksAreNotVacuous": 355, "test_web_admin.TheChecksAreNotVacuous": 225,
+    "test_web_home_mod.TheChecksAreNotVacuous": 174, "test_web_home_players.TheChecksAreNotVacuous": 159,
+    "test_nginx_history.TheBlocksRun": 60, "test_web_home_screen.TheChecksAreNotVacuous": 44, "test_web_death_map.TheCards": 35,
     "test_nginx_stats.TheCacheRuns": 29, "test_web_lobby_chat.TheChecksAreNotVacuous": 27, "test_nginx_live.TheBlocksRun": 20, "test_web_home_talk.TheChecksAreNotVacuous": 19,
-    "test_web_home_mod.TheChecksAreNotVacuous": 18, "test_e2e_deadlines.Waits": 18, "test_hub_login.TheCallbackWhenDiscordGoesWrong": 18,
+    "test_e2e_deadlines.Waits": 18, "test_hub_login.TheCallbackWhenDiscordGoesWrong": 18,
     "test_web_lobby_net.TheBudgetChecksAreNotVacuous": 15, "test_web_lobby_rules.TheCheckIsNotVacuous": 15, "test_e2e_deadlines.Watchdog": 14, "test_web_home_chat.TheCodeRuns": 14,
     "test_web_rematch.TheChecksAreNotVacuous": 14, "test_nginx_lobbies.TheCacheRuns": 11, "test_nginx_replays.TheBlocksRun": 11, "test_changelog_to_html.TheScriptRunByNode": 10,
     "test_e2e_deadlines.TheScriptCounts": 10, "test_hub_login.TheCallback": 10, "test_hub_login.TheSocket": 10, "test_measure_tick_rate.Program": 10,
@@ -19,10 +20,18 @@ COSTS = {
     "test_hub_powers.TheIdIsLikeAPassword": 5, "test_web_mapmaker_ai.TheChecksAreNotVacuous": 40, "test_web_plays.TheChecksAreNotVacuous": 6, "test_web_likes.TheChecksAreNotVacuous": 7,
 }
 
-SHARDS = {"test_web_home_games.TheChecksAreNotVacuous": 4, "test_web_home_chat.TheChecksAreNotVacuous": 4}
+SHARDS = {
+    "test_web_home_games.TheChecksAreNotVacuous": 6,
+    "test_web_home_chat.TheChecksAreNotVacuous": 6,
+    "test_web_home_mod.TheChecksAreNotVacuous": 3,
+    "test_web_home_players.TheChecksAreNotVacuous": 3,
+    "test_web_admin.TheChecksAreNotVacuous": 3,
+}
 
 LINUX_ONLY = {
-    "test_web_admin.ThePagesOwnCode", "test_web_death_map.TheCards", "test_web_home_chat.TheChecksAreNotVacuous", "test_web_home_games.TheChecksAreNotVacuous",
+    "test_web_admin.TheChecksAreNotVacuous", "test_web_admin.ThePagesOwnCode", "test_web_death_map.TheCards",
+    "test_web_home_chat.TheChecksAreNotVacuous", "test_web_home_games.TheChecksAreNotVacuous",
+    "test_web_home_mod.TheChecksAreNotVacuous", "test_web_home_players.TheChecksAreNotVacuous",
     "test_web_home_screen.TheChecksAreNotVacuous", "test_web_home_screen.TheMapCardChecksAreNotVacuous", "test_web_lobby.TheCheckIsNotVacuous",
     "test_web_lobby_chat.TheChecksAreNotVacuous", "test_web_lobby_net.TheBudgetChecksAreNotVacuous", "test_web_lobby_net.ThePublicRoomChecksAreNotVacuous",
     "test_web_lobby_rules.TheCheckIsNotVacuous", "test_web_map_maker_link.TheChecksAreNotVacuous", "test_web_mapmaker_ai.TheChecksAreNotVacuous",

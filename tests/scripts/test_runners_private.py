@@ -3,7 +3,7 @@
 
   - the suites of the game server in the real table of ./run_tests.sh (tests/suites_server.sh), listed without running anything: the slow ones are not in --fast, every part of
     tests/scripts/test_ants_server.sh is run by the file, and no other, and the parts are all in the full run
-  - the tables of tests/scripts/costs_private.py that tests/scripts/run_python_tests.py reads: the two long mutation classes are the sharded ones, the page tests that the macOS job leaves to Linux
+  - the tables of tests/scripts/costs_private.py that tests/scripts/run_python_tests.py reads: the long mutation classes are the sharded ones, the page tests that the macOS job leaves to Linux
     are many, and what the macOS runners taught the tests of the hub, the nginx files and the site's pages stays on macOS
 """
 import os
@@ -59,8 +59,16 @@ class RealTableServerSuites(unittest.TestCase):
 class PythonRunnerTables(unittest.TestCase):
     """The tables of costs_private.py, as run_python_tests.py has them."""
 
-    def test_the_two_long_mutation_classes_are_the_sharded_ones(self):
-        self.assertEqual(sorted(rpt.SHARDS), ["test_web_home_chat.TheChecksAreNotVacuous", "test_web_home_games.TheChecksAreNotVacuous"])      # (test_run_python_tests.py checks what a sharded class must be)
+    def test_the_long_mutation_classes_are_the_sharded_ones(self):
+        self.assertEqual(sorted(rpt.SHARDS), [
+            "test_web_admin.TheChecksAreNotVacuous",
+            "test_web_home_chat.TheChecksAreNotVacuous",
+            "test_web_home_games.TheChecksAreNotVacuous",
+            "test_web_home_mod.TheChecksAreNotVacuous",
+            "test_web_home_players.TheChecksAreNotVacuous",
+            "test_web_mapmaker.TheCodeRuns",
+            "test_web_mapmaker.TheGroundAndTheSprites",
+        ])      # (test_run_python_tests.py checks what a sharded class must be)
 
     def test_many_page_tests_stay_off_the_macos_job(self):
         self.assertGreaterEqual(len(rpt.LINUX_ONLY), 10)

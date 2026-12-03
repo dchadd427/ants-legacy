@@ -54,6 +54,9 @@ MAP_CARD = home("test_web_home_screen", "map_card", "tests/data/home_screen*muta
 MAP = {
     "test_bot_names.TheMutants": ("tests/scripts/test_bot_names.py", "web/front/bot_names.js", "tests/scripts/web_bot_names_check.js", "tools/bot_names.txt", "tools/gen_bot_names.py",
                                   "tests/data/bot_names_golden.txt", "tests/data/bot_label_cases.tsv"),
+    "test_web_admin.TheChecksAreNotVacuous": ("tests/scripts/test_web_admin.py", "tests/scripts/web_admin_check.js", "tests/scripts/quiet_time.js",
+                                              "tests/scripts/web_analytics_fixture.js", "tests/scripts/web_mapmaker_fake_dom.js",
+                                              "web/admin.css", "web/admin_page.js", "web/admin_bots.js", "web/admin_analytics.js", "web/admin_map_pick.js", "web/local_time.js"),
     "test_web_analytics.TheChecksAreNotVacuous": ("tests/scripts/test_web_analytics.py", "tests/data/web_analytics*mutants.json", "web/analytics.js", "web/admin_analytics.js",
                                                   "web/local_time.js", "tests/scripts/web_analytics_check.js", "tests/scripts/web_admin_analytics_check.js", "tests/scripts/site_pages.py",
                                                   "tools/changelog_to_html.py") + SIZES + MAPMAKER_NODE,
