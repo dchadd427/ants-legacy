@@ -49,6 +49,7 @@ The script builds the game each time it starts (quick when nothing changed) and 
 **Building, running and testing**
 
 - [Build and run](docs/BUILD_AND_RUN.md): prerequisites, building, the launch scripts, sanitizers, the web build
+- [Downloads](docs/DOWNLOAD_AND_CLIENT.md): the packages of a release (Windows, macOS, Linux): what they hold, where the game finds its data in one, how the release workflow makes and checks them, how to test one, and what is not signed
 - [Self-hosting with Docker](docs/private/BUILD_AND_RUN_DOCKER.md): the site's image, its nginx, search engines and share cards, how the images are built
 - [The dedicated server](docs/SERVER.md): `ants_server`, its options, the control interface, reconnecting, the Docker stack
 - [Kept matches on the server](docs/SERVER_REPLAYS.md): the replay store, its limits and matches of computer players

@@ -114,6 +114,11 @@ struct ApplicationConfig {
     std::string maps_dir{"Original-Ants/Maps"};     // the folder whose `*.lvl` files are the map list (the original searches its Maps folder)
     std::string default_map_path;                   // --map: the map of a game that starts without the setup screen; empty: the map that the setup screen highlights (TREASURE.LVL, else the first of the list)
     std::string midi_path{"Original-Ants/INTRO.MID"};
+    /// The folder that holds `Original-Ants/` and `assets/` for a game that was unpacked from a download (data_root.hpp), with a closing separator; empty: they are relative to the working folder, as they
+    /// are for a run from the repository. parse_arguments finds it; use_data_root() puts it in front of every path of the data that this config names (chd_path, maps_dir, midi_path, hud_art_dir), and the
+    /// application puts it in front of the files that it reads by name (the music pieces, the fonts).
+    std::string data_root;
+    void use_data_root(const std::string& root);
     /// --settings: where the options are remembered (a file; the original keeps them in the registry). Empty: the per-user application folder (the browser's local
     /// storage in the web build), and nowhere in a headless run, which is what the tests use.
     std::string settings_path;

@@ -66,7 +66,15 @@ artwork, sounds, music and maps are not covered by it: they belong to their copy
 - Where they come from: the system or Homebrew packages on macOS and Linux; the official Windows development archives
   (`SDL2-devel-2.30.12-VC.zip` and `SDL2_ttf-devel-2.22.0-VC.zip` from <https://github.com/libsdl-org>) that `CMakeLists.txt` downloads on Windows;
   the Emscripten ports (`-sUSE_SDL=2 -sUSE_SDL_TTF=2`) of the web build.
-- Licence: SDL2 and SDL2_ttf are published under the zlib licence (<https://www.libsdl.org/license.php>). SDL2_ttf in turn uses FreeType (and,
-  depending on the version and the packaging, HarfBuzz), which come with their own licences; the licence files inside the archives or packages
-  you use apply to the binaries you ship. When a binary distribution of the game (for example a Windows zip with the SDL DLLs) is made, include
-  the licence files that come with those DLLs.
+- Licence: SDL2 and SDL2_ttf are published under the zlib licence (<https://www.libsdl.org/license.php>). SDL2_ttf in turn uses FreeType (the FreeType License, a BSD-style
+  license with an acknowledgement clause, or the GNU GPL version 2: this project uses the FreeType License) and HarfBuzz (the "Old MIT" license), which come with their own
+  licenses; the license files inside the archives or packages you use apply to the binaries you ship.
+- The downloads of a release (`docs/DOWNLOAD_AND_CLIENT.md`) carry the libraries below, and the license text of each is in the folder `licenses/` of the download
+  (`Resources/licenses/` of the macOS app); the check that a release makes fails for a library without one.
+  - Windows zip: SDL2 2.30.12 and SDL2_ttf 2.22.0, the official Visual C++ builds (`SDL2-devel-2.30.12-VC.zip`, `SDL2_ttf-devel-2.22.0-VC.zip`) that `CMakeLists.txt` downloads and
+    checks by hash. SDL2_ttf.dll has FreeType and HarfBuzz built in. The texts of SDL2 and SDL2_ttf are the files of those two archives; the texts of FreeType (the FreeType License
+    and the GNU GPL version 2 it is offered under) and of HarfBuzz are the files of the SDL2_ttf 2.24.0 sources (the same licenses, from a release a little newer than the DLL's).
+  - macOS app: SDL2 2.32.10 and SDL2_ttf 2.24.0, built from their release sources by the release workflow (checked by hash), for Apple silicon and Intel; SDL2_ttf has its own copies
+    of FreeType and HarfBuzz built in. The texts are the files of those sources.
+  - Linux download: the program's own libraries that a desktop may not have, taken from the Ubuntu 22.04 packages that the release is built with (SDL2, SDL2_ttf and what they need:
+    FreeType, HarfBuzz and, as `ldd` lists them, the others they link); the text of each is the copyright file of the Debian package that owns the library.

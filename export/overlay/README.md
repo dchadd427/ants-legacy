@@ -44,6 +44,7 @@ The script builds the game each time it starts (quick when nothing changed) and 
 **Building, running and testing**
 
 - [Build and run](docs/BUILD_AND_RUN.md): prerequisites, building, the launch scripts, sanitizers, the web build
+- [Downloads](docs/DOWNLOAD_AND_CLIENT.md): the packages of a release (Windows, macOS, Linux): what they hold, where the game finds its data in one, how the release workflow makes and checks them, how to test one, and what is not signed
 - [Public rooms and the list of games](docs/PUBLIC_ROOMS.md): the leader's choice, the idle rule and `GET /lobbies` of the game server (network protocol 22)
 - [Testing and CI](docs/TESTING.md): the tiers, how to run a suite, the rules for tests and mutants, the E2E runner, continuous integration
 - [What the test suites cover](docs/TESTING_SUITES.md): the table of the C++ suites by number and what each one checks
