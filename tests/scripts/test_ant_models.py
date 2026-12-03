@@ -192,10 +192,10 @@ class MaterialsContract(unittest.TestCase):
         self.assertGreater(glint_gltf["emissiveFactor"][0], 0.14)
         self.assertLessEqual(glint_gltf["pbrMetallicRoughness"]["roughnessFactor"], 0.06)
         self.assertIn("eye_limbal", materials.MATERIALS)
-        # Molded smooth yellow beach-toy plastic has no woven cloth texture.
+        # Molded satin yellow beach-toy plastic has no woven cloth texture.
         yp = materials.get_material("gear_yellow_plastic")
         self.assertIsNone(yp.texture_family)
-        self.assertLessEqual(yp.roughness, 0.40)
+        self.assertTrue(0.45 <= yp.roughness <= 0.65, f"expected satin plastic roughness, got {yp.roughness}")
 
         # Pure-stdlib GLB validator accepts BLEND glass materials cleanly.
         glass_scene = _make_pure_python_tetra_scene()
@@ -590,7 +590,7 @@ class BaseAntAndBuildPipeline(unittest.TestCase):
         self.assertIn("metallicRoughnessTexture", mats["chitin_team"]["pbrMetallicRoughness"])
         self.assertIn("normalTexture", mats["chitin_team"])
         chitin_ns = float(mats["chitin_team"]["normalTexture"]["scale"])
-        self.assertTrue(0.08 <= chitin_ns <= 0.16, f"expected silky subtle chitin normal scale, got {chitin_ns}")
+        self.assertTrue(0.16 <= chitin_ns <= 0.32, f"expected organic matte chitin normal scale, got {chitin_ns}")
         # Optical eyes remain pure untextured gloss.
         self.assertNotIn("normalTexture", mats["eye_white"])
         self.assertNotIn("baseColorTexture", mats["eye_white"]["pbrMetallicRoughness"])
