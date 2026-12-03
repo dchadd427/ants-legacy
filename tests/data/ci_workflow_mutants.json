@@ -988,24 +988,24 @@
   {
    "id": "the_full_checks_run_the_quick_tier_only",
    "file": ".github/workflows/ci.yml",
-   "old": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
-   "new": "run: ./run_tests.sh --fast --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "old": "run: ./run_tests.sh --jobs 8 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "new": "run: ./run_tests.sh --fast --jobs 8 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
   },
   {
    "id": "the_full_checks_leave_out_a_tier",
    "file": ".github/workflows/ci.yml",
-   "old": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
-   "new": "run: ./run_tests.sh --sim --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "old": "run: ./run_tests.sh --jobs 8 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "new": "run: ./run_tests.sh --sim --jobs 8 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
   },
   {
    "id": "the_python_tests_run_beside_the_other_suites",
    "file": ".github/workflows/ci.yml",
-   "old": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
-   "new": "run: ./run_tests.sh --jobs 4 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "old": "run: ./run_tests.sh --jobs 8 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "new": "run: ./run_tests.sh --jobs 8 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_every_test_of_the_tree_runs_once_by_run_tests_with_the_python_tests_alone"
   },
@@ -1052,8 +1052,8 @@
   {
    "id": "the_tests_swallow_a_failure",
    "file": ".github/workflows/ci.yml",
-   "old": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
-   "new": "run: ./run_tests.sh --jobs 4 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log || true\n",
+   "old": "run: ./run_tests.sh --jobs 8 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log\n",
+   "new": "run: ./run_tests.sh --jobs 8 --alone 5.2 --suite-limit 900 2>&1 | tee build/run_tests.log || true\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_no_failure_is_swallowed_in_a_job_or_a_step"
   },
@@ -1276,8 +1276,8 @@
   {
    "id": "the_python_tests_have_the_common_limit",
    "file": "run_tests.sh",
-   "old": "weight=2 limit=2700",
-   "new": "weight=2",
+   "old": "weight=6 limit=2700",
+   "new": "weight=6",
    "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
    "expect": "test_no_suite_that_ctest_ran_has_less_time"
   },

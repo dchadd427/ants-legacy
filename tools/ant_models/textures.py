@@ -323,23 +323,23 @@ def _build_chitin_pack(size: int) -> TexturePack:
         + 0.014 * scratches
     )
 
-    # Organic satin-to-matte roughness breakup (~0.60..1.00): smooth carapace crowns catch
-    # rim highlights while mottled hide patches, micro-pores, and scuffs stay softly matte.
+    # Organic matte-satin roughness breakup (~0.78..1.00): soft carapace sheen on crowns
+    # while mottled hide patches, micro-pores, and scuffs stay naturally matte.
     rough_mult = (
-        0.60
-        + 0.16 * (1.0 - pit_a)
-        + 0.08 * (1.0 - pit_b)
-        + 0.08 * (1.0 - patina_macro)
-        + 0.06 * (1.0 - patina_broad)
-        + 0.06 * dust_speck
-        + 0.08 * scratches
+        0.78
+        + 0.08 * (1.0 - pit_a)
+        + 0.04 * (1.0 - pit_b)
+        + 0.04 * (1.0 - patina_macro)
+        + 0.03 * (1.0 - patina_broad)
+        + 0.03 * dust_speck
+        + 0.04 * scratches
     )
     return TexturePack(
         family="chitin",
         size=size,
         base_color_png=_gray_to_rgb_png(np.clip(albedo, 0.82, 1.0)),
         normal_png=_encode_png_rgb(_height_to_normal_rgb(height, strength=3.1)),
-        metallic_roughness_png=_mr_to_rgb_png(np.clip(rough_mult, 0.58, 1.0)),
+        metallic_roughness_png=_mr_to_rgb_png(np.clip(rough_mult, 0.78, 1.0)),
     )
 
 
@@ -361,13 +361,13 @@ def _build_cloth_pack(size: int) -> TexturePack:
 
     height = 0.64 * weave + 0.16 * cross_ridge + 0.14 * fiber + 0.06 * slub
     albedo = 0.77 + 0.16 * weave + 0.04 * slub + 0.03 * yarn_var
-    rough_mult = 0.74 + 0.26 * (1.0 - weave)
+    rough_mult = 0.84 + 0.16 * (1.0 - weave)
     return TexturePack(
         family="cloth",
         size=size,
         base_color_png=_gray_to_rgb_png(np.clip(albedo, 0.74, 1.0)),
         normal_png=_encode_png_rgb(_height_to_normal_rgb(height, strength=5.0)),
-        metallic_roughness_png=_mr_to_rgb_png(np.clip(rough_mult, 0.74, 1.0)),
+        metallic_roughness_png=_mr_to_rgb_png(np.clip(rough_mult, 0.84, 1.0)),
     )
 
 
@@ -402,13 +402,13 @@ def _build_rubber_pack(size: int) -> TexturePack:
 
     height = 0.80 * stipple + 0.20 * fine
     albedo = 0.82 + 0.13 * stipple + 0.05 * fine
-    rough_mult = 0.72 + 0.28 * (1.0 - stipple)
+    rough_mult = 0.82 + 0.18 * (1.0 - stipple)
     return TexturePack(
         family="rubber",
         size=size,
         base_color_png=_gray_to_rgb_png(np.clip(albedo, 0.78, 1.0)),
         normal_png=_encode_png_rgb(_height_to_normal_rgb(height, strength=4.4)),
-        metallic_roughness_png=_mr_to_rgb_png(np.clip(rough_mult, 0.72, 1.0)),
+        metallic_roughness_png=_mr_to_rgb_png(np.clip(rough_mult, 0.82, 1.0)),
     )
 
 

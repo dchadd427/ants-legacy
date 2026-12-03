@@ -192,10 +192,10 @@ class MaterialsContract(unittest.TestCase):
         self.assertGreater(glint_gltf["emissiveFactor"][0], 0.14)
         self.assertLessEqual(glint_gltf["pbrMetallicRoughness"]["roughnessFactor"], 0.06)
         self.assertIn("eye_limbal", materials.MATERIALS)
-        # Molded smooth yellow beach-toy plastic has no woven cloth texture.
+        # Molded satin yellow beach-toy plastic has no woven cloth texture.
         yp = materials.get_material("gear_yellow_plastic")
         self.assertIsNone(yp.texture_family)
-        self.assertLessEqual(yp.roughness, 0.40)
+        self.assertTrue(0.45 <= yp.roughness <= 0.65, f"expected satin plastic roughness, got {yp.roughness}")
 
         # Pure-stdlib GLB validator accepts BLEND glass materials cleanly.
         glass_scene = _make_pure_python_tetra_scene()
@@ -590,7 +590,7 @@ class BaseAntAndBuildPipeline(unittest.TestCase):
         self.assertIn("metallicRoughnessTexture", mats["chitin_team"]["pbrMetallicRoughness"])
         self.assertIn("normalTexture", mats["chitin_team"])
         chitin_ns = float(mats["chitin_team"]["normalTexture"]["scale"])
-        self.assertTrue(0.08 <= chitin_ns <= 0.16, f"expected silky subtle chitin normal scale, got {chitin_ns}")
+        self.assertTrue(0.16 <= chitin_ns <= 0.32, f"expected organic matte chitin normal scale, got {chitin_ns}")
         # Optical eyes remain pure untextured gloss.
         self.assertNotIn("normalTexture", mats["eye_white"])
         self.assertNotIn("baseColorTexture", mats["eye_white"]["pbrMetallicRoughness"])
@@ -1612,6 +1612,70 @@ class All1998ClipsAndViewerTests(unittest.TestCase):
             for sd, sc in zip(d["subitems"], c["subitems"]):
                 self.assertEqual(sc["bounds"], sd["bounds"])
                 self.assertEqual(sc["frames"], sd["frames"])
+
+    def test_package_models_creates_deterministic_zip_bundles(self):
+        """package_models.py produces byte-identical .zip bundles with exact expected entries."""
+        import zipfile
+        from pathlib import Path
+        from tools.ant_models import package_models
+        from tools.ant_models.build_all import ANT_CLASSES
+        from tools.ant_models.map_items import MAP_ITEM_SPECS
+
+        ant_ids = sorted(ANT_CLASSES)
+        item_ids = sorted(spec.id for spec in MAP_ITEM_SPECS)
+
+        def populate_mock_models(root: Path) -> None:
+            items_dir = root / "items"
+            items_dir.mkdir(parents=True, exist_ok=True)
+            for cls_name in ant_ids:
+                (root / f"{cls_name}.glb").write_bytes(b"glTF\x02\x00\x00\x00ant:" + cls_name.encode("ascii"))
+            for item_id in item_ids:
+                (items_dir / f"{item_id}.glb").write_bytes(b"glTF\x02\x00\x00\x00item:" + item_id.encode("ascii"))
+
+        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
+            dir1 = Path(tmp1)
+            dir2 = Path(tmp2)
+            populate_mock_models(dir1)
+            populate_mock_models(dir2)
+
+            out1 = package_models.package_models(dir1)
+            out2 = package_models.package_models(dir2)
+
+            expected_names = {
+                package_models.ALL_ZIP_NAME: sorted(
+                    ["README.txt"] + [f"ants/{c}.glb" for c in ant_ids] + [f"items/{i}.glb" for i in item_ids]
+                ),
+                package_models.UNITS_ZIP_NAME: sorted(
+                    ["README.txt"] + [f"ants/{c}.glb" for c in ant_ids]
+                ),
+                package_models.ITEMS_ZIP_NAME: sorted(
+                    ["README.txt"] + [f"items/{i}.glb" for i in item_ids]
+                ),
+            }
+
+            self.assertEqual(set(out1.keys()), set(expected_names.keys()))
+            for zip_name, exp_members in expected_names.items():
+                p1 = out1[zip_name]
+                p2 = out2[zip_name]
+                self.assertTrue(p1.is_file(), f"missing {zip_name}")
+                self.assertEqual(p1.read_bytes(), p2.read_bytes(), f"{zip_name} is not byte-deterministic")
+                with zipfile.ZipFile(p1, "r") as zf:
+                    self.assertEqual(zf.namelist(), exp_members, f"unexpected entries in {zip_name}")
+                    for info in zf.infolist():
+                        self.assertEqual(info.date_time, (2026, 1, 1, 0, 0, 0))
+                        self.assertEqual(info.compress_type, zipfile.ZIP_DEFLATED)
+                    self.assertIn("glTF 2.0", zf.read("README.txt").decode("utf-8"))
+
+            # Empty (0-byte) or missing .glb fails cleanly in both API and CLI.
+            (dir1 / "worker.glb").write_bytes(b"")
+            with self.assertRaises(FileNotFoundError):
+                package_models.package_models(dir1)
+            (dir1 / "worker.glb").unlink()
+            with self.assertRaises(FileNotFoundError):
+                package_models.package_models(dir1)
+            import contextlib, io
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertNotEqual(package_models.main(["--models-dir", str(dir1), "--quiet"]), 0)
 
 
 if __name__ == "__main__":

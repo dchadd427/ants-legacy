@@ -45,6 +45,16 @@ The showcase runs entirely on client-side WebGL2 with no external CDN scripts or
 - **Map Items (`/test_3d/items.html`)**: side-by-side 3D vs 1998 catalog of all 216 food, plant, toy, rock, power-up, bomb, and anthill models.
 - **Map Demo (`/test_3d/demo.html`)**: 9 original and community maps rendered with upgraded 239-tile PBR terrain (bubbling mud, river pebbles, slate ledges, animated water), volumetric 3D bomb explosions, heist/bridge/morph vignettes, and power-up glow rings.
 
+### Downloads (`.glb` and `.zip` bundles)
+
+Every `/test_3d/` page exposes a top-right **Download .ZIP** menu with three deterministic bundles built by `tools/ant_models/package_models.py`:
+
+- `models/ants_3d_models.zip`: all 6 ant units (`ants/<cls>.glb`), all 216 map items (`items/<id>.glb`), and `README.txt`.
+- `models/ants_units_3d.zip`: all 6 ant units (`ants/<cls>.glb`) and `README.txt`.
+- `models/ants_items_3d.zip`: all 216 map items (`items/<id>.glb`) and `README.txt`.
+
+Individual `.glb` models can also be downloaded directly from each card in **Compare 1998** and **Map Items**, from the **Map Items** solo/inspector view, and from **3D Studio** (*Export & Files*).
+
 ### Routing, caching, and search engines
 
 `docker/nginx.conf` serves `/test_3d/` from `/usr/share/nginx/html/test_3d/`:
@@ -55,7 +65,7 @@ The showcase runs entirely on client-side WebGL2 with no external CDN scripts or
 
 ### Docker build stage
 
-`Dockerfile` builds all 3D assets in its own stage (`ant-models-env` -> `ant-models`, pinned `debian:13-slim` with `python3`, `python3-numpy`, and `python3-pil`), leaving the Emscripten `emsdk-warm` and `builder` stages untouched. Pre-compressed `.gz` copies of `.glb` and `.json` files are generated for `gzip_static on`, and `runner` copies `/src/test_3d/` with `COPY --from=ant-models`.
+`Dockerfile` builds all 3D assets in its own stage (`ant-models-env` -> `ant-models`, pinned `debian:13-slim` with `python3`, `python3-numpy`, and `python3-pil`), leaving the Emscripten `emsdk-warm` and `builder` stages untouched. `package_models.py` writes the three deterministic `.zip` bundles into `test_3d/models/`, pre-compressed `.gz` copies of `.glb` and `.json` files are generated for `gzip_static on`, and `runner` copies `/src/test_3d/` with `COPY --from=ant-models`.
 
 ## Verification
 

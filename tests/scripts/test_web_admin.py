@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -39,8 +40,13 @@ class ThePagesOwnCode(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertRegex(done.stdout, r"\d+ checks, 0 failed")
 
+class TheChecksAreNotVacuous(unittest.TestCase):
+    """broken copies of web/admin_page.js, one at a time: each must make web_admin_check.js fail"""
+
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_the_check_can_fail(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import mutant_shard
         text = read("web", "admin_page.js")
         broken = {
             "a text becomes markup": ("if (text !== undefined && text !== null) n.textContent = text;", "if (text !== undefined && text !== null) n.innerHTML = text;"),
@@ -193,7 +199,7 @@ class ThePagesOwnCode(unittest.TestCase):
             "the game server's counts are asked for with the cookie": ("env.fetch('/busy', { credentials: 'omit' })", "env.fetch('/busy', { credentials: 'same-origin' })"),
         }
         with tempfile.TemporaryDirectory() as folder:
-            for why, (old, new) in broken.items():
+            for why, (old, new) in mutant_shard.from_environment(list(broken.items())):
                 self.assertEqual(text.count(old), 1, why)
                 path = os.path.join(folder, "admin_page.js")
                 with open(path, "w", encoding="utf-8") as f:

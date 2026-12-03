@@ -65,6 +65,8 @@
     const btnSoloPrev = document.getElementById("btn-solo-prev");
     const btnSoloNext = document.getElementById("btn-solo-next");
     const btnSoloReset = document.getElementById("btn-solo-reset");
+    const btnSoloDownloadGlb = document.getElementById("btn-solo-download-glb");
+    const btnInspectorDownloadGlb = document.getElementById("btn-inspector-download-glb");
     const soloOrigCanvas = document.getElementById("solo-orig-canvas");
     const solo3dCanvas = document.getElementById("solo-3d-canvas");
     const soloOrigPill = document.getElementById("solo-orig-pill");
@@ -655,8 +657,21 @@
         loadingEl.textContent = "Loading 3D\u2026";
         loadingEl.hidden = state.scenes.has(item.id);
 
+        const foot = document.createElement("footer");
+        foot.className = "item-card-foot";
+        const glbMeta = document.createElement("span");
+        glbMeta.className = "card-glb-meta";
+        glbMeta.textContent = `${item.id}.glb`;
+        const dlLink = document.createElement("a");
+        dlLink.className = "card-glb-dl";
+        dlLink.href = `models/items/${encodeURIComponent(item.id)}.glb`;
+        dlLink.download = `${item.id}.glb`;
+        dlLink.title = `Download ${item.label} .GLB`;
+        dlLink.textContent = "\u2193 .GLB";
+        foot.append(glbMeta, dlLink);
+
         stage.append(canvas, pillL, pillR, loadingEl);
-        card.append(head, stage);
+        card.append(head, stage, foot);
         frag.appendChild(card);
 
         state.cards.set(item.id, {
@@ -688,7 +703,19 @@
         const totalTris = getFilteredItems().reduce((acc, it) => acc + (it.triangles || 0), 0);
         metaMesh.textContent = `${totalTris.toLocaleString()} total tris`;
         metaSize.textContent = "Select any card to inspect";
+        if (btnSoloDownloadGlb) btnSoloDownloadGlb.hidden = true;
+        if (btnInspectorDownloadGlb) btnInspectorDownloadGlb.hidden = true;
         return;
+      }
+      const glbHref = `models/items/${encodeURIComponent(item.id)}.glb`;
+      const glbName = `${item.id}.glb`;
+      const glbTitle = `Download ${item.label} .GLB`;
+      for (const link of [btnSoloDownloadGlb, btnInspectorDownloadGlb]) {
+        if (!link) continue;
+        link.href = glbHref;
+        link.download = glbName;
+        link.title = glbTitle;
+        link.hidden = false;
       }
       const orig = state.origItems.get(item.id);
       const fw = orig && orig.frames && orig.frames[0] ? orig.frames[0].w : 0;
@@ -1026,12 +1053,35 @@
     });
 
     gridEl.addEventListener("click", (e) => {
+      if (e.target.closest(".card-glb-dl")) return;
       const focusBtn = e.target.closest("button[data-focus-item]");
       if (focusBtn) { selectItem(focusBtn.dataset.focusItem); return; }
       if (cardOrbit.shouldSuppressClick()) return;
       const stageHit = e.target.closest("[data-stage-item]");
       if (stageHit) selectItem(stageHit.dataset.stageItem);
     });
+
+    document.addEventListener("click", (e) => {
+      for (const menu of document.querySelectorAll("details.dl-zip-menu[open]")) {
+        if (!menu.contains(e.target) || e.target.closest(".dl-zip-item")) menu.open = false;
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const openMenus = document.querySelectorAll("details.dl-zip-menu[open]");
+      if (!openMenus.length) return;
+      for (const menu of openMenus) {
+        const hadFocus = menu.contains(document.activeElement);
+        menu.open = false;
+        if (hadFocus) {
+          const summary = menu.querySelector("summary");
+          if (summary) summary.focus();
+        }
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    }, true);
 
     // Full 360 orbit + pitch + 2-finger/right-drag pan + pinch/wheel zoom on Focus 3D Canvas
     const pointers = new Map();

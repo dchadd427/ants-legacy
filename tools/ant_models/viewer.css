@@ -1232,7 +1232,11 @@ summary:focus-visible,
   .toggle-thumb,
   .panel-chevron,
   .compare-card,
-  .drop-overlay {
+  .drop-overlay,
+  .dl-zip-trigger,
+  .dl-zip-caret,
+  .dl-zip-item,
+  .card-glb-dl {
     transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease, opacity 160ms ease;
   }
 }
@@ -1250,6 +1254,10 @@ summary:focus-visible,
   .inspector-action-btn,
   .card-focus-btn,
   .solo-btn,
+  .dl-zip-trigger,
+  .dl-zip-item,
+  .card-glb-dl,
+  a.solo-btn.card-glb-dl,
   select.action-select {
     min-inline-size: 44px;
     min-block-size: 44px;
@@ -1275,6 +1283,10 @@ summary:focus-visible,
 @media (max-width: 1180px) {
   .app-topbar {
     flex-wrap: wrap;
+  }
+
+  .topbar-right {
+    margin-inline-start: auto;
   }
 
   .topbar-toolbar {
@@ -1430,10 +1442,147 @@ summary:focus-visible,
   }
 }
 
+/* Top-bar Download .ZIP dropdown & per-card .GLB pills */
+.dl-zip-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.dl-zip-trigger {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 30px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-pressed);
+  background: var(--bg-pressed);
+  color: var(--ink-pressed);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.dl-zip-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.dl-zip-caret {
+  font-size: 10px;
+  opacity: 0.9;
+}
+
+.dl-zip-menu[open] .dl-zip-caret {
+  transform: rotate(180deg);
+}
+
+.dl-zip-popover {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 40;
+  min-inline-size: min(248px, calc(100vw - 16px));
+  max-inline-size: calc(100vw - 16px);
+  padding: 5px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-chrome);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dl-zip-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-primary);
+  text-decoration: none;
+}
+
+.dl-zip-item-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.dl-zip-item-sub {
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.compare-card-foot,
+.item-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-block-start: 1px solid var(--border-subtle);
+  background: var(--bg-chrome);
+  flex-shrink: 0;
+}
+
+.card-glb-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-glb-dl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+a.inspector-action-btn,
+.btn-secondary {
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .dl-zip-trigger:hover {
+    background: var(--bg-pressed-hover);
+  }
+
+  .dl-zip-item:hover {
+    background: var(--bg-surface-hover);
+  }
+
+  .card-glb-dl:hover {
+    background: var(--bg-pressed);
+    border-color: var(--border-pressed);
+    color: var(--ink-pressed);
+  }
+}
+
 /* Windows High Contrast / Forced Colors */
 @media (forced-colors: active) {
   button,
   .view-tab,
+  .dl-zip-trigger,
+  .card-glb-dl,
+  a.inspector-action-btn,
   select.action-select,
   .team-color-input {
     border: 1px solid ButtonBorder;
@@ -1486,6 +1635,7 @@ summary:focus-visible,
   .solo-header,
   .solo-panel,
   .solo-anim-tag,
+  .dl-zip-popover,
   .empty-card,
   .drop-card,
   .update-toast {

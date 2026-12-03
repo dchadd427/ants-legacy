@@ -101,7 +101,7 @@
       keyBasis: [0.64, 0.56, -0.52], fillBasis: [0.42, 0.14, 0.89], rimBasis: [-0.54, 0.64, 0.54],
       keyColor: [2.75, 2.64, 2.46], fillColor: [0.36, 0.44, 0.56], rimColor: [0.68, 0.76, 0.86],
       envKeyTint: [1.0, 0.96, 0.88], envFillTint: [0.62, 0.82, 1.0], envRimTint: [0.84, 0.94, 1.0],
-      spotParams: [0.42, 1.16, 1.15], lightMix: [0.96, 1.12, 1.04, 0.0], pal: null,
+      spotParams: [0.42, 1.16, 1.15], lightMix: [0.96, 0.72, 1.04, 0.0], pal: null,
     },
     daylight: {
       id: "daylight", label: "Sunlit Meadow",
@@ -452,9 +452,9 @@
 
     // Clearcoat for glossy glass/candy (1), chitin (2), foliage (3), and wet fried-egg/liquid glaze (6)
     float coatW = u_matKind == 1 ? 0.46 * (1.0 - smoothstep(0.16, 0.46, rough))
-                : (u_matKind == 2 ? 0.38 : (u_matKind == 3 ? 0.14 : (u_matKind == 6 ? 0.68 : 0.0)));
-    float coatR = u_matKind == 2 ? 0.26 : (u_matKind == 3 ? 0.36 : (u_matKind == 6 ? 0.085 : 0.13));
-    float keyCoat = u_matKind == 2 ? 0.50 : coatW;
+                : (u_matKind == 2 ? 0.08 : (u_matKind == 3 ? 0.14 : (u_matKind == 6 ? 0.68 : 0.0)));
+    float coatR = u_matKind == 2 ? 0.44 : (u_matKind == 3 ? 0.36 : (u_matKind == 6 ? 0.085 : 0.13));
+    float keyCoat = u_matKind == 2 ? 0.10 * (1.0 - smoothstep(0.45, 0.80, rough)) : coatW;
     vec3 coatTint = u_matKind == 2 ? mix(vec3(1.0), clamp(albedo * 1.9 + vec3(0.24), 0.0, 1.0), 0.38) : vec3(1.0);
     float keyDot = max(dot(N, u_keyDir), 0.0);
     float spotFocus = mix(u_spotParams.x, u_spotParams.y, pow(keyDot, u_spotParams.z));
@@ -481,11 +481,11 @@
 
     vec3 R = reflect(-V, N); float NoV = max(dot(N, V), 0.0);
     float specOccl = clamp(pow(NoV + aoScalar, exp2(-16.0 * rough - 1.0)) - 1.0 + aoScalar, 0.0, 1.0);
-    vec3 ambDiff = mix(u_groundColor * 0.96, u_skyColor * 1.05, N.y * 0.5 + 0.5) * albedo * (1.0 - met) * 0.22 * u_lightMix.x * aoEff * geoAo;
+    vec3 ambDiff = mix(u_groundColor * 0.96, u_skyColor * 1.05, N.y * 0.5 + 0.5) * albedo * (1.0 - met) * 0.27 * u_lightMix.x * aoEff * geoAo;
     float envAtten = (1.0 - rough) * (1.0 - rough);
     vec3 F_env = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NoV, 5.0);
     vec3 envSpec = studioEnv(R, rough) * F_env * mix(0.10, 0.84, envAtten) * mix(envAtten, 1.0, met) * specOccl * geoAo * u_lightMix.y;
-    vec3 envCoat = studioEnv(R, coatR) * coatTint * ((0.04 + 0.96 * pow(1.0 - NoV, 5.0)) * coatW) * (u_matKind == 2 ? 0.09 : (u_matKind == 6 ? 0.34 : 0.24)) * specOccl * u_lightMix.y;
+    vec3 envCoat = studioEnv(R, coatR) * coatTint * ((0.04 + 0.96 * pow(1.0 - NoV, 5.0)) * coatW) * (u_matKind == 2 ? 0.02 : (u_matKind == 6 ? 0.34 : 0.24)) * specOccl * u_lightMix.y;
 
     // Physically-motivated Subsurface Scattering (SSS) & soft micro-velvet sheen per organic material class!
     vec3 sssBounce = vec3(0.0);
@@ -519,7 +519,7 @@
     float rimMask = mix(0.45, 1.0, clamp(dot(N, u_rimDir) * 0.55 + 0.55, 0.0, 1.0));
     vec3 rimTint = mix(u_envRimTint, albedo * 1.45 + u_envRimTint * 0.30, (u_matKind == 2 || u_matKind == 3 || u_matKind == 6) ? 0.58 : 0.22);
     float rimStr = u_matKind == 6 ? 0.34 : (u_matKind == 1 ? 0.28 : (u_matKind == 3 ? 0.22 : (u_matKind == 5 ? 0.12 : 0.17)));
-    vec3 rimGlow = rimTint * fresnelRim * rimMask * rimStr * u_rimBoost * aoEff * geoAo;
+    vec3 rimGlow = rimTint * fresnelRim * rimMask * rimStr * (1.0 - 0.55 * rough) * u_rimBoost * aoEff * geoAo;
 
     vec3 outCol = linearToSrgb(acesFilm((Lo * directAo + ambDiff + envSpec + envCoat + sssBounce + rimGlow + u_emissive) * u_lightMix.z));
     if (u_lightMix.w > 0.001) {
