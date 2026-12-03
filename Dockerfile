@@ -225,6 +225,7 @@ RUN mkdir -p test_3d/models/items test_3d/models/demo && \
     python3 -m tools.ant_models.build_all --out test_3d/models --quiet && \
     python3 -m tools.ant_models.map_items.build_items --out test_3d/models/items && \
     python3 tools/ant_models/export_demo_maps.py --out test_3d/models/demo --items-manifest test_3d/models/items/manifest.json && \
+    python3 tools/ant_models/package_models.py --models-dir test_3d/models --quiet && \
     cp tools/ant_models/*.html tools/ant_models/*.css tools/ant_models/*.js test_3d/ && \
     python3 -c 'import gzip, pathlib; [p.with_name(p.name+".gz").write_bytes(gzip.compress(p.read_bytes(), compresslevel=6, mtime=0)) for p in sorted(pathlib.Path("test_3d/models").rglob("*")) if p.is_file() and p.suffix in (".glb", ".json")]' && \
     test -s test_3d/compare.html && test -s test_3d/viewer.html && test -s test_3d/items.html && \
@@ -232,6 +233,7 @@ RUN mkdir -p test_3d/models/items test_3d/models/demo && \
     test -s test_3d/models/manifest.json && test -s test_3d/models/orig_sprites.json && \
     test -s test_3d/models/items/manifest.json && test -s test_3d/models/items/orig_items.json && \
     test -s test_3d/models/demo/maps.json && test -s test_3d/models/demo/ground.png && test -s test_3d/models/demo/ground_masks.png && \
+    test -s test_3d/models/ants_3d_models.zip && test -s test_3d/models/ants_units_3d.zip && test -s test_3d/models/ants_items_3d.zip && \
     for c in worker combat thief bomber swimmer fire; do \
         test -s "test_3d/models/${c}.glb" && test -s "test_3d/models/${c}.glb.gz" && \
         test -s "test_3d/models/orig_sprites_extra_${c}.json" && \

@@ -50,6 +50,26 @@
       <div class="topbar-right">
         <span class="badge items-progress-badge" id="badge-progress" title="Built 3D map items out of total 1998 catalog">216 / 216 items</span>
         <span class="badge badge-version" id="badge-version" title="Loaded map items 3D build id" hidden></span>
+        <details class="dl-zip-menu">
+          <summary class="dl-zip-trigger" title="Download 3D model .zip bundles">
+            <span>Download .ZIP</span>
+            <span class="dl-zip-caret" aria-hidden="true">&#x25BE;</span>
+          </summary>
+          <div class="dl-zip-popover" role="menu" aria-label="Download 3D model bundles">
+            <a class="dl-zip-item" role="menuitem" href="models/ants_3d_models.zip" download="ants_3d_models.zip">
+              <span class="dl-zip-item-title">All 222 Models (.zip)</span>
+              <span class="dl-zip-item-sub">6 ants + 216 map items</span>
+            </a>
+            <a class="dl-zip-item" role="menuitem" href="models/ants_units_3d.zip" download="ants_units_3d.zip">
+              <span class="dl-zip-item-title">6 Ant Units (.zip)</span>
+              <span class="dl-zip-item-sub">Worker, Combat, Thief, Bomber, Swimmer, Fire</span>
+            </a>
+            <a class="dl-zip-item" role="menuitem" href="models/ants_items_3d.zip" download="ants_items_3d.zip">
+              <span class="dl-zip-item-title">216 Map Items (.zip)</span>
+              <span class="dl-zip-item-sub">Food, plants, toys, rocks &amp; hills</span>
+            </a>
+          </div>
+        </details>
         <button
           type="button"
           class="panel-toggle-btn"
@@ -80,6 +100,7 @@
                 <div class="segmented items-family-pills" id="solo-family-pills" role="group" aria-label="Item variants" hidden></div>
               </div>
               <div class="solo-header-right">
+                <a id="btn-solo-download-glb" class="solo-btn card-glb-dl" href="#" download hidden>&#x2193; Download .GLB</a>
                 <button type="button" id="btn-solo-prev" class="solo-btn" aria-label="Previous item" title="Previous item ([)">&larr; Prev</button>
                 <button type="button" id="btn-solo-next" class="solo-btn" aria-label="Next item" title="Next item (])">Next &rarr;</button>
                 <button type="button" id="btn-solo-reset" class="solo-btn" title="Reset 3D camera to matched 1998 angle (R)">Reset Angle</button>
@@ -227,6 +248,7 @@
                 <dd id="meta-catalog">216 / 216 built</dd>
               </div>
             </dl>
+            <a id="btn-inspector-download-glb" class="inspector-action-btn inspector-dl-btn" href="#" download hidden>&#x2193; Download .GLB</a>
           </details>
           <p role="status" class="status-region" id="status-region">Loading 1998 map item sprites and 3D models&hellip;</p>
         </div>

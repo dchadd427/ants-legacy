@@ -396,4 +396,25 @@
   .items-progress-badge {
     display: none;
   }
+
+  .item-card-foot {
+    padding: 4px 8px;
+  }
+}
+
+.inspector-dl-btn {
+  margin-block-start: 8px;
+  text-decoration: none;
+}
+
+.inspector-dl-btn[hidden],
+.solo-btn.card-glb-dl[hidden] {
+  display: none;
+}
+
+.solo-btn.card-glb-dl {
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
 }

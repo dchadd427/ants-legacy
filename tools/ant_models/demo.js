@@ -1358,6 +1358,18 @@
     },
   };
 
+  document.addEventListener("click", (e) => {
+    for (const menu of document.querySelectorAll("details.dl-zip-menu[open]")) {
+      if (!menu.contains(e.target) || e.target.closest(".dl-zip-item")) menu.open = false;
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    for (const menu of document.querySelectorAll("details.dl-zip-menu[open]")) {
+      menu.open = false;
+    }
+  });
+
   syncUi();
   activateMap(state.mapId, true);
   requestAnimationFrame(frame);
