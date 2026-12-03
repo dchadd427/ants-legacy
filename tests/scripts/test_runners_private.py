@@ -3,7 +3,7 @@
 
   - the suites of the game server in the real table of ./run_tests.sh (tests/suites_server.sh), listed without running anything: the slow ones are not in --fast, every part of
     tests/scripts/test_ants_server.sh is run by the file, and no other, and the parts are all in the full run
-  - the tables of tests/scripts/costs_private.py that tests/scripts/run_python_tests.py reads: the two long mutation classes are the sharded ones, the page tests that the macOS job leaves to Linux
+  - the tables of tests/scripts/costs_private.py that tests/scripts/run_python_tests.py reads: the long mutation classes are the sharded ones, the page tests that the macOS job leaves to Linux
     are many, and what the macOS runners taught the tests of the hub, the nginx files and the site's pages stays on macOS
 """
 import os

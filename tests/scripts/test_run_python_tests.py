@@ -7,6 +7,7 @@ on the REAL tests/scripts the classes that it runs are exactly the classes that 
 checked here too: --shard K/N (the slices are every group once and cost about the same) and --skip-linux-only (the macOS job's list names page tests only and keeps the groups that the macOS runners
 taught the tests).
 """
+import ast
 import contextlib
 import io
 import json
@@ -400,7 +401,7 @@ class TheRealTests(unittest.TestCase):
             self.assertGreaterEqual(n, 2)
             self.assertEqual([w for w in work if rpt.base_of(w[0]) == label], [("%s[%d/%d]" % (label, k, n), "tests.scripts." + label) for k in range(1, n + 1)])
             self.assertIn(label, rpt.COSTS)
-            module = label.split(".")[0]
+            module, class_name = label.split(".")
             with open(os.path.join(HERE, module + ".py"), encoding="utf-8") as f:
                 text = f.read()
             self.assertIn("mutant_shard.from_environment(", text, module)
@@ -413,6 +414,12 @@ class TheRealTests(unittest.TestCase):
                 self.assertIn('cls.mutants = mutant_shard.from_environment(cls.spec["mutants"])', text, module)
                 self.assertIn("for m in self.mutants:", text, module)
                 self.assertNotIn('\n        for m in self.spec["mutants"]', text, module + ": a loop over the whole list would run it in every unit")
+            else:
+                cls_node = next(node for node in ast.parse(text).body if isinstance(node, ast.ClassDef) and node.name == class_name)
+                cls_text = "\n".join(text.splitlines()[cls_node.lineno - 1:cls_node.end_lineno])
+                self.assertIn("mutant_shard.from_environment(", cls_text, label)
+                for unsharded in ('for m in spec["mutants"]:', "in mutants.items():", "in broken.items():"):
+                    self.assertNotIn(unsharded, cls_text, label + ": an unsharded loop would run in every unit")
         self.partition_is_the_list(["m%d" % i for i in range(1, 401)], "a made-up list")
 
     def partition_is_the_list(self, ids, what):
