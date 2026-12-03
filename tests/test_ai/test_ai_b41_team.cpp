@@ -580,4 +580,27 @@ void run_b41_team_tests() {
             }
         }
     } TEST_END();
+
+    TEST_CASE("AI8.8 Team-Aware War Standing And Hard Ally Help: A Paired Hard Bot Evaluates Per-Head Score And Teammate Ant Losses So A Shared Team Score Box Does Not Hide Danger, And Hard Enables Ally Help Within 18 Tiles") {
+        sim::SimulationEngine sim;
+        empty_field(sim, 88);
+        sim.form_alliance(0, 1);
+        sim.set_player_score(0, 600);
+        sim.set_player_score(1, 600);   // shared team box = 1200 (600 per head)
+        sim.set_player_score(2, 900);   // lone opponent = 900 (ahead per head)
+        for (int i = 0; i < 6; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{14 + i % 3, 12 + i / 3});
+        for (int i = 0; i < 2; ++i) sim.spawn_unit(1, sim::AntType::Worker, TileCoord{44 + i, 12});   // ally down to 2 ants
+        for (int i = 0; i < 6; ++i) sim.spawn_unit(2, sim::AntType::Worker, TileCoord{14 + i % 3, 44 + i / 3});
+        const MapInfo map(sim);
+        const BotView view = BotView::build(sim, 0, &map);
+        const LevelPlan hard = plan_for(Level::Hard);
+        ASSERT_TRUE(hard.ally_help);
+        ASSERT_EQ(hard.ally_help_radius, 18);
+        const Standing team_st = standing_of(hard, view, map);
+        ASSERT_TRUE(team_st.war >= 1);
+        LevelPlan legacy = hard;
+        without_score_batch(legacy);
+        ASSERT_FALSE(legacy.ally_help);
+        ASSERT_EQ(standing_of(legacy, view, map).war, 0u);
+    } TEST_END();
 }

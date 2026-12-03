@@ -172,11 +172,28 @@ void WallTask::step(TaskContext& c) {
     }
     for (auto it = counter_black_.begin(); it != counter_black_.end();) it = it->second <= now ? counter_black_.erase(it) : std::next(it);
 
-    // 3. is there work? an open tile to build on (the nearest to the ant first), or a wall to renew at a calm moment
+    // 3. is there work? un-walling our own gate ring comes first when walled in; then an open hole tile to build on, or a wall to renew
+    bool have_counter = counter_job_.decided != 0;
+    sim::TileCoord counter_tile = counter_job_.tile;
+    if (plan.score_discipline && plan.counters && !have_counter && ring_lit) {
+        int32_t best_r = 0;
+        for (const sim::TileCoord& r : SabotageTask::ring_of(hill)) {
+            if (!grid.in_bounds(r) || !grid.has_fire_at(r)) continue;
+            const auto b = counter_black_.find(static_cast<int64_t>(r.y) * 4096 + r.x);
+            if (b != counter_black_.end() && b->second > now) continue;
+            if (plan.fire_defence && fired_in_wall(v, hill, plan, r, hold_over)) continue;
+            const int32_t d = keeper->tile.chebyshev_dist(r);
+            if (!have_counter || d < best_r) {
+                have_counter = true;
+                best_r = d;
+                counter_tile = r;
+            }
+        }
+    }
     int pick = -1;
     int32_t best_d = 0;
     const bool opening = now < open_until_;                                              // (the thief trap: one wall is put out and no wall is lit until the window closes)
-    if (tactics_.wall_demand && !opening) {
+    if (tactics_.wall_demand && !opening && !have_counter) {
         for (int i = 0; i < 3; ++i) {
             if (st.tile[static_cast<size_t>(i)] != EastTile::Open) continue;
             const auto f = failed_until_.find(i);
@@ -214,8 +231,6 @@ void WallTask::step(TaskContext& c) {
         }
     }
     // an enemy wall in the way of the economy that this ant could put out (the walls in front of the own thief hole and of the ally's are not enemy walls)
-    bool have_counter = counter_job_.decided != 0;
-    sim::TileCoord counter_tile = counter_job_.tile;
     if (plan.counters && !have_counter && pick < 0 && renew < 0) {
         const HillInfo* ally_hill = v.ally() < sim::MAX_PLAYERS && c.map.hill(v.ally()).present ? &c.map.hill(v.ally()) : nullptr;
         int32_t best = 0;

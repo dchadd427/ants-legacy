@@ -654,10 +654,11 @@ void run_b41_style_tests() {
             }
             ASSERT_EQ(at_centre, 0u);
         }
-        {   // the help for the ally (AI8.6 plays it) is the Defensive style's alone: no other style and no neutral plan answers a blow on an ally's ant
+        {   // the help for the ally (AI8.6 plays it): Defensive style at Medium and every Hard plan answer a blow on an ally's ant; Easy, neutral Medium and other Medium styles do not
             ASSERT_TRUE(Pinned::plan(Level::Medium, Style::Defensive).ally_help);
             for (const Style style : {Style::Aggressive, Style::Economic, Style::Raider}) ASSERT_FALSE(Pinned::plan(Level::Medium, style).ally_help);
-            for (const Level level : {Level::Easy, Level::Medium, Level::Hard}) ASSERT_FALSE(plan_for(level).ally_help);
+            for (const Level level : {Level::Easy, Level::Medium}) ASSERT_FALSE(plan_for(level).ally_help);
+            ASSERT_TRUE(plan_for(Level::Hard).ally_help);
         }
     } TEST_END();
 
