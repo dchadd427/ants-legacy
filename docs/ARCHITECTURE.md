@@ -187,6 +187,8 @@ ants-cross-platform/
 │   │                                   # README's version line (--dry-run, --open-pr)
 │   ├── mutate.py                       # The mutation runner of the deep tier: one change at a time, always restored,
 │   │                                   # baselines of the unmutated tree
+│   ├── package_game.py                 # The downloads of a release (a zip, a disk image, a tar.gz) from a finished build, their
+│   │                                   # check and their list (DOWNLOAD_AND_CLIENT.md)
 │   ├── serve_web.py                    # Serves the web build (dist/) with the headers and the page addresses that
 │   │                                   # the pages expect, for the browser checks and a developer's eyes
 │   ├── web_without_docker.py           # The web image without Docker (Linux): the Dockerfile's commands on

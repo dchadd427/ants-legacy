@@ -172,11 +172,28 @@ void WallTask::step(TaskContext& c) {
     }
     for (auto it = counter_black_.begin(); it != counter_black_.end();) it = it->second <= now ? counter_black_.erase(it) : std::next(it);
 
-    // 3. is there work? an open tile to build on (the nearest to the ant first), or a wall to renew at a calm moment
+    // 3. is there work? un-walling our own gate ring comes first when walled in; then an open hole tile to build on, or a wall to renew
+    bool have_counter = counter_job_.decided != 0;
+    sim::TileCoord counter_tile = counter_job_.tile;
+    if (plan.score_discipline && plan.counters && !have_counter && ring_lit) {
+        int32_t best_r = 0;
+        for (const sim::TileCoord& r : SabotageTask::ring_of(hill)) {
+            if (!grid.in_bounds(r) || !grid.has_fire_at(r)) continue;
+            const auto b = counter_black_.find(static_cast<int64_t>(r.y) * 4096 + r.x);
+            if (b != counter_black_.end() && b->second > now) continue;
+            if (plan.fire_defence && fired_in_wall(v, hill, plan, r, hold_over)) continue;
+            const int32_t d = keeper->tile.chebyshev_dist(r);
+            if (!have_counter || d < best_r) {
+                have_counter = true;
+                best_r = d;
+                counter_tile = r;
+            }
+        }
+    }
     int pick = -1;
     int32_t best_d = 0;
     const bool opening = now < open_until_;                                              // (the thief trap: one wall is put out and no wall is lit until the window closes)
-    if (tactics_.wall_demand && !opening) {
+    if (tactics_.wall_demand && !opening && !have_counter) {
         for (int i = 0; i < 3; ++i) {
             if (st.tile[static_cast<size_t>(i)] != EastTile::Open) continue;
             const auto f = failed_until_.find(i);
@@ -189,7 +206,7 @@ void WallTask::step(TaskContext& c) {
         }
     }
     int renew = -1;
-    if (tactics_.wall_demand && pick < 0 && plan.renew_lead_ticks > 0) {
+    if (tactics_.wall_demand && pick < 0 && !have_counter && plan.renew_lead_ticks > 0) {
         // calm: no thief within twelve tiles of the raid tile (it would be there before a new wall: the tile is open for about 60 ticks, a thief needs 8 per tile)
         bool calm = true;
         for (const ThiefSighting& t : tactics_.memory.thieves()) calm = calm && t.tile.chebyshev_dist(hill.raid) > 12;
@@ -214,8 +231,6 @@ void WallTask::step(TaskContext& c) {
         }
     }
     // an enemy wall in the way of the economy that this ant could put out (the walls in front of the own thief hole and of the ally's are not enemy walls)
-    bool have_counter = counter_job_.decided != 0;
-    sim::TileCoord counter_tile = counter_job_.tile;
     if (plan.counters && !have_counter && pick < 0 && renew < 0) {
         const HillInfo* ally_hill = v.ally() < sim::MAX_PLAYERS && c.map.hill(v.ally()).present ? &c.map.hill(v.ally()) : nullptr;
         int32_t best = 0;
@@ -1102,6 +1117,7 @@ void MineTask::step(TaskContext& c) {
     const bool behind_free = plan.behind_war && tactics_.standing.war >= 1 && tactics_.standing.war >= plan.behind_free_tier;      // (a bot far behind lays mines with ants that have work: it will not out-eat the leader)
     const bool free_to_mine = !plan.war_free_only || tactics_.surplus > 0 || behind_free || behind_mining();
     if (!on || (!free_to_mine && !(plan.mine_home > 0 && now >= plan.mine_home_after))) return;
+    if (plan.score_discipline && v.game_mode() == sim::GameMode::HighestScore && v.mine().size() <= 2 && tactics_.memory.last_loss() != 0 && !tactics_.gone && !tactics_.no_work) return;
     std::vector<Target> targets;
     const bool home_turn = home_mine_turn(plan, home_planted_, planted_ - home_planted_);   // (plan.home_first: a home mine before a pile mine while fewer have been laid than the pile mines earn)
     if (home_turn) collect_home_targets(c, targets);

@@ -82,6 +82,7 @@ void run_thief_tests() {
             sim.apply_command(command_of(CommandType::GroupSpecial, 1, {raider.id}, hill.entrance.x, hill.entrance.y));
             LevelPlan plan = quiet_plan(Level::Hard);
             plan.thief_guard = guard;
+            plan.thief_guard_unwalled = false;
             plan.thief_guard_kill_after = kill_after;
             Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(plan), 4, 4);
             Out out;
@@ -584,7 +585,7 @@ void run_thief_tests() {
         pa.thief_guard = pa.thief_trap = true;                                                                  // (the meeting is on until the switch turns it off)
         without_thief_batch(pa);
         LevelPlan pb = plan_for(Level::Hard);
-        pb.raid_recheck = pb.thief_guard = pb.thief_trap = pb.fire_home_only = pb.thief_answer = false;                  // (the answer of the idle batch is a meeting too: the switch takes it out with the others)
+        pb.raid_recheck = pb.thief_guard = pb.thief_guard_unwalled = pb.thief_trap = pb.fire_home_only = pb.thief_answer = false;                  // (the answer of the idle batch is a meeting too: the switch takes it out with the others)
         LevelPlan pc = pb;
         pc.thief_guard_force = 5;
         pc.thief_guard_block = 0;
@@ -604,5 +605,38 @@ void run_thief_tests() {
         ASSERT_EQ(ra.second, 0u);
         ASSERT_EQ(rb.second, 0u);
         ASSERT_EQ(rc.second, 0u);
+    } TEST_END();
+
+    TEST_CASE("AI53.9 Conditional Unwalled Thief Guard: Hard Activates ThiefGuardTask When Fire Walls Are Down And No Live Wall-Keeper Exists, With Zero Tax While A Keeper Or Walls Stand")
+    {
+        sim::SimulationEngine probe;
+        empty_field(probe, 79);
+        const MapInfo pmap(probe);
+        const HillInfo& hill = pmap.hill(0);
+        const LevelPlan shipped = quiet_plan(Level::Hard);                                                      // shipped Hard: thief_guard=false, thief_guard_unwalled=true
+        ASSERT_FALSE(shipped.thief_guard);
+        ASSERT_TRUE(shipped.thief_guard_unwalled);
+        const auto run_case = [&](bool has_keeper, bool walls_up) {
+            sim::SimulationEngine sim;
+            empty_field(sim, 79);
+            sim.set_player_score(0, 300);
+            for (int i = 0; i < 6; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{10 + i % 3, 10 + i / 3});
+            if (has_keeper) sim.spawn_unit(0, sim::AntType::Fire, TileCoord{11, 8});
+            if (walls_up) {
+                for (const TileCoord& e : east_tiles(hill)) sim.set_fire_at(e, 3600);
+            }
+            const uint32_t thief = sim.spawn_unit(1, sim::AntType::Thief, TileCoord{30, 8});
+            sim.apply_command(command_of(CommandType::GroupSpecial, 1, {thief}, hill.entrance.x, hill.entrance.y));
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(shipped), 4, 4);
+            rig.run(240);
+            return std::make_pair(rig.as<StandardBot>().thief_guard().meets_started(), sim.get_player_score(0));
+        };
+        const auto keeper_alive = run_case(true, false);
+        const auto walled = run_case(false, true);
+        const auto unwalled_no_keeper = run_case(false, false);
+        ASSERT_EQ(keeper_alive.first, 0u);                                                                      // keeper alive: zero guard tax
+        ASSERT_EQ(walled.first, 0u);                                                                            // walls intact: zero guard tax
+        ASSERT_TRUE(unwalled_no_keeper.first >= 1u);                                                            // walls down and no keeper: ThiefGuardTask activates
+        ASSERT_EQ(unwalled_no_keeper.second, 300);                                                              // hill score protected
     } TEST_END();
 }

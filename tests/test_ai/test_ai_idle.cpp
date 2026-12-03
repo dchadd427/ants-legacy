@@ -262,7 +262,7 @@ void run_idle_tests() {
             empty_field(sim, 35);
             sim.set_player_score(0, 300);
             for (int i = 0; i < 6; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{10 + i % 3, 8 + i / 3});
-            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(plan_of(Level::Hard, [&](LevelPlan& p) { p.thief_answer = rule; })), 4, 4);
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(plan_of(Level::Hard, [&](LevelPlan& p) { p.thief_answer = rule; p.thief_guard_unwalled = false; })), 4, 4);
             rig.run(120);                                                                       // (a match is some ticks old when a Thief comes: the posts are walked to at once)
             const uint32_t thief = sim.spawn_unit(1, sim::AntType::Thief, TileCoord{19, 6});
             send_raid(sim, thief);
@@ -298,6 +298,7 @@ void run_idle_tests() {
             without_war_batch(plan);
             if (!gone) without_gone_batch(plan);
             plan.thief_answer = false;
+            plan.thief_guard_unwalled = false;
             plan.idle_jobs = rule;
             Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(plan), 4, 4);
             rig.run(1500);                                                                       // the batch begins after 400 ticks, the ants have stood idle for 200 by then
@@ -765,6 +766,7 @@ void run_idle_tests() {
                     return std::unique_ptr<Bot>(std::make_unique<StandardBot>(b.level, Style::Random, [rule](LevelPlan& plan) {
                         plan.bridge_loaded = rule == 1;
                         plan.strip_fight = false;                                                    // (the fight at a strip is another rule: the two matches whose guard held a load are those of the plan before it)
+                        without_score_batch(plan);
                     }));
                 };
                 const ArenaResult r = play_match(spec);

@@ -171,15 +171,18 @@ bool PowerUpTask::try_start(TaskContext& c, sim::AntType kind) {
         const PowerUpView& p = *cands[i].p;
         const std::vector<int32_t>& f = field_for(c, p.tile);
         if (f.empty()) continue;
-        // the Fire of the walls has to walk home to be of any use: it is not taken where no walk leads home (an ant that took the Fire of a corner row of ISLANDS stood there for the rest of the match;
+        // the Fire of the walls has to walk home to be of any use: it is not taken where no walk leads home (an ant that took the Fire of a corner row of ISLANDS, or a Swimmer that swam into a water ring on POPcOrN, stood there for the rest of the match;
         // plan.fire_home_only; the Swimmer and the Bomber have their own ways off an island)
-        if (tactics_.plan.fire_home_only && tactics_.far_work && !tactics_.gate_map && !tactics_.field_map && kind == sim::AntType::Fire) {
+        bool fire_home = true;
+        // (plan.fire_hats: the chain home is dug for it, BridgeJob::Kind::Home, while the bot has Swimmers to spare for the dig and time to use the Fire Ant)
+        const bool chain_home = tactics_.plan.fire_hats && tactics_.plan.island_flower_link && swimmers_ > tactics_.plan.endraid_keep_swimmers && v.ticks_left() > 3600;
+        if (kind == sim::AntType::Fire) {
             const HillInfo& own = c.map.hill(c.seat);
-            bool home = !own.present || own.starts.empty();
-            for (const sim::TileCoord& s : own.starts) home = home || (v.grid().in_bounds(s) && f[tile_index(v.grid(), s)] >= 0);
-            // (plan.fire_hats: the chain home is dug for it, BridgeJob::Kind::Home, while the bot has Swimmers to spare for the dig and time to use the Fire Ant)
-            const bool chain_home = tactics_.plan.fire_hats && tactics_.plan.island_flower_link && swimmers_ > tactics_.plan.endraid_keep_swimmers && v.ticks_left() > 3600;
-            if (!home && !chain_home) {
+            fire_home = !own.present || own.starts.empty();
+            for (const sim::TileCoord& s : own.starts) fire_home = fire_home || (v.grid().in_bounds(s) && f[tile_index(v.grid(), s)] >= 0);
+        }
+        if (tactics_.plan.fire_home_only && tactics_.far_work && !tactics_.gate_map && !tactics_.field_map && kind == sim::AntType::Fire) {
+            if (!fire_home && !chain_home) {
                 ++stranded_skips_;
                 continue;
             }
@@ -189,7 +192,10 @@ bool PowerUpTask::try_start(TaskContext& c, sim::AntType kind) {
         for (const AntView* a : ants) {                                                 // the closest ant by the walking cost from its own tile (a lower id wins a tie)
             if (blacklisted(a->id, p.tile, now) || !grid.in_bounds(a->tile)) continue;
             int32_t cost = f[tile_index(grid, a->tile)];
-            if (cost < 0 && (tactics_.plan.island_endraid || tactics_.plan.fire_hats) && a->type == sim::AntType::Swimmer && a->type != v.default_ant_type() && swappable(*a, kind, now)) cost = 21 * a->tile.chebyshev_dist(p.tile);       // (a Swimmer swims over the water that the walkers' field leaves out: a step costs 21)
+            if (cost < 0 && (tactics_.plan.island_endraid || tactics_.plan.fire_hats) && a->type == sim::AntType::Swimmer && a->type != v.default_ant_type() && swappable(*a, kind, now)) {
+                if (tactics_.plan.score_discipline && kind == sim::AntType::Fire && !fire_home && !chain_home) continue;       // never swim into a water ring to morph into a Fire Ant that cannot walk out
+                cost = 21 * a->tile.chebyshev_dist(p.tile);       // (a Swimmer swims over the water that the walkers' field leaves out: a step costs 21)
+            }
             if (cost < 0 || (best != nullptr && cost >= best_cost)) continue;
             best = a;
             best_cost = cost;
@@ -480,7 +486,9 @@ void PowerUpTask::step(TaskContext& c) {
     step_off(c);
 
     // 2. new trips for what is wanted and missing, in the order of value (Fire, Bomber, Thief, Combat, Swimmer), as many as max_active allows: the opening sends them all at the first look
+    const bool low_ants_econ = tactics_.plan.score_discipline && v.game_mode() == sim::GameMode::HighestScore && v.mine().size() <= 2 && !tactics_.gone && !tactics_.no_work && !tactics_.far_work;
     for (const sim::AntType kind : tactics_.plan.opening_order) {
+        if (low_ants_econ && (kind == sim::AntType::Bomber || kind == sim::AntType::Thief)) continue;
         size_t want = tactics_.wants[static_cast<size_t>(kind)];
         if (want == 0 && kind == sim::AntType::Fire && tactics_.plan.idle_swap) {          // the idle swap: a Bomber or Swimmer that has stood idle long enough wants the Fire power-up, when the bot has no Fire Ant
             for (const AntView& a : v.mine()) want = std::max<size_t>(want, swappable(a, kind, now) ? 1u : 0u);

@@ -177,8 +177,9 @@ class TheRealLists(unittest.TestCase):
                        "src/ants_history/", "include/ants_history/", "src/ants_thumb/", "third_party/sqlite/", "tests/test_server/", "tests/test_app_server/", "tests/test_db/", "tests/test_ctl/", "web/home/", "export/",
                        "Dockerfile", "docker-compose"):
             self.assertEqual([f for f in public if f.startswith(prefix)], [], prefix)
-        self.assertEqual([f for f in public if f.startswith(".github/workflows/")], [".github/workflows/ci.yml"], "the one workflow of the public repository is the overlay's")
+        self.assertEqual(sorted(f for f in public if f.startswith(".github/workflows/")), [".github/workflows/ci.yml", ".github/workflows/release-packages.yml"], "the workflows of the public repository are the overlay's")
         self.assertIn("export/overlay/.github/workflows/ci.yml", self.pub)
+        self.assertIn("export/overlay/.github/workflows/release-packages.yml", self.pub)
         self.assertNotIn(".github/workflows/ci.yml", self.pub, "the live workflow is the work repository's own (it is not copied: the overlay takes its place)")
         for name in ("docker/nginx.conf", "web/lobby.html", "web/matches.html", "web/admin.html", "web/legal.html", "web/site_nav.js", "AGENTS.md", "README.md", "SECURITY.md"):
             if name in self.files:

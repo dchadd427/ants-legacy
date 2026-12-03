@@ -142,6 +142,7 @@ struct MatchSpec {
             ai::without_thief_batch(p);
             ai::without_unstick_batch(p);
             ai::without_idle_batch(p);
+            ai::without_score_batch(p);
         });
     };
     const ai::ArenaResult played = ai::play_match(arena);

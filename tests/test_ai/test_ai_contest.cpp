@@ -981,7 +981,7 @@ void run_contest_tests() {
                 ASSERT_EQ(extinguish_orders(rig) >= 1u, hold == 200u);
                 for (const auto& e : rig.proposed) ASSERT_TRUE(!(e.second.type == CommandType::GroupSpecial && e.second.tile_x == ring[0].x && e.second.tile_y == ring[0].y));
             }
-            ASSERT_EQ(plan_for(Level::Hard).fire_defence_hold, 1800u);
+            ASSERT_EQ(plan_for(Level::Hard).fire_defence_hold, 500u);
         }
         {   // (e2) the hold starts again with every fire on the ring: the walls burn out (the ring is dark for a while), are lit again with the Fire Ant still on its tile, and wait for it for
             //      plan.fire_defence_hold ticks again (a clock that was never reset would be over at once)
@@ -1320,6 +1320,101 @@ void run_contest_tests() {
                 ASSERT_TRUE(rig.as<StandardBot>().fight().fights_started() >= 1u);
                 ASSERT_EQ(rig.as<StandardBot>().fight().defenders_of(enemy).size(), last_minute ? 4u : 3u);
             }
+        }
+    } TEST_END();
+
+    TEST_CASE("AI20.10 Fire-Defence Odds Gate: An Enemy Fire Ant Backed By Stronger Escorts Near The Ring Does Not Bait Fighters Into A Losing Trap")
+    {
+        for (const bool trap : {false, true}) {
+            sim::SimulationEngine sim;
+            empty_field(sim, 98);
+            const MapInfo map(sim);
+            const std::array<TileCoord, 8> ring = SabotageTask::ring_of(map.hill(0));
+            for (int i = 0; i < 3; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{9 + i, 12});
+            sim.grid_mut().place_firewall(static_cast<uint32_t>(ring[0].x), static_cast<uint32_t>(ring[0].y), 1);
+            sim.spawn_unit(1, sim::AntType::Fire, TileCoord{14, 12});
+            if (trap) {
+                for (int i = 0; i < 3; ++i) sim.spawn_unit(1, sim::AntType::Combat, TileCoord{15, 11 + i});
+            }
+            LevelPlan p = plan_for(Level::Hard);
+            p.assault = false;
+            p.raider_hunt = false;
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+            rig.run(40);
+            ASSERT_EQ(rig.as<StandardBot>().fight().fire_hunts() >= 1u, !trap);
+        }
+    } TEST_END();
+
+    TEST_CASE("AI20.11 Fire Ant Doctrine: Un-Walling Our Own Gate Ring Takes Priority Over Hole Walls, A Walled-In Bot Retakes A Fire Ant, And A Swimmer Never Swims Into A Water Ring To Morph Into A Trapped Fire Ant")
+    {
+        {   // (a) un-walling own gate ring comes before building thief-hole walls
+            sim::SimulationEngine sim;
+            empty_field(sim, 99);
+            const MapInfo map(sim);
+            const std::array<TileCoord, 8> ring = SabotageTask::ring_of(map.hill(0));
+            sim.spawn_unit(0, sim::AntType::Fire, TileCoord{8, 12});
+            for (int i = 0; i < 4; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{9 + i, 14});
+            sim.spawn_unit(1, sim::AntType::Thief, TileCoord{44, 44});                                // triggers wall_demand
+            sim.grid_mut().place_firewall(static_cast<uint32_t>(ring[0].x), static_cast<uint32_t>(ring[0].y), 1);
+            LevelPlan p = plan_for(Level::Hard);
+            p.assault = false;
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+            rig.run(120);
+            bool first_is_ring = false;
+            for (const auto& e : rig.proposed) {
+                if (e.second.type != CommandType::GroupSpecial) continue;
+                for (const TileCoord& r : ring) first_is_ring = first_is_ring || (e.second.tile_x == r.x && e.second.tile_y == r.y);
+                break;
+            }
+            ASSERT_TRUE(first_is_ring);
+        }
+        {   // (b) a Swimmer does not swim across a water ring to pick up a Fire power-up from which a Fire Ant cannot walk home (control: with score_discipline=false it takes it)
+            for (const bool guard : {true, false}) {
+                sim::SimulationEngine sim;
+                empty_field(sim, 100);
+                for (int y = 26; y <= 30; ++y) {
+                    for (int x = 26; x <= 30; ++x) {
+                        if (x == 28 && y == 28) continue;
+                        sim.set_terrain(x, y, sim::TERRAIN_WATER);
+                    }
+                }
+                sim.grid_mut().place_powerup(28, 28, static_cast<uint8_t>(sim::AntType::Fire));
+                const uint32_t swimmer = sim.spawn_unit(0, sim::AntType::Swimmer, TileCoord{24, 28});
+                for (int i = 0; i < 4; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{9 + i, 12});
+                sim.spawn_unit(1, sim::AntType::Thief, TileCoord{44, 44});
+                LevelPlan p = plan_for(Level::Hard);
+                p.score_discipline = guard;
+                p.island_endraid = true;
+                p.fire_hats = false;
+                p.idle_swap_ticks = 20;
+                Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+                rig.run(220);
+                ASSERT_EQ(sim.get_unit(swimmer).type == sim::AntType::Swimmer, guard);
+                ASSERT_EQ(sim.grid().has_powerup_at(TileCoord{28, 28}), guard);
+            }
+        }
+        {   // (c) a walled-in bot with no Fire Ant wants a Fire Ant and sends an ant to pick up a reachable Fire power-up
+            sim::SimulationEngine sim;
+            empty_field(sim, 101);
+            const MapInfo map(sim);
+            const std::array<TileCoord, 8> ring = SabotageTask::ring_of(map.hill(0));
+            sim.grid_mut().place_firewall(static_cast<uint32_t>(ring[0].x), static_cast<uint32_t>(ring[0].y), 1);
+            sim.grid_mut().place_powerup(14, 14, static_cast<uint8_t>(sim::AntType::Fire));
+            std::vector<uint32_t> workers;
+            for (int i = 0; i < 4; ++i) workers.push_back(sim.spawn_unit(0, sim::AntType::Worker, TileCoord{9 + i, 14}));
+            LevelPlan p = plan_for(Level::Hard);
+            p.secure_side = false;
+            p.drop_contest = false;
+            p.drop_retake = false;
+            p.war_fires = 0;
+            p.fire_extra = 0;
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+            rig.run(160);
+            bool has_fire = false;
+            for (const uint32_t id : workers) {
+                if (sim.get_unit(id).type == sim::AntType::Fire) has_fire = true;
+            }
+            ASSERT_TRUE(has_fire);
         }
     } TEST_END();
 }

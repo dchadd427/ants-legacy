@@ -164,7 +164,7 @@
     {
       "id": "face_is_the_medium_not_the_black",
       "file": "src/ants_app/renderer.cpp",
-      "old": "        number_path_ = choose_number_face(ttf_path_, \"Original-Ants/LibreFranklin-Black.ttf\");",
+      "old": "        number_path_ = choose_number_face(ttf_path_, data_root_ + \"Original-Ants/LibreFranklin-Black.ttf\");",
       "new": "        number_path_ = ttf_path_;",
       "build": [
         "test_font_numbers"

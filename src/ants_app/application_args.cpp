@@ -8,6 +8,7 @@
 #include <system_error>
 
 #include "ants_app/application.hpp"
+#include "ants_app/data_root.hpp"
 #include "ants_ai/bot.hpp"
 #include "ants_net/address.hpp"
 
@@ -40,6 +41,17 @@ void refuse_number(ApplicationConfig& cfg, const char* option, const char* text,
 }
 
 } // anonymous namespace
+
+// The data of a game that was unpacked from a download: every path of the data is what a config has by default, behind the folder (a default is read from a fresh config, so that the names exist once
+// and a second call cannot put the folder in front twice)
+void ApplicationConfig::use_data_root(const std::string& root) {
+    const ApplicationConfig defaults{};
+    data_root = root;
+    chd_path = root + defaults.chd_path;
+    maps_dir = root + defaults.maps_dir;
+    midi_path = root + defaults.midi_path;
+    hud_art_dir = root + defaults.hud_art_dir;
+}
 
 ApplicationConfig Application::parse_arguments(int argc, char* argv[]) {
     ApplicationConfig cfg{};
@@ -358,6 +370,17 @@ ApplicationConfig Application::parse_arguments(int argc, char* argv[]) {
             mode_given = true;
         }
     }
+#if !defined(__EMSCRIPTEN__)
+    {                                                                                          // (a package's own folder, when the working folder has no data: data_root.hpp)
+        std::string unusable;
+        if (const std::string root = find_data_root({}, program_folder(), &unusable); !root.empty()) {
+            cfg.use_data_root(root);
+        } else if (!unusable.empty() && cfg.startup_error.empty()) {
+            cfg.startup_error = "The game's data is in " + unusable + ", but a folder name with a letter outside A to Z cannot be used yet (Windows reads such a name in two ways). "
+                                "Move the whole game folder to a path with plain letters only, for example C:\\Games\\Ants, and start it there.";
+        }
+    }
+#endif
     if (!cfg.replay_path.empty() && cfg.startup_error.empty() && (cfg.net_role != ApplicationConfig::NetRole::None || !cfg.bots.empty() || cfg.alone || cfg.play_at_once)) {
         cfg.startup_error = "--replay shows a recorded match: it cannot be combined with --host, --join, --join-url, --bot, --alone or --play.";
     }

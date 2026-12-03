@@ -426,4 +426,26 @@ void run_b41_fight_tests() {
             ASSERT_EQ(p.heal_calm_hp, level == Level::Medium ? 0u : 2u);
         }
     } TEST_END();
+
+    TEST_CASE("AI9.6 Sole-Ant And Low-Ant Recovery: With At Most Two Ants Alive And Reachable Food In Highest Score Mode, Workers Stay Harvesting Instead Of Morphing Into Bomber Or Thief")
+    {
+        for (const size_t n_ants : {size_t{1}, size_t{2}}) {
+            sim::SimulationEngine sim;
+            empty_field(sim, 96);
+            add_pile(sim, 14, 14, 10, 50);
+            sim.grid_mut().place_powerup(12, 10, static_cast<uint8_t>(sim::AntType::Bomber));
+            sim.grid_mut().place_powerup(13, 10, static_cast<uint8_t>(sim::AntType::Thief));
+            for (size_t i = 0; i < n_ants; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{10 + static_cast<int>(i), 10});
+            const uint32_t foe = sim.spawn_unit(1, sim::AntType::Worker, TileCoord{40, 40});
+            sim.apply_command(command_of(CommandType::GroupMove, 1, {foe}, 41, 40));
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(plan_for(Level::Hard)), 4, 4);
+            rig.run(400);
+            size_t bombers_or_thieves = 0;
+            for (const sim::AntSnapshot& a : sim.get_world_state().ants) {
+                if (a.player_id == 0 && (a.type == sim::AntType::Bomber || a.type == sim::AntType::Thief)) ++bombers_or_thieves;
+            }
+            ASSERT_EQ(bombers_or_thieves, 0u);
+            ASSERT_TRUE(sim.get_player_score(0) > 0);
+        }
+    } TEST_END();
 }

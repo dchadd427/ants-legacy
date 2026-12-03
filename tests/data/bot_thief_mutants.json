@@ -337,8 +337,8 @@
   {
    "id": "batch_switch_leaves_guard",
    "file": "src/ants_ai/tactics.cpp",
-   "old": "    p.thief_guard = false;\n    p.thief_trap = false;\n    p.fire_home_only = false;\n}",
-   "new": "    p.thief_trap = false;\n    p.fire_home_only = false;\n}",
+   "old": "    p.thief_guard = false;\n    p.thief_guard_unwalled = false;\n    p.thief_trap = false;\n    p.fire_home_only = false;\n}",
+   "new": "    p.thief_guard_unwalled = false;\n    p.thief_trap = false;\n    p.fire_home_only = false;\n}",
    "build": "test_ai",
    "test": "timeout 900 env ANTS_TEST_FILTER='AI53.6 ' ./build/tests/test_ai/test_ai",
    "expect": "AI53.6"

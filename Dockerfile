@@ -242,7 +242,7 @@ RUN mkdir -p test_3d/models/items test_3d/models/demo && \
 # Stage 4: High-Performance Lightweight Nginx Web Server
 # =============================================================================
 # Pinned by tag and digest, like the base image of the first stage.
-FROM nginx:alpine@sha256:fb4658584bd9a916ffb6f6e365f97c25cfdb2923801f551ea08356e695f14ff7 AS runner
+FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS runner
 
 # Clear default static files
 RUN rm -rf /usr/share/nginx/html/*

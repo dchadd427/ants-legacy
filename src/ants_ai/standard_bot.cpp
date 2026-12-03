@@ -155,6 +155,15 @@ void StandardBot::think(const BotView& view, Orders& orders) {
     if (plan.rescue_thief) note_shut_in_thieves(tactics_, view, *map);                       // (the Thieves that are walled in, for the Fire Ant's wish and its walls)
     tactics_.wall_demand = !gate_breaching && wall_demand(tactics_, view, *map);
     if (tactics_.wall_demand || (plan.rescue_thief && !gate_breaching && !tactics_.shut_in.empty())) tactics_.wants[static_cast<size_t>(sim::AntType::Fire)] = 1;       // (a Fire Ant puts out the walls that shut in an own Thief)
+    if (plan.score_discipline && !gate_breaching && view.has_grid() && map->hill(seat_).present) {
+        const HillInfo& own_hill = map->hill(seat_);
+        for (const sim::TileCoord& r : SabotageTask::ring_of(own_hill)) {
+            if (view.grid().in_bounds(r) && view.grid().has_fire_at(r)) {
+                tactics_.wants[static_cast<size_t>(sim::AntType::Fire)] = std::max<uint8_t>(tactics_.wants[static_cast<size_t>(sim::AntType::Fire)], 1);
+                break;
+            }
+        }
+    }
     uint8_t present = 0;
     for (uint8_t t = 0; t < sim::MAX_PLAYERS; ++t) present = static_cast<uint8_t>(present | (view.rows()[t].present ? 1u << t : 0u));
     if (plan.secure_side && !gate_breaching) {                    // the power-ups of the own side are taken early: an enemy that steals the Fire can wall the piles in, the Bomber can mine the base, the Thief can raid twice
@@ -204,7 +213,10 @@ void StandardBot::think(const BotView& view, Orders& orders) {
     }
     if (enemy_plays && view.ticks_left() > 2400) {
         // the war batch: Bomber Ants for the mines, Fire Ants for the fire-in (the power-ups that the flowers let fall and those on the map; the pick-up trips are the ordinary ones)
-        const bool war_now = !plan.war_free_only || tactics_.surplus > 0 || (plan.behind_war && st.war >= 1 && st.war >= plan.behind_free_tier);
+        const Memory& mem_war = tactics_.memory;
+        const bool has_ally = view.ally() < sim::MAX_PLAYERS && view.rows()[view.ally()].present && !view.rows()[view.ally()].dropped;
+        const bool ally_struck = plan.score_discipline && has_ally && !mem_war.ally_hits().empty();
+        const bool war_now = !plan.war_free_only || tactics_.surplus > 0 || (plan.behind_war && st.war >= 1 && st.war >= plan.behind_free_tier) || ally_struck;
         const bool mine_now = war_now || (plan.behind_war && st.war >= 1 && st.war >= plan.behind_mine_tier)        // (the stand batch: a loser wants its Bomber from an earlier tier ...
                               || (plan.mine_home > 0 && now >= plan.mine_home_after);                              // ... and every bot for the mines round its hill)
         if (mine_now && (plan.mine_per_pile > 0 || plan.mine_gate > 0)) tactics_.wants[static_cast<size_t>(sim::AntType::Bomber)] = static_cast<uint8_t>(std::max<uint32_t>(tactics_.wants[static_cast<size_t>(sim::AntType::Bomber)], plan.war_bombers));
@@ -288,6 +300,38 @@ void StandardBot::think(const BotView& view, Orders& orders) {
         for (const sim::Command& refused : refusals_.filter(view, orders)) on_command(refused, Fate::Filtered, now);        // (the click that was refused before: the tasks are told, as for one that the controller refuses)
     }
     if (!tactics_.gate_map && !tactics_.field_map) detour_.apply(view, plan, profile_, orders);        // the last look: the walk round a bomb of another team (BombDetour)
+    if (plan.score_discipline) {
+        std::vector<Intent>& intents = orders.edit();
+        std::vector<Intent> kept;
+        kept.reserve(intents.size());
+        for (Intent& in : intents) {
+            const sim::TileCoord tile{in.command.tile_x, in.command.tile_y};
+            bool drop = !in.pickup && in.chain == 0 && (in.command.type == sim::CommandType::GroupMove || in.command.type == sim::CommandType::GroupAttack) && view.powerup_at(tile) != nullptr;
+            if (!drop && in.chain == 0 && in.command.type == sim::CommandType::GroupSpecial) {
+                for (const AntView& a : view.mine()) {
+                    if (a.tile == tile) {
+                        drop = true;
+                        break;
+                    }
+                }
+                if (!drop) {
+                    for (const AntView& e : view.others()) {
+                        if (e.tile == tile) {
+                            drop = true;
+                            break;
+                        }
+                    }
+                }
+                if (!drop && view.dying_at(tile)) drop = true;
+            }
+            if (drop) {
+                on_command(in.command, Fate::Filtered, now);
+                continue;
+            }
+            kept.push_back(std::move(in));
+        }
+        intents.swap(kept);
+    }
 }
 
 // The gate play is on where the start analysis (GateInfo) finds every pile walled off from the seat's hill, also with the power-ups taken, and the island play (water, bridges, flights over channels)

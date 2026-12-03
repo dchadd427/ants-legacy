@@ -239,8 +239,10 @@ LevelPlan plan_for(Level level) noexcept {
             p.assault = true;
             p.assault_force = 3;
             p.assault_min = 2;
-            p.assault_odds_percent = 60;
+            p.assault_odds_percent = 95;
             p.assault_after = 600;
+            p.ally_help = true;
+            p.ally_help_radius = 18;
             p.sabotage = true;
             p.sabotage_safe = false;
             p.war_fires = 2;
@@ -332,6 +334,7 @@ LevelPlan plan_for(Level level) noexcept {
         p.raid_recheck = true;
         p.fire_home_only = true;
         p.thief_guard_force = level == Level::Hard ? 2u : 1u;
+        if (level == Level::Hard) p.thief_guard_unwalled = true;
     }
     return p;
 }
@@ -352,6 +355,7 @@ void without_thief_batch(LevelPlan& p) noexcept {
     p.thief_answer = false;                                                         // (the answer of the idle batch is the meeting of the thief batch with the idle ants: the bot as it was has neither)
     p.raid_recheck = false;
     p.thief_guard = false;
+    p.thief_guard_unwalled = false;
     p.thief_trap = false;
     p.fire_home_only = false;
 }
@@ -367,6 +371,15 @@ void without_idle_batch(LevelPlan& p) noexcept {
     p.fire_hats = false;
     p.bridge_more = false;
     p.idle_jobs = false;
+}
+
+void without_score_batch(LevelPlan& p) noexcept {
+    p.score_discipline = false;
+    p.thief_guard_unwalled = false;
+    if (p.style != Style::Defensive) p.ally_help = false;
+    if (p.level == Level::Hard) p.ally_help_radius = 10;
+    if (p.assault_odds_percent == 95) p.assault_odds_percent = 60;
+    p.fire_defence_hold = 1800;
 }
 
 void without_unstick_batch(LevelPlan& p) noexcept {
@@ -742,6 +755,30 @@ Standing standing_of(const LevelPlan& plan, const BotView& view, const MapInfo& 
         if (st.ahead) st.guard = true;                                                        // with the lead and little time left: protect it
         else if (plan.catchup && best >= static_cast<int32_t>(plan.catchup_min_leader)) st.tier = 3;       // behind with little time left: all-in
         if (!st.ahead && plan.behind_war && best >= static_cast<int32_t>(plan.behind_min_leader)) st.war = 3;
+    }
+    if (plan.score_discipline && ally < sim::MAX_PLAYERS && view.rows()[ally].present && !view.rows()[ally].dropped) {
+        // Team-aware standing: a shared team score box hides danger when one teammate is being drained or losing ants.
+        // Compare per-head score and live ant counts so a 2v1 or 2v2 team escalates war when a teammate is in trouble.
+        const int32_t my_per_head = st.mine / 2;
+        int32_t best_per_head = -1;
+        for (uint8_t t = 0; t < sim::MAX_PLAYERS; ++t) {
+            const TeamRow& row = view.rows()[t];
+            if (t == view.seat() || !row.present || row.dropped || t == ally) continue;
+            const bool foe_allied = row.ally < sim::MAX_PLAYERS && view.rows()[row.ally].present && !view.rows()[row.ally].dropped;
+            const int32_t ph = foe_allied ? row.score / 2 : row.score;
+            if (ph > best_per_head) best_per_head = ph;
+        }
+        const size_t own_ants = view.mine().size();
+        size_t ally_ants = 0;
+        for (const AntView& o : view.others()) {
+            if (o.team == ally) ++ally_ants;
+        }
+        const bool ants_hurt = own_ants <= 3 || ally_ants <= 3;
+        if (best_per_head >= static_cast<int32_t>(plan.behind_min_leader) && my_per_head < best_per_head &&
+            (ants_hurt || my_per_head + margin <= best_per_head)) {
+            if (plan.behind_war && st.war < 1) st.war = 1;
+            if (ants_hurt && my_per_head + margin <= best_per_head && plan.behind_war && st.war < 2) st.war = 2;
+        }
     }
     st.tier = std::max(st.tier, st.war);                                                      // (the war tier is a tier of the catch-up too: raids for a smaller loot, the strike, the Combat Ants)
     return st;

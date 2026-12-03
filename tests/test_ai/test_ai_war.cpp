@@ -689,41 +689,51 @@ void run_war_tests() {
                 ASSERT_EQ(rig.as<StandardBot>().fight().defenders_of(target).size(), static_cast<size_t>(plan.assault_force + (behind ? 1u : 0u)));
             }
         }
-        {   // (c) the odds: four enemy Combat Ants stand together, so that three of them (a strength of 180) answer a blow on any one. With an assault force of two (three at war tier 3: 90) a bot that is
-            //     level does not go, and a bot at war tier 3 does, at the 38 percent that Hard asks of it: the case pins the ease of the odds and the one ant more together
+        {   // (c) the odds: Hard asks for 95 percent when level, eased by behind_odds_ease per war tier and capped at 20 percent (83 percent at tier 1, 76 percent at tier 2/3) for Combat Ants.
+            //     Four enemy Combat Ants stand together (three answer: 180). With assault_force=2 (three at war tier 3: 180) a level bot (two: 80) stays home, and a tier-3 bot goes.
             LevelPlan p = plan;
             p.assault_force = 2;
             for (const bool behind : {false, true}) {
                 sim::SimulationEngine sim;
-                field(sim, 100, behind ? 400 : 100, 0);
+                empty_field(sim, 250);
+                for (int i = 0; i < 6; ++i) sim.spawn_unit(0, sim::AntType::Combat, TileCoord{8 + i, 12});
+                sim.set_player_score(0, 100);
+                sim.set_player_score(1, behind ? 400 : 100);
                 for (int i = 0; i < 4; ++i) sim.spawn_unit(1, sim::AntType::Combat, TileCoord{26 + i % 2, 14 + i / 2});
                 Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
                 rig.run(900);
                 ASSERT_EQ(rig.as<StandardBot>().tactics().standing.war, behind ? 3u : 0u);
                 ASSERT_EQ(rig.as<StandardBot>().fight().assaults_started() >= 1u, behind);
             }
-            // ... and at war tier 1, with three ants (90) and the odds of 52 percent (12 percent less of 60): against a strength of 180 the ants stay at home, against 162 (the same Combat Ants with
-            //     nine hit points) they go; a bot that is level (60 percent) stays at home against both
+            // ... and with two Combat Ants (80) against three enemy Workers (90, 88.9 percent): level (95 percent) stays home, war tier 1 (83 percent) goes; with two 9-HP Combat Ants (72, 80 percent): tier 1 (83 percent) stays home, tier 2 (76 percent) goes
             struct Row { int32_t deficit; uint16_t hp; bool goes; };
-            for (const Row& row : {Row{20, uint16_t{10}, false}, Row{20, uint16_t{9}, true}, Row{0, uint16_t{9}, false}}) {
+            for (const Row& row : {Row{0, uint16_t{10}, false}, Row{20, uint16_t{10}, true}, Row{20, uint16_t{9}, false}, Row{50, uint16_t{9}, true}}) {
                 sim::SimulationEngine sim;
-                field(sim, 200, 200 + row.deficit, 0);
-                for (int i = 0; i < 4; ++i) {
-                    const uint32_t ant = sim.spawn_unit(1, sim::AntType::Combat, TileCoord{26 + i % 2, 14 + i / 2});
-                    sim.get_unit(ant).hp = row.hp;
+                empty_field(sim, 250);
+                for (int i = 0; i < 6; ++i) {
+                    const uint32_t a = sim.spawn_unit(0, sim::AntType::Combat, TileCoord{8 + i, 12});
+                    sim.get_unit(a).hp = row.hp;
                 }
-                Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(plan), 4, 4);
+                sim.set_player_score(0, 200);
+                sim.set_player_score(1, 200 + row.deficit);
+                for (int i = 0; i < 4; ++i) sim.spawn_unit(1, sim::AntType::Worker, TileCoord{26 + i % 2, 14 + i / 2});
+                LevelPlan p2 = plan;
+                p2.assault_force = row.deficit >= 50 ? 1u : 2u;                                             // (at tier 2+ assault_force adds 1, so both test 2 Combat Ants)
+                Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p2), 4, 4);
                 rig.run(900);
-                ASSERT_EQ(rig.as<StandardBot>().tactics().standing.war, row.deficit == 20 ? 1u : 0u);
+                ASSERT_EQ(rig.as<StandardBot>().tactics().standing.war, row.deficit == 0 ? 0u : row.deficit == 20 ? 1u : 2u);
                 ASSERT_EQ(rig.as<StandardBot>().fight().assaults_started() >= 1u, row.goes);
             }
         }
-        {   // (d) the level of the abort goes with the odds: four enemy workers together (any one is answered by three: 90), two of the bot (one, and one more at war tier 3: 40) are 44 percent of it - they start
-            //     at the 38 percent of war tier 3 and are not called off at 30 (80 percent of 38); the 48 of the odds that a bot that is level asks for would call them off at the next look
+        {   // (d) the level of the abort goes with the odds: four enemy workers together (any one is answered by three: 90), two Combat Ants of the bot (one, and one more at war tier 3: 80, 88.9 percent) start
+            //     at the 76 percent of war tier 3 and are not called off at the next look
             LevelPlan p = plan;
             p.assault_force = 1;
             sim::SimulationEngine sim;
-            field(sim, 100, 400, 0);
+            empty_field(sim, 250);
+            for (int i = 0; i < 6; ++i) sim.spawn_unit(0, sim::AntType::Combat, TileCoord{8 + i, 12});
+            sim.set_player_score(0, 100);
+            sim.set_player_score(1, 400);
             for (int i = 0; i < 4; ++i) sim.spawn_unit(1, sim::AntType::Worker, TileCoord{26 + i % 2, 14 + i / 2});
             Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
             ASSERT_TRUE(until_offence(rig, 900));
@@ -850,6 +860,55 @@ void run_war_tests() {
                 ASSERT_EQ(rig.as<StandardBot>().tactics().standing.war, deficit == 1700 ? 2u : 3u);
                 ASSERT_EQ(rig.as<StandardBot>().mines().planted() >= 1u, deficit == 2800);
             }
+        }
+    } TEST_END();
+
+    TEST_CASE("AI24.8 Offensive Discipline: Non-Combatants Stay Out Of Low-Odds Assaults; An Offensive Fight Stops Refilling After Losing An Ant And Pauses Offence After Losing Two")
+    {
+        {   // (a) Workers, Bombers and Thieves are not sent into low-odds (< 100 percent) assaults even at war tier 3 (where Combat Ants go at 76 percent)
+            LevelPlan p = plan_without_gone(Level::Hard);
+            p.raider_hunt = p.sabotage = p.rush = false;
+            p.war_bombers = p.war_fires = p.mine_per_pile = p.mine_gate = 0;
+            p.assault_after = 100;
+            p.assault_force = 2;
+            sim::SimulationEngine sim;
+            empty_field(sim, 251);
+            // 3 Workers + 1 Bomber + 1 Thief (own strength with 3 Workers = 90) vs 4 enemy Combat Ants (3 answer: strength = 180; 90/180 = 50% < 100%)
+            for (int i = 0; i < 3; ++i) sim.spawn_unit(0, sim::AntType::Worker, TileCoord{8 + i, 12});
+            sim.spawn_unit(0, sim::AntType::Bomber, TileCoord{11, 12});
+            sim.spawn_unit(0, sim::AntType::Thief, TileCoord{12, 12});
+            sim.set_player_score(0, 100);
+            sim.set_player_score(1, 400);
+            for (int i = 0; i < 4; ++i) sim.spawn_unit(1, sim::AntType::Combat, TileCoord{22 + i % 2, 18 + i / 2});
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+            rig.run(400);
+            ASSERT_EQ(rig.as<StandardBot>().fight().assaults_started(), 0u);
+        }
+        {   // (b) No 1-by-1 refill after losing an ant in an offensive assault, and offence pauses after losing 2 ants
+            LevelPlan p = plan_without_gone(Level::Hard);
+            p.raider_hunt = p.sabotage = false;
+            p.war_bombers = p.war_fires = p.mine_per_pile = p.mine_gate = 0;
+            p.assault_after = 0;
+            p.assault_force = 2;
+            p.skirmish_pause_ticks = 300;
+            sim::SimulationEngine sim;
+            empty_field(sim, 252);
+            std::vector<uint32_t> mine;
+            for (int i = 0; i < 6; ++i) mine.push_back(sim.spawn_unit(0, sim::AntType::Combat, TileCoord{10 + i, 12}));
+            const uint32_t target = sim.spawn_unit(1, sim::AntType::Worker, TileCoord{24, 12});
+            Rig rig(sim, 0, Level::Hard, std::make_unique<StandardBot>(p), 4, 4);
+            rig.run(12);
+            ASSERT_EQ(rig.as<StandardBot>().fight().assaults_started(), 1u);
+            const std::vector<uint32_t> defs1 = rig.as<StandardBot>().fight().defenders_of(target);
+            ASSERT_EQ(defs1.size(), 2u);
+            // Kill one defender while the target lives: no replacement is pulled in (size drops to 1 and stays 1)
+            sim.kill_unit(defs1[0]);
+            rig.run(16);
+            ASSERT_EQ(rig.as<StandardBot>().fight().defenders_of(target).size(), 1u);
+            // Kill the second defender (2 losses): fight ends and offence pauses for skirmish_pause_ticks
+            sim.kill_unit(defs1[1]);
+            rig.run(80);
+            ASSERT_EQ(rig.as<StandardBot>().fight().assaults_started(), 1u);
         }
     } TEST_END();
 }
