@@ -294,19 +294,46 @@ def nearby_licenses(library: Path) -> list[Path]:
     return sorted(p for p in here.iterdir() if is_plain_file(p) and LICENSE_FILE_NAME.match(p.name))
 
 
-def find_license_files(family: str, libraries: list[Path], license_dirs: list[Path]) -> list[tuple[Path, str]]:
-    """The text of the license of a library family as (file, name in licenses/FAMILY/): from a folder FAMILY in one of `license_dirs`, else the Debian package's copyright file, else the license files
-    next to the library. An empty list when there are none."""
+def license_dir_files(folder: Path, family: str) -> list[tuple[Path, str]]:
+    """The non-empty plain files in `folder/family` (no hidden files), as (file, name)."""
+    here = folder / family
+    if not here.is_dir():
+        return []
+    return [(p, p.name) for p in sorted(here.iterdir(), key=lambda p: p.name) if is_plain_file(p) and not p.name.startswith(".") and p.stat().st_size > 0]
+
+
+def prefix_license_dirs(libraries) -> list[Path]:
+    """The `licenses/` and `share/licenses/` folders in the prefix above each library's folder (such as `$HOME/sdl2/licenses` for `$HOME/sdl2/lib/libSDL2.dylib`), each once."""
+    dirs: list[Path] = []
+    seen: set[Path] = set()
+    for library in sorted(libraries, key=str):
+        real = Path(os.path.realpath(library))
+        prefix = real.parent.parent
+        if prefix == prefix.parent or not prefix.is_dir():
+            continue
+        for sub in (LICENSE_DIR, os.path.join("share", LICENSE_DIR)):
+            candidate = prefix / sub
+            if candidate.is_dir() and candidate not in seen:
+                seen.add(candidate)
+                dirs.append(candidate)
+    return dirs
+
+
+def find_license_files(family: str, libraries: list[Path], license_dirs: list[Path], fallback_dirs: list[Path] | None = None) -> list[tuple[Path, str]]:
+    """The text of the license of a library family as (file, name in licenses/FAMILY/): from a folder FAMILY in one of `license_dirs`, else the Debian package's copyright file, else a folder FAMILY in
+    `fallback_dirs` (by default `licenses/` or `share/licenses/` in each library's prefix), else the license files next to the library. An empty list when there are none."""
     for folder in license_dirs:
-        here = folder / family
-        if here.is_dir():
-            files = [(p, p.name) for p in sorted(here.iterdir(), key=lambda p: p.name) if is_plain_file(p) and not p.name.startswith(".") and p.stat().st_size > 0]
-            if files:
-                return files
+        files = license_dir_files(folder, family)
+        if files:
+            return files
     for library in libraries:
         text = debian_copyright(library)
         if text is not None:
             return [(text, "copyright")]
+    for folder in (prefix_license_dirs(libraries) if fallback_dirs is None else fallback_dirs):
+        files = license_dir_files(folder, family)
+        if files:
+            return files
     for library in libraries:
         near = nearby_licenses(library)
         if near:
@@ -321,10 +348,11 @@ def license_entries(ctx: "Context", libraries: dict[str, Path | None], prefix: s
     for name, source in libraries.items():
         if source is not None:
             sources[library_family(name)].append(source)
+    fallback_dirs = prefix_license_dirs(source for source in libraries.values() if source is not None)
     entries: list[Entry] = []
     missing: list[str] = []
     for family, libs in sorted(sources.items()):
-        found = find_license_files(family, libs, ctx.license_dirs)
+        found = find_license_files(family, libs, ctx.license_dirs, fallback_dirs)
         if not found:
             missing.append(family)
         entries += [Entry("%s%s/%s/%s" % (prefix, LICENSE_DIR, family, name), source) for source, name in found]
