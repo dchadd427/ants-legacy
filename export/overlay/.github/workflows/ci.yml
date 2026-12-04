@@ -273,7 +273,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/sdl2
-          key: sdl2-${{ runner.os }}-${{ runner.arch }}-2.32.10-ttf-2.24.0-harfbuzz-v2
+          key: sdl2-${{ runner.os }}-${{ runner.arch }}-2.32.10-ttf-2.24.0-harfbuzz-licenses-v3
 
       - name: Build SDL2 2.32.10 and SDL2_ttf 2.24.0 from source
         if: steps.sdl.outputs.cache-hit != 'true'
@@ -291,6 +291,13 @@ jobs:
           cmake -S SDL2_ttf-2.24.0 -B ttf-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl2" -DCMAKE_PREFIX_PATH="$HOME/sdl2" -DSDL2TTF_VENDORED=ON -DSDL2TTF_HARFBUZZ=ON -DSDL2TTF_SAMPLES=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build ttf-build
           cmake --install ttf-build
+          # Keep the license texts of SDL2, SDL2_ttf and its vendored FreeType and HarfBuzz in the cached prefix for package_game.py
+          lic="$HOME/sdl2/licenses"
+          mkdir -p "$lic/SDL2" "$lic/SDL2_ttf" "$lic/freetype" "$lic/harfbuzz"
+          cp SDL2-2.32.10/LICENSE.txt "$lic/SDL2/"
+          cp SDL2_ttf-2.24.0/LICENSE.txt "$lic/SDL2_ttf/"
+          cp SDL2_ttf-2.24.0/external/freetype/LICENSE.TXT SDL2_ttf-2.24.0/external/freetype/docs/FTL.TXT SDL2_ttf-2.24.0/external/freetype/docs/GPLv2.TXT "$lic/freetype/"
+          cp SDL2_ttf-2.24.0/external/harfbuzz/COPYING "$lic/harfbuzz/"
 
       - name: Restore the compiler cache
         uses: actions/cache@v6
