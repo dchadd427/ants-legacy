@@ -104,6 +104,12 @@ class TheStyle(unittest.TestCase):
         self.assertIn("@media (prefers-reduced-motion: reduce)", self.css)
         self.assertNotRegex(self.css, r"https?://|url\(")
 
+    def test_room_view_keeps_the_side_handle_and_routes_its_default_width_through_pl_w(self):
+        room = read("web", "home", "room.css")
+        self.assertNotIn(".sp-x", room, "room view does not hide the side-by-side drag handle")
+        self.assertIn('body[data-screen="room"] #home { --pl-w: clamp(200px, 15vw, 250px); }', room)
+        self.assertIn('body[data-screen="room"] #home.pl-on .hmain { grid-template-columns: minmax(0, 1fr) var(--pl-w); }', room)
+
 
 class TheLoader(unittest.TestCase):
     def test_the_files_are_in_the_image_check_and_the_folder_is_copied_whole(self):
@@ -115,7 +121,7 @@ class TheLoader(unittest.TestCase):
 class TheChecksAreNotVacuous(unittest.TestCase):
     """the mutants of tests/data/home_split_mutants.json (the list that tools/mutate.py runs too, with `--keep-going --jobs 1`) on a COPY of the files, one at a time: each must make the checks fail, and the
     copy with nothing changed must pass"""
-    FILES = ["tools/size_limits.py", "tools/size_limits_private.py", "web/home/home.js", "web/home/split.js", "web/home/split.css", "web/home/talk.css", "tests/scripts/test_web_home_split.py", "tests/scripts/web_home_split_check.js", "tests/scripts/fake_media.js",
+    FILES = ["tools/size_limits.py", "tools/size_limits_private.py", "web/home/home.js", "web/home/room.css", "web/home/split.js", "web/home/split.css", "web/home/talk.css", "tests/scripts/test_web_home_split.py", "tests/scripts/web_home_split_check.js", "tests/scripts/fake_media.js",
              "Dockerfile", ".github/workflows/ci.yml"]
 
     @classmethod

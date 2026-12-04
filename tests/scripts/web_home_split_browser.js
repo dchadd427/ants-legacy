@@ -292,16 +292,59 @@ async function main() {
             check(name + ': a phone has no handle and no kept size', await page.evaluate(() => [...document.querySelectorAll('.sp')].every((e) => !e.getClientRects().length) && localStorage.getItem('ants.home.split.v1') === null));
             await page.context().close();
         }
-        // the Room: whether it has side-by-side or stacked panels is a matter for the report; a picture
+        // the Room: side-by-side drag handle between #lobby and .pl works smoothly, persists to localStorage, and Games view still works
         const page = await openPage(r, ['desktop', 1280, 800, false], '1000_maple');
-        await page.evaluate(() => document.querySelector('.hmain') && 0);
+        await listShows(page, 'sage');
+        await page.evaluate(() => { try { localStorage.removeItem('ants.home.split.v1'); } catch (e) { /* none */ } });
         await page.click('.quick.host, .hbar .quick').catch(() => {});
         await sleep(600);
         await page.locator('.gconfirm button', { hasText: GT.hostPrivate }).click().catch(() => {});
-        await page.waitForFunction(() => document.body.getAttribute('data-screen') === 'room', null, { timeout: 8000 }).catch(() => {});
-        await sleep(800);
-        await shot(page, 'split_room_probe');
-        await shot(page, 'split_room_probe');
+        const inRoom = await page.waitForFunction(() => document.body.getAttribute('data-screen') === 'room', null, { timeout: 8000 }).then(() => true, () => false);
+        check('room: entered room view', inRoom);
+        if (inRoom) {
+            await sleep(400);
+            const rvx = await box(page, '.sp-x');
+            check('room: .sp-x handle is visible', !!rvx && rvx.w > 0 && rvx.h > 0, JSON.stringify(rvx));
+            check('room: .sp-x handle is aligned in the gap between #lobby and .pl', await page.evaluate(() => {
+                const h = document.querySelector('.sp-x').getBoundingClientRect();
+                const l = document.getElementById('lobby').getBoundingClientRect();
+                const p = document.querySelector('.pl').getBoundingClientRect();
+                return h.left >= l.right - 1 && h.right <= p.left + 1;
+            }));
+            const rBefore = (await box(page, '.pl')).w;
+            let rm = mid(rvx);
+            await page.mouse.move(rm.x, rm.y);
+            await page.mouse.down();
+            await page.mouse.move(rm.x - 10, rm.y, { steps: 3 });
+            const rStep = (await box(page, '.pl')).w;
+            check('room: dragging 10 px left grows smoothly without jumping (' + rBefore + ' to ' + rStep + ')', Math.abs(rStep - (rBefore + 10)) <= 2, rStep);
+            await page.mouse.move(rm.x - 80, rm.y, { steps: 6 });
+            await page.mouse.up();
+            const rWider = (await box(page, '.pl')).w;
+            check('room: dragging left widens players (' + rBefore + ' to ' + rWider + ')', rWider > rBefore + 65 && rWider <= rBefore + 82, rWider);
+            const rKept = await page.evaluate(() => localStorage.getItem('ants.home.split.v1'));
+            check('room: width persists to localStorage', /"p":\d+/.test(rKept || ''), rKept);
+            // drag back right
+            rm = mid(await box(page, '.sp-x'));
+            await page.mouse.move(rm.x, rm.y);
+            await page.mouse.down();
+            await page.mouse.move(rm.x + 50, rm.y, { steps: 5 });
+            await page.mouse.up();
+            const rNarrower = (await box(page, '.pl')).w;
+            check('room: dragging right narrows players (' + rWider + ' to ' + rNarrower + ')', rNarrower < rWider - 35 && rNarrower >= rWider - 52, rNarrower);
+            await shot(page, 'split_room_probe');
+            // leave room and confirm Games view still works
+            await page.click('#r-acts .leave');
+            await page.waitForFunction(() => document.body.getAttribute('data-screen') === 'home', null, { timeout: 8000 });
+            await sleep(300);
+            const hvx = await box(page, '.sp-x');
+            check('games after room: .sp-x handle still visible and aligned', !!hvx && await page.evaluate(() => {
+                const h = document.querySelector('.sp-x').getBoundingClientRect();
+                const g = document.querySelector('.gdock').getBoundingClientRect();
+                const p = document.querySelector('.pl').getBoundingClientRect();
+                return h.left >= g.right - 1 && h.right <= p.left + 1;
+            }));
+        }
         await page.context().close();
         check('no script error', errors.length === 0, errors.join(' | '));
     } finally { r.stop(); await browser.close(); }

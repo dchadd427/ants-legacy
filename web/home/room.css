@@ -6,7 +6,6 @@
 
 /* ---- which one shows ---- */
 body[data-screen="home"] #lobby { display: none; }
-body[data-screen="room"] .sp-x { display: none !important; }       /* (the handle between the games and the players: the room has its own, narrower list of players) */
 body[data-screen="room"] .hmain .gdock { display: none; }
 .hmain > #lobby { grid-area: 1 / 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px 16px 10px; --k: 1; overflow-y: auto; overscroll-behavior: contain; }       /* (nothing scrolls while the room fits; a window that is too low scrolls the panel and nothing else) */
 .hmain > #lobby > * { flex: none; }
@@ -19,7 +18,8 @@ option { background: #0b1612; color: var(--cream); }
     body[data-screen="room"] .hbar .quick { min-height: 46px; padding-top: 4px; padding-bottom: 4px; font-size: 18px; }
 }
 @media (min-width: 701px) and (min-height: 501px) {
-    body[data-screen="room"] #home.pl-on .hmain { grid-template-columns: minmax(0, 1fr) clamp(200px, 15vw, 250px); }
+    body[data-screen="room"] #home { --pl-w: clamp(200px, 15vw, 250px); }
+    body[data-screen="room"] #home.pl-on .hmain { grid-template-columns: minmax(0, 1fr) var(--pl-w); }
     body[data-screen="room"] .hmain { flex: 0 1 auto; }
     body[data-screen="room"] .hmain .pl { contain: size; }       /* (the list of players is as tall as the room, and scrolls inside itself: it does not make the room taller) */
     body[data-screen="room"] .gc[data-open="true"] { flex: 1 1 auto; height: auto; min-height: 150px; margin-bottom: 16px; }

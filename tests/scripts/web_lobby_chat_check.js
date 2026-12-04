@@ -528,6 +528,14 @@ const lineTexts = (w) => logOf(w).children.map((li) => li.textContent);
     check('the Welcome and the room open it', w.host.hidden === false);
     w.chat.clear();
     check('clear() empties the log (the hint comes back)', lineTexts(w).length === 1 && w.chat.lines().length === 0);
+    noRoom.emit('chat', { sender: 1, team: false, text: 'before leave' });
+    byId(w.host, 'chat-input').value = 'pending on leave';
+    byTag(w.host, 'form').fire('submit');
+    w.chat.attach(null);
+    check('attach(null) detaches cleanly, hides the box, and drops pending lines without leaking them into the field', w.host.hidden === true && w.chat.lines().length === 0 && byId(w.host, 'chat-input').value === '' && byId(w.host, 'chat-hint').textContent === '' && w.state.timers.length === 0);
+    noRoom.emit('chat', { sender: 1, team: false, text: 'after leave' });
+    noRoom.emit('room', noRoom.room);
+    check('a detached client is not heard and does not reopen the box', w.host.hidden === true && w.chat.lines().length === 0);
 }
 
 {   // the composer is the front page's (web/home/talk.js, talk.css): the same classes, Enter sends, no emoji button and the room's limit of 100 are asked of the shared script, and a page without it still has the field and Send

@@ -56,29 +56,31 @@ function rig(o) {
     const r = rig();
     r.room(true);
     check('the strip shows', !r.strip().hidden && r.m.exists());
-    same('the tab that shows first is the front page\'s chat', [r.m.tab(), r.tab('global').attrs['aria-selected'], r.tab('room').attrs['aria-selected'], r.box.getAttribute('data-rc')], ['global', 'true', 'false', 'global']);
-    same('the tabs are in the tab order by the roving rule (the one that shows)', [r.tab('global').attrs.tabindex, r.tab('room').attrs.tabindex], ['0', '-1']);
+    same('the tab that shows first is the Room Chat tab', [r.m.tab(), r.tab('global').attrs['aria-selected'], r.tab('room').attrs['aria-selected'], r.box.getAttribute('data-rc')], ['room', 'false', 'true', 'room']);
+    same('the tabs are in the tab order by the roving rule (the one that shows)', [r.tab('global').attrs.tabindex, r.tab('room').attrs.tabindex], ['-1', '0']);
     same('the roles', [r.strip().attrs.role, r.tab('global').attrs.role, r.tab('room').attrs.role], ['tablist', 'tab', 'tab']);
     same('the tabs name the chats', [r.tab('global').textContent, r.tab('room').textContent], [R.TEXT.global, R.TEXT.room]);
-    same('the words', [R.TEXT.global, R.TEXT.room], ['Ants & Uncles', 'Room']);
-    check('the room\'s body and note are hidden while the other tab shows', r.body().hidden && r.note().hidden);
-    r.m.select('room');
-    same('the Room tab is the one that shows', [r.m.tab(), r.tab('room').attrs['aria-selected'], r.tab('global').attrs['aria-selected'], r.box.getAttribute('data-rc')], ['room', 'true', 'false', 'room']);
+    same('the words', [R.TEXT.global, R.TEXT.room], ['Ants & Uncles', 'Room Chat']);
     check('the room\'s body and the note show, and the dock gives the box away', !r.body().hidden && !r.note().hidden && r.away.slice(-1)[0] === true);
     r.m.select('global');
-    check('back to the front page\'s chat: the dock has the box again', r.body().hidden && r.away.slice(-1)[0] === false && r.m.tab() === 'global');
+    same('the front page\'s tab is the one that shows', [r.m.tab(), r.tab('global').attrs['aria-selected'], r.tab('room').attrs['aria-selected'], r.box.getAttribute('data-rc')], ['global', 'true', 'false', 'global']);
+    check('the room\'s body and note are hidden while the other tab shows, and the dock has the box again', r.body().hidden && r.note().hidden && r.away.slice(-1)[0] === false);
     r.m.select('nothing');
     same('a name that is not a tab changes nothing', r.m.tab(), 'global');
     r.tab('room').fire('click', {});
     same('a press on a tab chooses it and moves the focus to it', [r.m.tab(), r.tab('room').focused], ['room', true]);
+    r.m.select('global');
+    r.m.sync();
+    same('a render while still in the room keeps the chosen tab (e.g. openChat on @-mention)', r.m.tab(), 'global');
 }
 
 // ---- 3. the dots ----
 {
     const r = rig();
     r.room(true);
-    check('a line of the room while the front page\'s tab shows: a dot on the Room tab (and the page shows no pop-up of its own)', r.m.news() === true && !r.tab('room').children[0].hidden);
-    same('the label of the tab says so', r.tab('room').attrs['aria-label'], 'Room, new messages');
+    r.m.select('global');
+    check('a line of the room while the front page\'s tab shows: a dot on the Room Chat tab (and the page shows no pop-up of its own)', r.m.news() === true && !r.tab('room').children[0].hidden);
+    same('the label of the tab says so', r.tab('room').attrs['aria-label'], 'Room Chat, new messages');
     same('the strip is told how many', r.counts.slice(-1), [1]);
     r.m.news(); r.m.news();
     same('every line counts', r.counts.slice(-1), [3]);
@@ -99,13 +101,13 @@ function rig(o) {
 // ---- 4. a box that is folded, a page that is hidden ----
 {
     const r = rig();
-    r.room(true); r.m.select('room');
+    r.room(true);
     r.fold(false);
     check('the box is folded: the room is not on view', r.m.seen() === false);
     r.m.news();
     check('a line that comes while the box is folded is a dot', !r.tab('room').children[0].hidden && r.counts.slice(-1)[0] === 1);
     r.fold(true);
-    check('opening the box with the Room tab on clears the dot', r.tab('room').children[0].hidden && r.counts.slice(-1)[0] === 0);
+    check('opening the box with the Room Chat tab on clears the dot', r.tab('room').children[0].hidden && r.counts.slice(-1)[0] === 0);
     r.doc.hidden = true;
     check('a page that is hidden does not see the room', r.m.seen() === false);
     r.m.news();
@@ -119,19 +121,19 @@ function rig(o) {
     const r = rig();
     r.room(true);
     const key = (name, k) => { let stopped = false; r.tab(name).fire('keydown', { key: k, preventDefault() { stopped = true; } }); return stopped; };
-    check('Right goes to the Room tab, Left back, Home and End to the ends', key('global', 'ArrowRight') && r.m.tab() === 'room' && key('room', 'ArrowLeft') && r.m.tab() === 'global' && key('global', 'End') && r.m.tab() === 'room' && key('room', 'Home') && r.m.tab() === 'global');
-    check('another key is not ours', key('global', 'a') === false && r.m.tab() === 'global');
-    same('the focus follows a key', r.tab('global').focused, true);
+    check('Left goes to the front page\'s tab, Right back, Home and End to the ends', key('room', 'ArrowLeft') && r.m.tab() === 'global' && key('global', 'ArrowRight') && r.m.tab() === 'room' && key('room', 'Home') && r.m.tab() === 'global' && key('global', 'End') && r.m.tab() === 'room');
+    check('another key is not ours', key('room', 'a') === false && r.m.tab() === 'room');
+    same('the focus follows a key', r.tab('room').focused, true);
 }
 
 // ---- 6. the room goes ----
 {
     const r = rig();
-    r.room(true); r.m.select('room'); r.fold(false); r.m.news();
+    r.room(true); r.fold(false); r.m.news();
     r.room(false);
     check('the strip goes, the front page\'s chat has the box again, no count is kept', r.strip().hidden && r.body().hidden && r.note().hidden && r.m.tab() === 'global' && !r.m.exists() && r.box.getAttribute('data-rc') === 'none' && r.away.slice(-1)[0] === false && r.counts.slice(-1)[0] === 0);
     r.room(true);
-    same('the next room starts on the front page\'s tab with no news', [r.m.tab(), r.tab('room').children[0].hidden], ['global', true]);
+    same('the next room starts on the Room Chat tab with no news', [r.m.tab(), r.tab('room').children[0].hidden], ['room', true]);
 }
 
 // ---- 7. parts that are missing, and a page with no observer ----

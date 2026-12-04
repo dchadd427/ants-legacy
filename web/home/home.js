@@ -242,6 +242,7 @@
             screen = name;
             doc.body.setAttribute('data-screen', name);
             if (fitting) fitting.fit();
+            if (split) split.fit();
             if (how === 'push') push(from, name);
             sync();
             wantDock();
