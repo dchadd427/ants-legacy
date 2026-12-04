@@ -26,6 +26,17 @@ Work that is not released yet is written in the same template under a heading th
 `tools/release.py X.Y.Z "title"` turns that heading into "## vX.Y.Z - date - title" and refuses when there is no "## Next" or it is empty.
 -->
 
+## v0.24.3 - 2026-12-03 - 3D model downloads and matte ant finish
+
+**For players:**
+- The 3D showcase pages now offer single-model `.glb` downloads and `.zip` bundles of the ant and map item models.
+- The 3D ant models now use an organic matte-satin finish for chitin and gear materials.
+
+**For operators:**
+- Sped up the self-hosted `ants-ci` test workflow with 12-core utilization, finer mutant sharding, and updated suite weights.
+
+**Details:** [commits](https://github.com/dchadd427/ants-server/compare/b4dfd0be...22a82fd2)
+
 ## v0.24.2 - 2026-12-03 - Smarter Hard bots in Highest Score
 
 **For players:**
