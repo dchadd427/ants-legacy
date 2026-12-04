@@ -440,7 +440,7 @@
             for (let si = 0; si < segs; si++) {
               const a = baseV + ri * stride + si, b = a + 1;
               const p2 = a + stride, p3 = p2 + 1;
-              idx.push(a, b, p3, a, p3, p2);
+              idx.push(a, p3, b, a, p2, p3);
             }
           }
         }

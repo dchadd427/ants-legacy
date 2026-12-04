@@ -729,9 +729,21 @@
       visHalfX = fitHalfH * aspect + 2.4;
       visHalfZ = fitHalfH + 2.4;
     } else {
-      const pitchSin = Math.max(0.42, Math.sin(cam.pitch * DEG));
-      const hx = fitHalfH * aspect * 1.12;
-      const hz = (fitHalfH / pitchSin) * 1.10;
+      const pitchRad = cam.pitch * DEG;
+      const pitchSin = Math.max(0.42, Math.sin(pitchRad));
+      let hx = fitHalfH * aspect * 1.12;
+      let hz = (fitHalfH / pitchSin) * 1.10;
+      if (cam.projection !== "ortho") {
+        const maxDim = Math.max(activeMap.mapData.cols, activeMap.mapData.rows);
+        const tanHalfFov = Math.tan(16 * DEG);
+        const dist = (fitHalfH / tanHalfFov) * 1.16;
+        const farAngle = Math.max(8, cam.pitch - 16) * DEG;
+        const camH = dist * Math.sin(pitchRad);
+        const farGround = camH / Math.tan(farAngle) - dist * Math.cos(pitchRad);
+        hz = Math.min(maxDim, Math.max(hz, farGround * 1.08));
+        const farDepth = Math.min(dist * 3.0, camH / Math.sin(farAngle));
+        hx = Math.min(maxDim, Math.max(hx, farDepth * tanHalfFov * aspect * 1.12));
+      }
       const cy = Math.abs(Math.cos(cam.yaw * DEG)), sy = Math.abs(Math.sin(cam.yaw * DEG));
       visHalfX = cy * hx + sy * hz + 2.6;
       visHalfZ = sy * hx + cy * hz + 2.6;
@@ -1268,7 +1280,7 @@
       const sunDir = sunVectorFromAngles(state.sunElev, state.sunAzim);
       const shadowRadius = clamp(BASE_FIT_RADIUS * cam.zoom * 1.65, 9.5, 36.0);
       const glows = [...(activeMap.dynGlows || []), ...buildAtmosphereGlows(mapData, antEntries, ls.glowMode, cam.target)].slice(0, 8);
-      const shadowKey = `${state.mapId}:${cam.target[0].toFixed(2)},${cam.target[2].toFixed(2)},${cam.zoom.toFixed(2)},${state.sunElev},${state.sunAzim}`;
+      const shadowKey = `${state.mapId}:${state.castShadows}:${cam.target[0].toFixed(2)},${cam.target[2].toFixed(2)},${cam.zoom.toFixed(2)},${state.sunElev},${state.sunAzim}`;
       const updateShadowMap = (frameIdx++ % 2 === 0) || (shadowKey !== lastShadowKey);
       lastShadowKey = shadowKey;
       renderer.drawScene(scene, cam, {

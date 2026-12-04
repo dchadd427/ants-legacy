@@ -363,14 +363,14 @@ def _add_walk_clip(scene: SceneBuilder, ant_class: str, node_verts: Dict[str, "n
             t_cur = np.array([lt0[0] + x_off, lt0[1] + y_off, lt0[2] + z_off], dtype=np.float64)
             s_cur = ls0.copy()
             q_swivel = quat_from_euler_xyz(ry=side * hip_swivel * swing) if swing > 1e-4 else (0.0, 0.0, 0.0, 1.0)
+            q_base = quat_mul(q_swivel, lr0)
             q_cur = lr0
             for step in range(4):
                 d_vec = h_target - t_cur
                 s_rel = _solve_knee_scale(hip_loc * ls0, float(v_rest[1]), d_vec, knee_bow=1.25, splay=0.35, flex_bias=0.06 * swing)
                 s_cur = ls0 * s_rel
-                v_scaled = _quat_rotate(lr0, hip_loc * s_cur)
-                q_arc = _shortest_arc_quat(v_scaled, d_vec)
-                q_cur = quat_mul(q_arc, quat_mul(q_swivel, lr0))
+                v_scaled = _quat_rotate(q_base, hip_loc * s_cur)
+                q_cur = quat_mul(_shortest_arc_quat(v_scaled, d_vec), q_base)
                 if step < 3:
                     foot_now = _quat_rotate(q_cur, foot_low * s_cur)
                     min_world_y = float(t_cur[1] + foot_now[:, 1].min())
@@ -383,7 +383,8 @@ def _add_walk_clip(scene: SceneBuilder, ant_class: str, node_verts: Dict[str, "n
             d_vec = h_target - t_cur
             s_rel = _solve_knee_scale(hip_loc * ls0, float(v_rest[1]), d_vec, knee_bow=1.25, splay=0.35, flex_bias=0.06 * swing)
             s_cur = ls0 * s_rel
-            q_cur = quat_mul(_shortest_arc_quat(_quat_rotate(lr0, hip_loc * s_cur), d_vec), quat_mul(q_swivel, lr0))
+            v_scaled = _quat_rotate(q_base, hip_loc * s_cur)
+            q_cur = quat_mul(_shortest_arc_quat(v_scaled, d_vec), q_base)
             foot_final2 = _quat_rotate(q_cur, foot_low * s_cur)
             floor_err = float(t_cur[1] + foot_final2[:, 1].min())
             if floor_err < 0.0:

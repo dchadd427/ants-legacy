@@ -284,6 +284,9 @@
       float st = step(0.986, sHash(sc)) * smoothstep(0.05, 0.18, elev) * (0.65 + 0.35 * sin(u_time * 2.6 + sHash(sc + 7.1) * 6.28));
       col += vec3(0.84, 0.90, 1.0) * st * 0.95;
       col += vec3(0.76, 0.86, 1.0) * (pow(sunDot, 20.0) * 0.32 + smoothstep(0.996, 0.9992, sunDot) * 1.25);
+    } else if (u_skyMode == 5) {
+      col = mix(u_midColor, u_topColor, pow(clamp(elev * 2.4, 0.0, 1.0), 0.72));
+      col += vec3(0.92, 0.95, 0.98) * pow(sunDot, 4.0) * 0.16 * smoothstep(0.0, 0.14, elev);
     } else {
       col = mix(vec3(0.46, 0.12, 0.48), u_topColor, pow(clamp(elev * 2.4, 0.0, 1.0), 0.7));
       col += vec3(0.14, 0.92, 1.0) * exp(-elev * 14.0) * 0.58;
@@ -296,8 +299,9 @@
       float cLit = clamp(0.48 + 0.52 * (sNoise(cuv + sunD.xz * 0.14) - c) * 3.4 + pow(sunDot, 3.0) * 0.38, 0.0, 1.0);
       vec3 cCol = u_skyMode == 2 ? mix(vec3(0.46, 0.24, 0.32), vec3(1.0, 0.84, 0.56), cLit)
         : (u_skyMode == 3 ? mix(vec3(0.06, 0.10, 0.18), vec3(0.24, 0.34, 0.52), cLit)
-        : mix(vec3(0.62, 0.72, 0.84), vec3(1.0, 0.99, 0.96), cLit));
-      col = mix(col, cCol, cMask * (u_skyMode == 3 ? 0.38 : 0.88));
+        : (u_skyMode == 5 ? mix(u_topColor * 0.96, u_midColor * 1.18, cLit)
+        : mix(vec3(0.62, 0.72, 0.84), vec3(1.0, 0.99, 0.96), cLit)));
+      col = mix(col, cCol, cMask * (u_skyMode == 3 ? 0.38 : (u_skyMode == 5 ? 0.72 : 0.88)));
     }
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
   }`;
@@ -1049,7 +1053,7 @@
         let skyMode = 0;
         if (opts.skyDome && !camera.isOrtho) {
           const lid = lp.id;
-          skyMode = lid === "golden" ? 2 : ((lid === "night" || lid === "moonlight") ? 3 : (lid === "neon" ? 4 : 1));
+          skyMode = lid === "golden" ? 2 : ((lid === "night" || lid === "moonlight") ? 3 : (lid === "neon" ? 4 : (lid === "overcast" ? 5 : 1)));
           const vd = camera.viewDir, fwd = [-vd[0], -vd[1], -vd[2]];
           const rL = Math.hypot(vd[2], -vd[0]) || 1, cr = [vd[2] / rL, 0, -vd[0] / rL];
           const cu = [cr[1] * fwd[2] - cr[2] * fwd[1], cr[2] * fwd[0] - cr[0] * fwd[2], cr[0] * fwd[1] - cr[1] * fwd[0]];
