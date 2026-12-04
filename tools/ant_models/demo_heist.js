@@ -182,6 +182,8 @@
   }
 
   function updateHeists(heists, t, patrolsOn, tx, tz, visHalfSpan, visible) {
+    const vhx = Array.isArray(visHalfSpan) ? visHalfSpan[0] : visHalfSpan;
+    const vhz = Array.isArray(visHalfSpan) ? visHalfSpan[1] : visHalfSpan;
     for (let i = 0; i < heists.length; i++) {
       const h = heists[i];
       const { hillEntry, hole, stand, away, stash, inside, inst, lootInst, antScale, lunchboxModel } = h;
@@ -322,7 +324,7 @@
         inst.animTime = walking ? inst.idleTime : undefined;
       }
 
-      if (Math.abs(x - tx) > visHalfSpan + 3.0 || Math.abs(z - tz) > visHalfSpan + 3.0) continue;
+      if (Math.abs(x - tx) > vhx + 3.0 || Math.abs(z - tz) > vhz + 3.0) continue;
       if (showAnt) {
         inst.offsetMat = buildAntPoseMat(inst.model, x, y, z, antScale, yaw, pitch);
         visible.push(inst);

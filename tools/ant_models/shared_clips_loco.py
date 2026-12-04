@@ -269,18 +269,22 @@ def _add_walk_clip(scene: SceneBuilder, ant_class: str, node_verts: Dict[str, "n
     n_steps = 24
     times = [round(dur * (i / n_steps), 5) for i in range(n_steps + 1)]
 
-    # Authentic 1998 `*wg` gait measured directly from `agwg..afwg` sprites: crisp upright vertical march,
-    # minimal side-to-side waddle/roll, forward-tracking parallel feet, and per-class bounce (e.g. Fire's jaunty hop).
-    # Tuple: (stride_z, lift_y, bounce_y, sway_x, lean_rx, twist_ry, roll_rz, arm_swing).
+    # Authentic 1998 `*wg` gait with organic metachronal rear-lead stagger, subtle L/R micro-asymmetry,
+    # duty-biased stance/swing, hip-axis swivel, and 6 distinct per-class personalities (exact 0.60 s loop).
+    # Tuple: (stride_z, lift_y, bounce_y, sway_x, lean_rx, twist_ry, roll_rz, arm_swing, rear_lead, lr_asym, duty, hip_swivel).
     gait_cfg = {
-        "worker": (0.070, 0.050, 0.024, 0.003, 0.08, 0.055, 0.012, 0.44),
-        "combat": (0.072, 0.048, 0.020, 0.006, 0.11, 0.085, 0.020, 0.36),
-        "thief": (0.064, 0.042, 0.018, 0.002, 0.12, 0.055, 0.009, 0.36),
-        "bomber": (0.062, 0.046, 0.022, 0.004, 0.09, 0.055, 0.016, 0.34),
-        "swimmer": (0.060, 0.048, 0.018, 0.003, 0.07, 0.050, 0.014, 0.32),
-        "fire": (0.066, 0.052, 0.036, 0.003, 0.08, 0.050, 0.012, 0.38),
+        "worker":  (0.070, 0.050, 0.024, 0.003, 0.08, 0.055, 0.012, 0.44, 0.30, 0.05, 0.54, 0.05),
+        "combat":  (0.074, 0.048, 0.020, 0.006, 0.11, 0.088, 0.022, 0.36, 0.38, 0.06, 0.58, 0.07),
+        "thief":   (0.066, 0.042, 0.016, 0.002, 0.13, 0.060, 0.009, 0.36, 0.42, 0.07, 0.52, 0.08),
+        "bomber":  (0.062, 0.045, 0.022, 0.005, 0.09, 0.055, 0.018, 0.34, 0.34, 0.06, 0.57, 0.05),
+        "swimmer": (0.060, 0.050, 0.018, 0.004, 0.07, 0.054, 0.016, 0.32, 0.38, 0.06, 0.55, 0.08),
+        "fire":    (0.068, 0.054, 0.036, 0.003, 0.08, 0.052, 0.012, 0.38, 0.34, 0.05, 0.52, 0.06),
     }
-    stride_z, lift_y, bounce_y, sway_x, lean_rx, twist_ry, roll_rz, arm_amp = gait_cfg.get(ant_class, gait_cfg["worker"])
+    (
+        stride_z, lift_y, bounce_y, sway_x, lean_rx, twist_ry, roll_rz, arm_amp,
+        rear_lead, lr_asym, duty, hip_swivel,
+    ) = gait_cfg.get(ant_class, gait_cfg["worker"])
+    swing_frac = 1.0 - duty
 
     bx, by, bz = _rest_t(scene, "upper_body")
     r_ub0 = _rest_r(scene, "upper_body")
@@ -322,7 +326,7 @@ def _add_walk_clip(scene: SceneBuilder, ant_class: str, node_verts: Dict[str, "n
         if r_gs0 is not None:
             gs_rs.append(quat_mul(r_gs0, quat_from_euler_xyz(rx=-0.04 + 0.07 * c2, ry=-0.04 * s1)))
 
-        # Natural opposite-arm counter-swing with elbow pump!
+        # Natural opposite-arm counter-swing with elbow pump (keeps arm_left locked to lunchbox sync!).
         for a_n, f_n, side in arms:
             k = _arm_scale(ant_class, side)
             # Left (+1) arm swings forward when right-mid leg swings forward (`-s1` phase).
@@ -338,19 +342,27 @@ def _add_walk_clip(scene: SceneBuilder, ant_class: str, node_verts: Dict[str, "n
         for idx_t, tn in enumerate(tail_nodes):
             tail_rs[tn].append(quat_mul(r_tails[tn], quat_from_euler_xyz(rx=0.10 * s2, ry=(0.14 if idx_t == 0 else -0.10) * s1)))
 
-        # Alternating opposite-pair strides: (mid_left + rear_right) vs (mid_right + rear_left).
+        # Organic metachronal strides: rear legs stagger behind/ahead of mid legs with duty-biased swing & hip swivel.
         for node, lt0, lr0, ls0, hip_loc, hip_in_ub, v_rest, foot_low, foot_rest_min_y, side, is_rear in legs:
             h_target = t_ub + _quat_rotate(q_ub, hip_in_ub)
-            # Pair A (mid_left: side=+1,rear=False; rear_right: side=-1,rear=True) -> phase 0; Pair B -> pi.
+            # Pair A (mid_left + rear_right) vs Pair B (mid_right + rear_left), offset by rear_lead & L/R micro-asymmetry.
             pair_b = (side < 0.0) ^ is_rear
-            psi = phi + (math.pi if pair_b else 0.0)
-            swing = max(0.0, math.sin(psi))
-            z_off = -stride_z * math.cos(psi)
+            psi = (phi + (math.pi if pair_b else 0.0) + (rear_lead if is_rear else 0.0) + (lr_asym if side > 0.0 else -lr_asym)) % (2.0 * math.pi)
+            u_cyc = psi / (2.0 * math.pi)
+            if u_cyc < swing_frac:
+                s_u = u_cyc / max(swing_frac, 1e-4)
+                swing = math.sin(math.pi * s_u)
+                z_off = -stride_z * math.cos(math.pi * s_u)
+            else:
+                st_u = (u_cyc - swing_frac) / max(duty, 1e-4)
+                swing = 0.0
+                z_off = stride_z * (1.0 - 2.0 * st_u)
             y_off = lift_y * (swing ** 1.15)
-            # Keep feet tracking straight forward in tight lanes (no wide duck-waddle kick!)
+            # Keep feet tracking straight forward in tight lanes with subtle organic swing arc.
             x_off = side * 0.003 * swing
             t_cur = np.array([lt0[0] + x_off, lt0[1] + y_off, lt0[2] + z_off], dtype=np.float64)
             s_cur = ls0.copy()
+            q_swivel = quat_from_euler_xyz(ry=side * hip_swivel * swing) if swing > 1e-4 else (0.0, 0.0, 0.0, 1.0)
             q_cur = lr0
             for step in range(4):
                 d_vec = h_target - t_cur
@@ -358,8 +370,7 @@ def _add_walk_clip(scene: SceneBuilder, ant_class: str, node_verts: Dict[str, "n
                 s_cur = ls0 * s_rel
                 v_scaled = _quat_rotate(lr0, hip_loc * s_cur)
                 q_arc = _shortest_arc_quat(v_scaled, d_vec)
-                # Subtle lively stride pitch tilt while swinging foot forward.
-                q_cur = quat_mul(q_arc, lr0)
+                q_cur = quat_mul(q_arc, quat_mul(q_swivel, lr0))
                 if step < 3:
                     foot_now = _quat_rotate(q_cur, foot_low * s_cur)
                     min_world_y = float(t_cur[1] + foot_now[:, 1].min())
@@ -372,7 +383,7 @@ def _add_walk_clip(scene: SceneBuilder, ant_class: str, node_verts: Dict[str, "n
             d_vec = h_target - t_cur
             s_rel = _solve_knee_scale(hip_loc * ls0, float(v_rest[1]), d_vec, knee_bow=1.25, splay=0.35, flex_bias=0.06 * swing)
             s_cur = ls0 * s_rel
-            q_cur = quat_mul(_shortest_arc_quat(_quat_rotate(lr0, hip_loc * s_cur), d_vec), lr0)
+            q_cur = quat_mul(_shortest_arc_quat(_quat_rotate(lr0, hip_loc * s_cur), d_vec), quat_mul(q_swivel, lr0))
             foot_final2 = _quat_rotate(q_cur, foot_low * s_cur)
             floor_err = float(t_cur[1] + foot_final2[:, 1].min())
             if floor_err < 0.0:

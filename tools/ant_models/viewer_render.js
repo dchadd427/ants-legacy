@@ -2,8 +2,8 @@
 
 (() => {
   const {
-    clamp, mat4Multiply, mat4FromTRS, mat4LookAt, mat4Perspective, mat4Ortho,
-    mat3DetFromMat4, mat3NormalFromMat4, quatMul, sampleChannel,
+    clamp, mat4Multiply, mat4MultiplyInto, mat4FromTRS, mat4LookAt, mat4Perspective, mat4Ortho,
+    mat3DetFromMat4, mat3NormalFromMat4Into, quatMul, sampleChannel,
     uploadBuffer, createFallbackTextures,
   } = window.__antGltf;
   const {
@@ -250,11 +250,56 @@
   const BACKDROP_FS = `#version 300 es
   precision highp float;
   in vec2 v_uv;
-  uniform vec3 u_topColor, u_midColor, u_botColor;
+  uniform vec3 u_topColor, u_midColor, u_botColor, u_camFwd, u_camRight, u_camUp, u_sunDir;
+  uniform float u_tanHalfFov, u_aspect, u_time, u_cloudCover;
+  uniform int u_skyMode;
   out vec4 fragColor;
+  float sHash(vec2 p) { vec2 q = fract(p * vec2(0.1031, 0.1030)); q += dot(q, q.yx + 33.33); return fract((q.x + q.y) * q.x); }
+  float sNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(sHash(i), sHash(i + vec2(1, 0)), f.x), mix(sHash(i + vec2(0, 1)), sHash(i + vec2(1, 1)), f.x), f.y);
+  }
   void main() {
-    float rad = clamp(length((v_uv - vec2(0.5, 0.48)) * vec2(1.15, 1.0)) * 1.15, 0.0, 1.0);
-    fragColor = vec4(mix(u_midColor, mix(u_botColor, u_topColor, smoothstep(0.0, 1.0, v_uv.y)), smoothstep(0.05, 0.95, rad)), 1.0);
+    if (u_skyMode == 0) {
+      float rad = clamp(length((v_uv - vec2(0.5, 0.48)) * vec2(1.15, 1.0)) * 1.15, 0.0, 1.0);
+      fragColor = vec4(mix(u_midColor, mix(u_botColor, u_topColor, smoothstep(0.0, 1.0, v_uv.y)), smoothstep(0.05, 0.95, rad)), 1.0);
+      return;
+    }
+    vec2 ndc = v_uv * 2.0 - 1.0;
+    vec3 rd = normalize(u_camFwd + u_camRight * (ndc.x * u_aspect * u_tanHalfFov) + u_camUp * (ndc.y * u_tanHalfFov));
+    float elev = clamp(rd.y + 0.21, 0.0, 1.0);
+    vec3 skyRd = normalize(vec3(rd.x, max(elev, 0.02), rd.z));
+    vec3 sunD = normalize(vec3(u_sunDir.x, max(u_sunDir.y * 0.55, 0.16), u_sunDir.z));
+    float sunDot = max(dot(skyRd, sunD), 0.0);
+    vec3 col = mix(u_midColor, u_topColor, pow(clamp(elev * 2.4, 0.0, 1.0), 0.68));
+    if (u_skyMode == 1) {
+      col = mix(vec3(0.56, 0.78, 0.96), vec3(0.20, 0.48, 0.86), pow(clamp(elev * 3.0, 0.0, 1.0), 0.72));
+      col = mix(col, vec3(0.86, 0.92, 0.98), exp(-elev * 14.0) * 0.34);
+      col += vec3(1.0, 0.90, 0.66) * (pow(sunDot, 10.0) * 0.32 + smoothstep(0.994, 0.999, sunDot) * 1.55);
+    } else if (u_skyMode == 2) {
+      col = mix(vec3(0.96, 0.48, 0.20), u_topColor, pow(clamp(elev * 2.4, 0.0, 1.0), 0.65));
+      col += vec3(1.0, 0.76, 0.34) * (pow(sunDot, 8.0) * 0.48 + smoothstep(0.994, 0.999, sunDot) * 1.65);
+    } else if (u_skyMode == 3) {
+      vec2 sc = floor((skyRd.xz / (elev + 0.22)) * 165.0);
+      float st = step(0.986, sHash(sc)) * smoothstep(0.05, 0.18, elev) * (0.65 + 0.35 * sin(u_time * 2.6 + sHash(sc + 7.1) * 6.28));
+      col += vec3(0.84, 0.90, 1.0) * st * 0.95;
+      col += vec3(0.76, 0.86, 1.0) * (pow(sunDot, 20.0) * 0.32 + smoothstep(0.996, 0.9992, sunDot) * 1.25);
+    } else {
+      col = mix(vec3(0.46, 0.12, 0.48), u_topColor, pow(clamp(elev * 2.4, 0.0, 1.0), 0.7));
+      col += vec3(0.14, 0.92, 1.0) * exp(-elev * 14.0) * 0.58;
+      col += vec3(1.0, 0.28, 0.74) * pow(sunDot, 10.0) * 0.44;
+    }
+    if (u_cloudCover > 0.01 && elev > 0.01) {
+      vec2 cuv = skyRd.xz / (elev + 0.16) * 0.62 + vec2(u_time * 0.014, u_time * 0.005);
+      float c = sNoise(cuv) * 0.60 + sNoise(cuv * 2.25 + vec2(5.2, 1.3)) * 0.40;
+      float cMask = smoothstep(0.44 - u_cloudCover * 0.16, 0.70, c) * smoothstep(0.012, 0.085, elev);
+      float cLit = clamp(0.48 + 0.52 * (sNoise(cuv + sunD.xz * 0.14) - c) * 3.4 + pow(sunDot, 3.0) * 0.38, 0.0, 1.0);
+      vec3 cCol = u_skyMode == 2 ? mix(vec3(0.46, 0.24, 0.32), vec3(1.0, 0.84, 0.56), cLit)
+        : (u_skyMode == 3 ? mix(vec3(0.06, 0.10, 0.18), vec3(0.24, 0.34, 0.52), cLit)
+        : mix(vec3(0.62, 0.72, 0.84), vec3(1.0, 0.99, 0.96), cLit));
+      col = mix(col, cCol, cMask * (u_skyMode == 3 ? 0.38 : 0.88));
+    }
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
   }`;
 
   const PBR_VS = `#version 300 es
@@ -696,10 +741,15 @@
       this.atlasTex = null; this.mapTex = null; this.maskTex = null; this.maskAtlasTex = null; this._lastMaskAtlasImg = null;
       this._glwData = new Float32Array(32); this._glwCol = new Float32Array(24);
       this._ripData = new Float32Array(32); this._sData = new Float32Array(24);
+      this._tmpMat4 = new Float32Array(16); this._tmpMat3 = new Float32Array(9);
+      this._lastLightViewProj = null;
       this.emptyVao = gl.createVertexArray();
       this.fallbacks = createFallbackTextures(gl);
       this.plinth = null; this.plinthKey = "";
-      this.uBack = getUniforms(gl, this.backdropProg, ["u_topColor", "u_midColor", "u_botColor"]);
+      this.uBack = getUniforms(gl, this.backdropProg, [
+        "u_topColor", "u_midColor", "u_botColor", "u_camFwd", "u_camRight", "u_camUp",
+        "u_sunDir", "u_tanHalfFov", "u_aspect", "u_time", "u_cloudCover", "u_skyMode",
+      ]);
       this.uPbr = getUniforms(gl, this.pbrProg, [
         "u_model", "u_normalMat", "u_viewProj", "u_jelloWobble", "u_cameraPos", "u_viewDir", "u_isOrtho",
         "u_baseColor", "u_alpha", "u_metallic", "u_roughness", "u_emissive", "u_normalScale",
@@ -838,7 +888,7 @@
       this.mapTex = tex;
       if (!this.tileGroundMesh || this.tileGroundMesh.cols !== cols || this.tileGroundMesh.rows !== rows) {
         if (this.tileGroundMesh) this.tileGroundMesh.dispose();
-        this.tileGroundMesh = buildTileGroundMesh(gl, cols, rows, 64.0);
+        this.tileGroundMesh = buildTileGroundMesh(gl, cols, rows, 22.0);
       }
       if (!skipAutoMask && this.maskAtlasTex) this.buildMaskFromAtlas(cols, rows);
     }
@@ -933,7 +983,8 @@
       const instMats = scene.instances.length ? scene.instances.map((inst) => evaluateWorldMats(inst, opts)) : [];
       let lightViewProj = null;
       const useShadowMap = Boolean(opts.shadowMap && scene.instances.length);
-      if (useShadowMap) {
+      const doShadowUpdate = useShadowMap && (opts.updateShadowMap !== false || !this._lastLightViewProj || !this.shadowFbo);
+      if (doShadowUpdate) {
         this.ensureShadowMap();
         const tgt = opts.customTarget || scene.target;
         const R = opts.shadowRadius || 16.0;
@@ -945,6 +996,7 @@
         lView[12] = Math.round(lView[12] / texel) * texel;
         lView[13] = Math.round(lView[13] / texel) * texel;
         lightViewProj = mat4Multiply(mat4Ortho(-R, R, -R, R, 1.0, distL * 2.4), lView);
+        this._lastLightViewProj = lightViewProj;
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
         gl.viewport(0, 0, this.shadowSize, this.shadowSize);
@@ -972,10 +1024,10 @@
           gl.uniform4f(this.uShadow.u_jelloWobble, jw[0], jw[1], jw[2], jw[3]);
           gl.uniform1i(this.uShadow.u_clipBelowWater, inst.submerged ? 1 : 0);
           for (const item of inst.model.drawCalls) {
-            const prim = item.prim, mn = prim.material.name;
-            if (mn === "item_fire_volume" || mn === "item_spark_volume") continue;
+            const prim = item.prim, mat = prim.material, mn = mat.name;
+            if (mat.isTranslucent || mn === "item_fire_volume" || mn === "item_spark_volume") continue;
             const nodeMat = worldMats[item.nodeIndex] || item.worldMat;
-            const modelMat = inst.offsetMat ? mat4Multiply(inst.offsetMat, nodeMat) : nodeMat;
+            const modelMat = inst.offsetMat ? mat4MultiplyInto(inst.offsetMat, nodeMat, this._tmpMat4) : nodeMat;
             gl.uniformMatrix4fv(this.uShadow.u_model, false, modelMat);
             if (lastShadowVao !== prim.vao) { gl.bindVertexArray(prim.vao); lastShadowVao = prim.vao; }
             if (prim.indexed) gl.drawElements(prim.mode, prim.drawCount, prim.indexType, 0);
@@ -985,6 +1037,8 @@
         gl.bindVertexArray(null);
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.bindFramebuffer(gl.FRAMEBUFFER, opts.targetFbo || null);
+      } else if (useShadowMap) {
+        lightViewProj = this._lastLightViewProj;
       }
 
       gl.viewport(0, 0, opts.width, opts.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -992,6 +1046,21 @@
         gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
         gl.useProgram(this.backdropProg);
         gl.uniform3fv(this.uBack.u_topColor, pal.bgTop); gl.uniform3fv(this.uBack.u_midColor, pal.bgMid); gl.uniform3fv(this.uBack.u_botColor, pal.bgBot);
+        let skyMode = 0;
+        if (opts.skyDome && !camera.isOrtho) {
+          const lid = lp.id;
+          skyMode = lid === "golden" ? 2 : ((lid === "night" || lid === "moonlight") ? 3 : (lid === "neon" ? 4 : 1));
+          const vd = camera.viewDir, fwd = [-vd[0], -vd[1], -vd[2]];
+          const rL = Math.hypot(vd[2], -vd[0]) || 1, cr = [vd[2] / rL, 0, -vd[0] / rL];
+          const cu = [cr[1] * fwd[2] - cr[2] * fwd[1], cr[2] * fwd[0] - cr[0] * fwd[2], cr[0] * fwd[1] - cr[1] * fwd[0]];
+          gl.uniform3fv(this.uBack.u_camFwd, fwd); gl.uniform3fv(this.uBack.u_camRight, cr); gl.uniform3fv(this.uBack.u_camUp, cu);
+          gl.uniform3fv(this.uBack.u_sunDir, keyDir);
+          gl.uniform1f(this.uBack.u_tanHalfFov, Math.tan(16 * DEG));
+          gl.uniform1f(this.uBack.u_aspect, opts.width / Math.max(1, opts.height));
+          gl.uniform1f(this.uBack.u_time, opts.tileGround ? (opts.tileGround.time || 0) : 0);
+          gl.uniform1f(this.uBack.u_cloudCover, lid === "overcast" ? 0.92 : (lid === "neon" ? 0.0 : (lid === "night" || lid === "moonlight" ? 0.35 : 0.62)));
+        }
+        gl.uniform1i(this.uBack.u_skyMode, skyMode);
         gl.bindVertexArray(this.emptyVao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
       }
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
@@ -1051,6 +1120,9 @@
         gl.disable(gl.BLEND); gl.depthMask(true);
         drawTileGroundPass(0, 0.0);    // opaque land tiles + fast outer grass lawn
         drawTileGroundPass(1, -1.35);  // recessed pond bed deep beneath submerged swimmers
+        if (scene.pondBanks) {
+          drawBorderGrassMesh(gl, this.borderGrassProg, this.uBorderGrass, scene.pondBanks, camera.viewProj, keyDir, fillDir, lp, pal, 0);
+        }
         if (scene.borderGrass) {
           drawBorderGrassMesh(gl, this.borderGrassProg, this.uBorderGrass, scene.borderGrass, camera.viewProj, keyDir, fillDir, lp, pal, opts.tileGround.time);
         }
@@ -1120,8 +1192,17 @@
             : [0, 0, 0, 0];
           gl.uniform4f(this.uPbr.u_jelloWobble, jw[0], jw[1], jw[2], jw[3]);
           const instTeam = inst.teamColors || team;
-          for (const item of m.drawCalls) {
-            const prim = item.prim, mat = prim.material;
+          const isStaticItem = Boolean(inst.kind === "item" && inst.offsetMat && worldMats === m.baseWorldMats);
+          let staticCache = null;
+          if (isStaticItem) {
+            if (inst._staticOff !== inst.offsetMat) {
+              inst._staticOff = inst.offsetMat;
+              inst._staticCache = new Array(m.drawCalls.length);
+            }
+            staticCache = inst._staticCache;
+          }
+          for (let dcIdx = 0; dcIdx < m.drawCalls.length; dcIdx++) {
+            const item = m.drawCalls[dcIdx], prim = item.prim, mat = prim.material;
             if (mat.name === "item_fire_volume" || mat.name === "item_spark_volume") {
               if (!wantBlend) {
                 const nodeMat = worldMats[item.nodeIndex] || item.worldMat;
@@ -1161,9 +1242,22 @@
               if (wantCull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
               lastCull = wantCull;
             }
-            const nodeMat = worldMats[item.nodeIndex] || item.worldMat;
-            const modelMat = inst.offsetMat ? mat4Multiply(inst.offsetMat, nodeMat) : nodeMat;
-            const wantFront = mat3DetFromMat4(modelMat) < 0 ? gl.CW : gl.CCW;
+            let modelMat, normalMat, wantFront;
+            if (staticCache) {
+              let c = staticCache[dcIdx];
+              if (!c) {
+                const nodeMat = worldMats[item.nodeIndex] || item.worldMat;
+                const mm = mat4Multiply(inst.offsetMat, nodeMat);
+                c = { mm, nm: mat3NormalFromMat4Into(mm, new Float32Array(9)), front: mat3DetFromMat4(mm) < 0 ? gl.CW : gl.CCW };
+                staticCache[dcIdx] = c;
+              }
+              modelMat = c.mm; normalMat = c.nm; wantFront = c.front;
+            } else {
+              const nodeMat = worldMats[item.nodeIndex] || item.worldMat;
+              modelMat = inst.offsetMat ? mat4MultiplyInto(inst.offsetMat, nodeMat, this._tmpMat4) : nodeMat;
+              normalMat = mat3NormalFromMat4Into(modelMat, this._tmpMat3);
+              wantFront = mat3DetFromMat4(modelMat) < 0 ? gl.CW : gl.CCW;
+            }
             if (lastFront !== wantFront) { gl.frontFace(wantFront); lastFront = wantFront; }
             const bTex = mat.baseTex || this.fallbacks.white;
             const nTex = mat.normalTex || this.fallbacks.flatNormal;
@@ -1172,7 +1266,7 @@
             if (lastNormalTex !== nTex) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nTex); lastNormalTex = nTex; }
             if (lastMrTex !== mrTex) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mrTex); lastMrTex = mrTex; }
             if (mat._matKind === undefined) mat._matKind = matKindFor(mat);
-            gl.uniformMatrix4fv(this.uPbr.u_model, false, modelMat); gl.uniformMatrix3fv(this.uPbr.u_normalMat, false, mat3NormalFromMat4(modelMat));
+            gl.uniformMatrix4fv(this.uPbr.u_model, false, modelMat); gl.uniformMatrix3fv(this.uPbr.u_normalMat, false, normalMat);
             gl.uniform3f(this.uPbr.u_baseColor, bc0, bc1, bc2); gl.uniform1f(this.uPbr.u_alpha, bc3);
             gl.uniform1f(this.uPbr.u_metallic, mat.metallic); gl.uniform1f(this.uPbr.u_roughness, mat.roughness);
             gl.uniform1f(this.uPbr.u_normalScale, mat.normalScale);
@@ -1210,13 +1304,14 @@
 
         for (const fc of furCalls) {
           const { prim, mat, modelMat, profile } = fc;
-          gl.uniformMatrix4fv(this.uFur.u_model, false, modelMat); gl.uniformMatrix3fv(this.uFur.u_normalMat, false, mat3NormalFromMat4(modelMat));
+          const shells = opts.maxFurShells ? Math.min(profile.shells, opts.maxFurShells) : profile.shells;
+          gl.uniformMatrix4fv(this.uFur.u_model, false, modelMat); gl.uniformMatrix3fv(this.uFur.u_normalMat, false, mat3NormalFromMat4Into(modelMat, this._tmpMat3));
           gl.uniform3f(this.uFur.u_baseColor, mat.baseColor[0], mat.baseColor[1], mat.baseColor[2]);
           gl.uniform1f(this.uFur.u_furLength, profile.length); gl.uniform1f(this.uFur.u_furDroop, profile.droop);
           gl.uniform1f(this.uFur.u_furDensity, profile.density); gl.uniform1i(this.uFur.u_isCotton, profile.isCotton);
           gl.bindVertexArray(prim.vao);
-          for (let sh = 1; sh <= profile.shells; sh++) {
-            gl.uniform1f(this.uFur.u_shellFrac, sh / profile.shells);
+          for (let sh = 1; sh <= shells; sh++) {
+            gl.uniform1f(this.uFur.u_shellFrac, sh / shells);
             if (prim.indexed) gl.drawElements(prim.mode, prim.drawCount, prim.indexType, 0); else gl.drawArrays(prim.mode, 0, prim.drawCount);
           }
         }

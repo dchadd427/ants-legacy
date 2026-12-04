@@ -346,10 +346,12 @@
 
   function updateColonyAnts(colony, t, patrolsOn, tx, tz, visHalfSpan, visible) {
     if (!colony) return;
+    const vhx = Array.isArray(visHalfSpan) ? visHalfSpan[0] : visHalfSpan;
+    const vhz = Array.isArray(visHalfSpan) ? visHalfSpan[1] : visHalfSpan;
     const { mat4FromTRS } = window.__antGltf;
     for (let i = 0; i < colony.ants.length; i++) {
       const a = colony.ants[i];
-      if (Math.abs(a.hx - tx) > visHalfSpan + 2.5 || Math.abs(a.hz - tz) > visHalfSpan + 2.5) continue;
+      if (Math.abs(a.hx - tx) > vhx + 2.5 || Math.abs(a.hz - tz) > vhz + 2.5) continue;
       const lt = patrolsOn ? ((t + a.phase) % a.dur + a.dur) % a.dur : (a.phase % a.dur);
       const u = lt / a.dur;
       // Hide briefly while down inside the underground burrow tunnel!
@@ -483,10 +485,12 @@
 
   function updatePowerupGlowRings(puRings, t, patrolsOn, tx, tz, visHalfSpan, visible) {
     if (!puRings) return;
+    const vhx = Array.isArray(visHalfSpan) ? visHalfSpan[0] : visHalfSpan;
+    const vhz = Array.isArray(visHalfSpan) ? visHalfSpan[1] : visHalfSpan;
     const { mat4FromTRS } = window.__antGltf;
     for (let i = 0; i < puRings.rings.length; i++) {
       const r = puRings.rings[i];
-      if (Math.abs(r.x - tx) > visHalfSpan + 1.5 || Math.abs(r.z - tz) > visHalfSpan + 1.5) continue;
+      if (Math.abs(r.x - tx) > vhx + 1.5 || Math.abs(r.z - tz) > vhz + 1.5) continue;
       const pulse = patrolsOn ? Math.sin(t * 2.8 + r.phase) : 0.35;
       const sc = 0.94 + 0.12 * pulse;
       const yaw = patrolsOn ? (-t * 0.65 + r.phase) : r.phase;
