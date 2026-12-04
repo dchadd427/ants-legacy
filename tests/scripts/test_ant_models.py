@@ -1677,6 +1677,44 @@ class All1998ClipsAndViewerTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertNotEqual(package_models.main(["--models-dir", str(dir1), "--quiet"]), 0)
 
+    @unittest.skipUnless(HAS_NUMPY, "numpy is needed")
+    def test_walk_gait_grounding_and_non_lockstep(self):
+        """Walk clip keeps exact 0.60 s loop, grounded Y=0 stance soles, and non-lockstep metachronal leg stagger."""
+        from tools.ant_models import shared_clips_loco
+
+        scenes = self._build_all_six()
+        for cls_name, sc in scenes.items():
+            walk = next(c for c in sc.animations if c.name == "Walk")
+            by = {(ch.target_node, ch.path): ch for ch in walk.channels}
+            # 1. Exact 0.60 s period and periodic loop closure on upper_body and all 4 legs.
+            ub_t = by[("upper_body", "translation")]
+            self.assertAlmostEqual(ub_t.times[-1], 0.60, places=4, msg=f"{cls_name} Walk duration")
+            self.assertEqual(ub_t.values[0], ub_t.values[-1], f"{cls_name} Walk upper_body loop mismatch")
+
+            # 2. Non-lockstep metachronal stagger: mid_left and rear_right must NOT share identical Z-offset waveforms.
+            ml_t = by[("leg_mid_left", "translation")].values
+            rr_t = by[("leg_rear_right", "translation")].values
+            ml_z = [v[2] - ml_t[0][2] for v in ml_t]
+            rr_z = [v[2] - rr_t[0][2] for v in rr_t]
+            max_pair_diff = max(abs(a - b) for a, b in zip(ml_z, rr_z))
+            self.assertGreater(
+                max_pair_diff,
+                0.012,
+                f"{cls_name} Walk legs are in robotic lockstep (max mid_left vs rear_right Z diff={max_pair_diff:.4f})",
+            )
+
+            # 3. Grounding check: stance soles reach Y ~= 0.0 and never penetrate below Y = -0.004 at any keyframe.
+            node_verts = shared_clips_loco._visible_node_verts(sc)
+            min_ys = []
+            for k in range(len(ub_t.times)):
+                ov = {}
+                for (tn, path), ch in by.items():
+                    if k < len(ch.values):
+                        ov.setdefault(tn, {})[path] = ch.values[k]
+                min_ys.append(shared_clips_loco._eval_pose_min_y(sc, ov, node_verts))
+            self.assertGreaterEqual(min(min_ys), -0.004, f"{cls_name} Walk dips below Y=0: {min(min_ys):.4f}")
+            self.assertLessEqual(min(min_ys), 0.012, f"{cls_name} Walk never plants sole near Y=0: {min(min_ys):.4f}")
+
 
 if __name__ == "__main__":
     unittest.main()

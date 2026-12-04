@@ -382,8 +382,97 @@
     };
   }
 
+  // Single-draw-call 3D sloped earthen shoreline banks around every water/land edge (Y = -0.012 down to Y = -1.37).
+  // Drawn with borderGrassProg (sway = 0) right after Pass 1 pond bed so angled rays into ponds see dark wet earthen banks, never sky!
+  function buildPondBanksMesh(gl, mapData, waterTile) {
+    if (!mapData || !mapData.tiles || waterTile === undefined) return null;
+    const cols = mapData.cols, rows = mapData.rows, tiles = mapData.tiles;
+    const isWater = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && tiles[r * cols + c] === waterTile;
+    const pos = [], nrm = [], col = [], idx = [];
+    let vCount = 0;
+
+    // 4 vertical bank stations: [inwardOffsetFromEdge, y, r, g, b]
+    const rings = [
+      [-0.24, -0.012, 0.026, 0.022, 0.019],
+      [ 0.08, -0.340, 0.017, 0.018, 0.024],
+      [ 0.26, -0.820, 0.008, 0.016, 0.044],
+      [ 0.42, -1.370, 0.003, 0.014, 0.068],
+    ];
+    const dirs = [
+      { dc:  0, dr: -1, x0: 0, z0: 0, x1: 1, z1: 0, inX:  0, inZ:  1 }, // North bank
+      { dc:  0, dr:  1, x0: 1, z0: 1, x1: 0, z1: 1, inX:  0, inZ: -1 }, // South bank
+      { dc: -1, dr:  0, x0: 0, z0: 1, x1: 0, z1: 0, inX:  1, inZ:  0 }, // West bank
+      { dc:  1, dr:  0, x0: 1, z0: 0, x1: 1, z1: 1, inX: -1, inZ:  0 }, // East bank
+    ];
+
+    const segs = 2;
+    const ext = 0.22; // corner overlap so adjacent bank strips seal seamlessly with zero cracks
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!isWater(c, r)) continue;
+        for (let d = 0; d < 4; d++) {
+          const dd = dirs[d];
+          if (isWater(c + dd.dc, r + dd.dr)) continue;
+          const ax = c + dd.x0, az = r + dd.z0;
+          const bx = c + dd.x1, bz = r + dd.z1;
+          const tx = bx - ax, tz = bz - az;
+          const sx = ax - tx * ext, sz = az - tz * ext;
+          const ex = bx + tx * ext, ez = bz + tz * ext;
+          const baseV = vCount;
+          const nLen = Math.hypot(dd.inX * 0.78, 0.62, dd.inZ * 0.78) || 1;
+          const nx = (dd.inX * 0.78) / nLen, ny = 0.62 / nLen, nz = (dd.inZ * 0.78) / nLen;
+          for (let ri = 0; ri < rings.length; ri++) {
+            const [off, y, cr, cg, cb] = rings[ri];
+            for (let si = 0; si <= segs; si++) {
+              const u = si / segs;
+              const px = sx + (ex - sx) * u;
+              const pz = sz + (ez - sz) * u;
+              const wob = (ri === 1 || ri === 2) ? (Math.sin(px * 4.3 + pz * 3.7) * 0.032) : 0.0;
+              const shade = 0.86 + 0.24 * (0.5 + 0.5 * Math.sin(px * 5.7 - pz * 4.9 + ri * 1.4));
+              pos.push(px + dd.inX * (off + wob), y, pz + dd.inZ * (off + wob));
+              nrm.push(nx, ny, nz);
+              col.push(cr * shade, cg * shade, cb * shade, 0.0);
+              vCount++;
+            }
+          }
+          const stride = segs + 1;
+          for (let ri = 0; ri < rings.length - 1; ri++) {
+            for (let si = 0; si < segs; si++) {
+              const a = baseV + ri * stride + si, b = a + 1;
+              const p2 = a + stride, p3 = p2 + 1;
+              idx.push(a, p3, b, a, p2, p3);
+            }
+          }
+        }
+      }
+    }
+    if (!idx.length) return null;
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const up = (target, data, loc, size) => {
+      const buf = gl.createBuffer();
+      gl.bindBuffer(target, buf);
+      gl.bufferData(target, data, gl.STATIC_DRAW);
+      if (loc !== undefined) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); }
+      return buf;
+    };
+    const bufs = [
+      up(gl.ARRAY_BUFFER, new Float32Array(pos), 0, 3),
+      up(gl.ARRAY_BUFFER, new Float32Array(nrm), 1, 3),
+      up(gl.ARRAY_BUFFER, new Float32Array(col), 2, 4),
+      up(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx)),
+    ];
+    gl.bindVertexArray(null);
+    return {
+      vao,
+      count: idx.length,
+      dispose() { gl.deleteVertexArray(vao); bufs.forEach((b) => gl.deleteBuffer(b)); },
+    };
+  }
+
   window.__demoBorder = {
     buildBorderGrassMesh,
     buildBatchedMapBombsMesh,
+    buildPondBanksMesh,
   };
 })();

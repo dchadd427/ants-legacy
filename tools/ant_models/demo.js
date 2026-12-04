@@ -6,7 +6,7 @@
     DEG, TEAMS, validLighting, wrapAngleDeg, AntRenderer, installToolbarRovingTabindex,
   } = window.__antRender;
   const { buildCarriedLunchboxMat, buildHeistsForMap, updateHeists } = window.__demoHeist;
-  const { buildBorderGrassMesh, buildBatchedMapBombsMesh } = window.__demoBorder;
+  const { buildBorderGrassMesh, buildBatchedMapBombsMesh, buildPondBanksMesh } = window.__demoBorder;
   const { buildGroundScatterMesh, buildAtmoParticles, buildColonyAntsForMap, updateColonyAnts, buildPowerupGlowRingsForMap, updatePowerupGlowRings } = window.__demoAtmo;
   const { ACTION_ANT_CLASSES, ACTION_ITEM_IDS, buildActionVignettes, updateActionVignettes } = window.__demoActions;
 
@@ -109,45 +109,24 @@
     ],
   };
 
-  // Extra active ants placed around Treasure Map's signature landmarks (strict 8-way tile grid paths!).
+  // Curated active ants placed around Treasure Map's signature landmarks (lean count for crisp 60 FPS!).
   const TREASURE_LANDMARK_ANTS = [
-    // Center mud crossroads clash beneath the giant flowers & clovers
     { cls: "combat", team: "black", clip: "Attack",    x: 28.5, z: 27.5, face: [30.5, 29.5], phase: 0.05 },
     { cls: "combat", team: "green", clip: "Attack",    x: 31.5, z: 27.5, face: [29.5, 29.5], phase: 0.32 },
-    { cls: "combat", team: "red",   clip: "Attack",    x: 28.5, z: 30.5, face: [30.5, 28.5], phase: 0.58 },
-    { cls: "combat", team: "blue",  clip: "Attack",    x: 31.5, z: 30.5, face: [29.5, 28.5], phase: 0.81 },
-    // NW Soda Can, Cola Spill & Slingshot raid
-    { cls: "worker", team: "black", clip: "Harvest",   x: 16.5, z: 18.5, face: [16.5, 16.5], phase: 0.15 },
-    { cls: "worker", team: "black", clip: "Walk",      phase: 0.0, speed: 1.25, carryLunchbox: true,
+    { cls: "worker", team: "black", clip: "Walk",      phase: 0.12, speed: 1.25, carryLunchbox: true,
       path: [[21, 21], [18, 18], [16, 18], [19, 21]] },
-    { cls: "thief",  team: "black", clip: "Walk",      phase: 0.4, speed: 1.45,
-      path: [[10, 17], [15, 11], [19, 14], [14, 18]] },
-    { cls: "fire",   team: "green", clip: "StartFire", x: 19.5, z: 15.5, face: [16.5, 15.5], phase: 0.5 },
-    // North Steak Whiz, Shirt Button & Teddy Bear Body
-    { cls: "worker", team: "green", clip: "Harvest",   x: 30.5, z:  6.5, face: [29.5, 5.5], phase: 0.2 },
     { cls: "worker", team: "green", clip: "Walk",      phase: 0.25, speed: 1.30, carryLunchbox: true,
       path: [[36, 19], [35, 11], [33, 7], [36, 12]] },
-    { cls: "thief",  team: "green", clip: "Walk",      phase: 0.6, speed: 1.45,
-      path: [[42, 8], [46, 11], [50, 7], [44, 4]] },
-    // SW Metal Slinky, Eyeglasses & Stick
-    { cls: "combat", team: "red",   clip: "Walk",      phase: 0.1, speed: 1.35,
+    { cls: "combat", team: "red",   clip: "Walk",      phase: 0.41, speed: 1.35,
       path: [[9, 45], [16, 47], [14, 53], [8, 49]] },
-    { cls: "bomber", team: "red",   clip: "PlantBomb", x:  8.5, z: 45.5, face: [6.5, 44.5], phase: 0.3 },
-    { cls: "worker", team: "red",   clip: "Walk",      phase: 0.5, speed: 1.28, carryLunchbox: true,
-      path: [[25, 38], [28, 44], [30, 52], [27, 45]] },
-    // SE Roast Chicken, Mushroom & Potted Meat
-    { cls: "worker", team: "blue",  clip: "Harvest",   x: 40.5, z: 46.5, face: [43.5, 46.5], phase: 0.1 },
-    { cls: "worker", team: "blue",  clip: "Walk",      phase: 0.2, speed: 1.30, carryLunchbox: true,
+    { cls: "worker", team: "blue",  clip: "Walk",      phase: 0.62, speed: 1.30, carryLunchbox: true,
       path: [[38, 39], [41, 44], [41, 46], [38, 42]] },
-    { cls: "combat", team: "blue",  clip: "Idle",      x: 35.5, z: 44.5, face: [33.5, 44.5], phase: 0.4 },
-    { cls: "worker", team: "blue",  clip: "Harvest",   x: 54.5, z: 30.5, face: [56.5, 30.5], phase: 0.6 },
-    // West Pizza Tube & Slice
-    { cls: "worker", team: "red",   clip: "Harvest",   x:  5.5, z: 29.5, face: [4.5, 29.5], phase: 0.25 },
-    { cls: "combat", team: "black", clip: "Attack",    x:  6.5, z: 28.5, face: [5.5, 29.5], phase: 0.55 },
   ];
 
   const MAP_ORDER = ["treasure", "gauntlet", "medium", "small", "tiny", "islands", "popcorn", "bombz_away", "hellraiser"];
   const START_CLASS_CYCLE = ["worker", "combat", "worker", "thief", "bomber", "fire"];
+  const CLASS_CADENCE = { worker: 1.00, combat: 0.90, thief: 1.12, bomber: 0.88, swimmer: 0.96, fire: 1.08 };
+  const PHI_GOLDEN = 0.61803398875;
 
   // --- Strict 8-Way Compass Movement (Exact 45-Degree Grid Legs + Smooth Corner Turning & Natural Cadence) ---
   const OCTANT = Math.PI / 4;
@@ -614,6 +593,7 @@
         itemEntries.push({ inst, spec, x: spec.x, z: spec.z, radius, isPowerup: spec.id.startsWith("pu_"), phase: (i * 0.71) % 6.283 });
       }
       if (activeMap && activeMap.scene) {
+        if (activeMap.scene.pondBanks) activeMap.scene.pondBanks.dispose();
         if (activeMap.scene.borderGrass) activeMap.scene.borderGrass.dispose();
         if (activeMap.scene.groundScatter) activeMap.scene.groundScatter.dispose();
         if (activeMap.scene.atmoParticles) activeMap.scene.atmoParticles.dispose();
@@ -627,6 +607,7 @@
       const batchedBombs = batchBombs ? buildBatchedMapBombsMesh(renderer.gl, bombSpecs) : null;
       const colonyAnts = buildColonyAntsForMap(renderer.gl, itemEntries);
       const powerupRings = buildPowerupGlowRingsForMap(renderer.gl, itemEntries);
+      const pondBanks = buildPondBanksMesh(renderer.gl, mapData, mapsCatalog.water_tile_index);
       const borderGrass = buildBorderGrassMesh(renderer.gl, mapData, mapsCatalog.water_tile_index);
       const groundScatter = buildGroundScatterMesh(renderer.gl, mapData, mapsCatalog.water_tile_index);
       const atmoParticles = buildAtmoParticles(renderer.gl, mapData);
@@ -668,7 +649,9 @@
           idleTime: 0,
           offsetMat: buildCarriedLunchboxMat(lunchboxModel, x, 0, z, yawRad, 0, false, ANT_SCALE, false),
         } : null;
-        antEntries.push({ inst, lunchboxInst, spec, pathData, x, z, yawRad, renderYaw: yawRad, walkDist: (spec.phase || 0) * 3.0 });
+        const gaitPhase = ((i * PHI_GOLDEN + (spec.phase || 0)) % 1.0);
+        const cadence = (CLASS_CADENCE[spec.cls] || 1.0) * (0.90 + (((i * 0.371) % 1.0) * 0.20));
+        antEntries.push({ inst, lunchboxInst, spec, pathData, x, z, yawRad, renderYaw: yawRad, walkDist: gaitPhase * 3.0, gaitPhase, cadence });
       }
       const heists = buildHeistsForMap(mapData, itemEntries, thiefModel, lunchboxModel, ANT_SCALE);
 
@@ -686,6 +669,7 @@
         dynGlows: [],
         scene: {
           instances: [],
+          pondBanks,
           borderGrass,
           groundScatter,
           atmoParticles,
@@ -738,18 +722,43 @@
     const t = state.simTime;
 
     const aspect = Math.max(0.6, (canvas.clientWidth || 1000) / Math.max(1, canvas.clientHeight || 700));
-    const pitchSin = Math.max(0.42, Math.sin(cam.pitch * DEG));
-    const visHalfSpan = BASE_FIT_RADIUS * cam.zoom * Math.max(aspect, 1.0 / pitchSin) * 1.18 + 4.0;
+    const fitHalfH = Math.max(BASE_FIT_RADIUS, (BASE_FIT_RADIUS * 1.35 / aspect) * 1.06) * cam.zoom;
+    const isSquare = state.camPreset === "game" && cam.projection === "ortho" && Math.abs(cam.yaw) < 0.01;
+    let visHalfX, visHalfZ;
+    if (isSquare) {
+      visHalfX = fitHalfH * aspect + 2.4;
+      visHalfZ = fitHalfH + 2.4;
+    } else {
+      const pitchRad = cam.pitch * DEG;
+      const pitchSin = Math.max(0.42, Math.sin(pitchRad));
+      let hx = fitHalfH * aspect * 1.12;
+      let hz = (fitHalfH / pitchSin) * 1.10;
+      if (cam.projection !== "ortho") {
+        const maxDim = Math.max(activeMap.mapData.cols, activeMap.mapData.rows);
+        const tanHalfFov = Math.tan(16 * DEG);
+        const dist = (fitHalfH / tanHalfFov) * 1.16;
+        const farAngle = Math.max(8, cam.pitch - 16) * DEG;
+        const camH = dist * Math.sin(pitchRad);
+        const farGround = camH / Math.tan(farAngle) - dist * Math.cos(pitchRad);
+        hz = Math.min(maxDim, Math.max(hz, farGround * 1.08));
+        const farDepth = Math.min(dist * 3.0, camH / Math.sin(farAngle));
+        hx = Math.min(maxDim, Math.max(hx, farDepth * tanHalfFov * aspect * 1.12));
+      }
+      const cy = Math.abs(Math.cos(cam.yaw * DEG)), sy = Math.abs(Math.sin(cam.yaw * DEG));
+      visHalfX = cy * hx + sy * hz + 2.6;
+      visHalfZ = sy * hx + cy * hz + 2.6;
+    }
+    const visHalf = [visHalfX, visHalfZ];
     const tx = cam.target[0], tz = cam.target[2];
     const visible = [];
     const ripples = [];
     const dynGlows = [];
 
     if (activeMap.heists && activeMap.heists.length) {
-      updateHeists(activeMap.heists, t, state.patrols, tx, tz, visHalfSpan, visible);
+      updateHeists(activeMap.heists, t, state.patrols, tx, tz, visHalf, visible);
     }
     if (activeMap.actions) {
-      updateActionVignettes(activeMap.actions, t, state.patrols, tx, tz, visHalfSpan, visible, ripples, dynGlows);
+      updateActionVignettes(activeMap.actions, t, state.patrols, tx, tz, visHalf, visible, ripples, dynGlows);
     }
 
     if (activeMap.batchedBombs) {
@@ -757,20 +766,20 @@
       const spks = activeMap.batchedBombs.sparkEntries || [];
       for (let i = 0; i < spks.length; i++) {
         const s = spks[i];
-        if (Math.abs(s.x - tx) > visHalfSpan + 1.0 || Math.abs(s.z - tz) > visHalfSpan + 1.0) continue;
+        if (Math.abs(s.x - tx) > visHalfX + 1.0 || Math.abs(s.z - tz) > visHalfZ + 1.0) continue;
         s.inst.idleTime = t + s.phase;
         visible.push(s.inst);
       }
     }
     if (activeMap.colonyAnts) {
-      updateColonyAnts(activeMap.colonyAnts, t, state.patrols, tx, tz, visHalfSpan, visible);
+      updateColonyAnts(activeMap.colonyAnts, t, state.patrols, tx, tz, visHalf, visible);
     }
     if (activeMap.powerupRings) {
-      updatePowerupGlowRings(activeMap.powerupRings, t, state.patrols, tx, tz, visHalfSpan, visible);
+      updatePowerupGlowRings(activeMap.powerupRings, t, state.patrols, tx, tz, visHalf, visible);
     }
     for (let i = 0; i < itemEntries.length; i++) {
       const e = itemEntries[i];
-      if (Math.abs(e.x - tx) > visHalfSpan + e.radius || Math.abs(e.z - tz) > visHalfSpan + e.radius) continue;
+      if (Math.abs(e.x - tx) > visHalfX + e.radius || Math.abs(e.z - tz) > visHalfZ + e.radius) continue;
       if (e.isPowerup) {
         const hoverY = 0.08 + 0.055 * (state.patrols ? Math.sin(t * 2.8 + e.phase) : 0.35);
         const spinYaw = (state.patrols ? t * 1.15 : 0.35) + e.phase;
@@ -810,11 +819,11 @@
         const bob = spec.submerged ? Math.sin(t * 4.6 + (spec.phase || 0) * 6.28) * 0.028 : 0;
         inst.offsetMat = buildWorldMat(inst.model, e.x, e.z, ANT_SCALE, e.renderYaw, (spec.yLift || 0) + bob);
       }
-      if (Math.abs(e.x - tx) > visHalfSpan + 2.0 || Math.abs(e.z - tz) > visHalfSpan + 2.0) continue;
-      // Sync leg stride cadence to authentic 1998 600 ms Walk speed (~1.0x real cadence at 1.25 tiles/s!)
+      if (Math.abs(e.x - tx) > visHalfX + 2.0 || Math.abs(e.z - tz) > visHalfZ + 2.0) continue;
+      // Sync leg stride cadence to authentic 1998 600 ms Walk speed with per-ant cadence & golden-ratio phase spread!
       inst.idleTime = (pathData && isWalking && !spec.submerged)
-        ? ((spec.phase || 0) * 0.6 + e.walkDist * 0.82)
-        : (t * (spec.submerged ? 1.25 : 1.0) + (spec.phase || 0) * 1.4);
+        ? (e.gaitPhase * 0.6 + e.walkDist * 0.82 * e.cadence)
+        : (t * (spec.submerged ? 1.25 : e.cadence) + e.gaitPhase * 1.4);
       if (spec.submerged && ripples.length < 8) {
         // Place animated water splash collar & wake ring dead-center on the protruding yellow snorkel!
         const snkX = 0.23 * ANT_SCALE, snkZ = 0.30 * ANT_SCALE;
@@ -1256,7 +1265,7 @@
   }
 
   // --- Main Render Loop ---
-  let lastTs = performance.now(), fpsAccum = 0, fpsFrames = 0;
+  let lastTs = performance.now(), fpsAccum = 0, fpsFrames = 0, frameIdx = 0, lastShadowKey = "";
   let lowFpsStreak = 0, highFpsStreak = 0;
   function frame(ts) {
     const rawDt = Math.max(0.001, (ts - lastTs) * 0.001);
@@ -1271,12 +1280,15 @@
       const sunDir = sunVectorFromAngles(state.sunElev, state.sunAzim);
       const shadowRadius = clamp(BASE_FIT_RADIUS * cam.zoom * 1.65, 9.5, 36.0);
       const glows = [...(activeMap.dynGlows || []), ...buildAtmosphereGlows(mapData, antEntries, ls.glowMode, cam.target)].slice(0, 8);
+      const shadowKey = `${state.mapId}:${state.castShadows}:${cam.target[0].toFixed(2)},${cam.target[2].toFixed(2)},${cam.zoom.toFixed(2)},${state.sunElev},${state.sunAzim}`;
+      const updateShadowMap = (frameIdx++ % 2 === 0) || (shadowKey !== lastShadowKey);
+      lastShadowKey = shadowKey;
       renderer.drawScene(scene, cam, {
         width: w, height: h, lighting: validLighting(state.lighting) || "daylight",
         dark: isDark, team: "green", idleAnim: state.playing,
         fixedIdleTime: state.playing ? null : state.simTime, clipName: "Idle",
-        showPlinth: false, sunDir, shadowMap: state.castShadows,
-        skipGrassShadows: cam.zoom > 1.15, shadowRadius, customTarget: cam.target,
+        showPlinth: false, sunDir, shadowMap: state.castShadows, updateShadowMap,
+        skipGrassShadows: true, maxFurShells: 6, skyDome: true, shadowRadius, customTarget: cam.target,
         squareGameView: state.camPreset === "game" && cam.projection === "ortho",
         tileGround: {
           cols: mapData.cols, rows: mapData.rows,
