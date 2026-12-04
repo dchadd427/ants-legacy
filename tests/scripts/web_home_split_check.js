@@ -143,6 +143,26 @@ for (const why of [true, 'access']) {   // storage that throws
     check('nonsense is the default', !('--pl-w' in r.host.styleMap));
     const before = r.chat.children.length; r.m.attach(); check('attach twice makes one handle', r.chat.children.length === before);
 }
+{   // the Room: default players width can be 200 px (clamp(200px, 15vw, 250px)); dragging from 200 px moves smoothly without jumping to 240, and leaving the room clamps to 240 on Home
+    const r = rig();
+    r.doc.body = new Node('body');
+    r.doc.body.setAttribute('data-screen', 'room');
+    r.pl.box = { width: 200, height: 500 };
+    r.m.fit();
+    same('room view: aria-valuemin is 200', [r.x.attrs['aria-valuemin'], r.x.attrs['aria-valuenow']], ['200', '200']);
+    r.x.fire('pointerdown', ptr(1000, 300));
+    r.x.fire('pointermove', ptr(999, 300));
+    same('room view: dragging 1 px left moves to 201 px (no jump to 240)', r.host.styleMap['--pl-w'], '201px');
+    r.x.fire('pointermove', ptr(980, 300));
+    r.x.fire('pointerup', ptr(980, 300));
+    same('room view: dragging 20 px left persists 220 px', [r.host.styleMap['--pl-w'], JSON.parse(r.store.data[S.KEY]).p], ['220px', 220]);
+    r.doc.body.setAttribute('data-screen', 'home');
+    r.m.fit();
+    same('leaving room to Home clamps 220 px to 240 px on Home', r.host.styleMap['--pl-w'], '240px');
+    r.doc.body.setAttribute('data-screen', 'room');
+    r.m.fit();
+    same('returning to room restores 220 px', r.host.styleMap['--pl-w'], '220px');
+}
 
 // ---- 3. the loader in home.js and the source ----
 check('home.js loads home/split once, after the first paint, with the page\'s lazy loader', /wantSplit\(\);/.test(homeSource) && /lazy\('home\/split', function \(\) \{ if \(win\.AntsHomeSplit\) split = win\.AntsHomeSplit\.mount\(\{ doc: doc, win: win, host: host, main: main \}\); \}\);/.test(homeSource));

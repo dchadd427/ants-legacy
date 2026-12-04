@@ -12,6 +12,7 @@
     var WIDE = '(min-width: 701px) and (min-height: 501px)';
     var PAD = 24, GAP = 14;                             // px: the body's side padding and the gap between the panels (home.css)
     var SIDE_MIN = 240, CHAT_MIN = 120, CHAT_SHARE = 0.7;
+    var ROOM_MIN = 200;
     var STEP = 16, BIG = 64;
     var TEXT = { x: 'Resize the games and players lists', y: 'Resize the chat' };
 
@@ -58,7 +59,8 @@
         }
         function wide() { try { return win.matchMedia ? !!win.matchMedia(WIDE).matches : (win.innerWidth || 0) >= 701 && (win.innerHeight || 600) >= 501; } catch (e) { return true; } }
         function bodyHeight() { var bar = host.querySelector ? host.querySelector('.hbar') : null; return (host.clientHeight || 0) - (bar ? bar.offsetHeight || 0 : 0); }
-        function limits(kind) { return kind === 'x' ? sideLimits(main.clientWidth || 0) : chatLimits(bodyHeight()); }
+        function inRoom() { return !!(doc.body && doc.body.getAttribute && doc.body.getAttribute('data-screen') === 'room'); }
+        function limits(kind) { if (kind !== 'x') return chatLimits(bodyHeight()); var lim = sideLimits(main.clientWidth || 0); if (inRoom()) lim.min = Math.min(lim.min, ROOM_MIN); return lim; }
         function current(kind) {
             var box = kind === 'x' ? (main.querySelector ? main.querySelector('.pl') : null) : chatBox, r = box && box.getBoundingClientRect ? box.getBoundingClientRect() : null;
             var v = r ? (kind === 'x' ? r.width : r.height) : 0;

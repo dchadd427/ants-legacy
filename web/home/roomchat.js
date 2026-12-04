@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
     'use strict';
 
-    var TEXT = { global: 'Ants & Uncles', room: 'Room', note: 'Only the people in this room can read it.', tabs: 'Chats', news: 'new messages' };
+    var TEXT = { global: 'Ants & Uncles', room: 'Room Chat', note: 'Only the people in this room can read it.', tabs: 'Chats', news: 'new messages' };
     var NAMES = ['global', 'room'];
 
     // mount({ doc, win, dock (the chat dock of chat.js: root, away(on)), chat (the page's room chat section, hidden until there is a room), news (optional: fn(count), the room's unread lines, for the phone's strip) })
@@ -72,7 +72,7 @@
             var now = !chat.hidden;
             if (now === exists) { if (exists && seen() && unread) { unread = 0; paint(); } return; }
             exists = now;
-            if (!exists) { current = 'global'; unread = 0; }
+            if (exists) { current = 'room'; unread = 0; } else { current = 'global'; unread = 0; }
             paint();
         }
         // A line of the room that came while it was not in view: a dot. Returns true (the page does not show its own pop-up for it)
