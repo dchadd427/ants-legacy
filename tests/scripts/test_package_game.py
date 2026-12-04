@@ -520,6 +520,36 @@ class TheLicenses(unittest.TestCase):
         self.assertEqual(pg.find_license_files("y", [], [pg.Path(self.path("given"))]), [])                  # (nowhere to look, and a file with nothing in it is no license)
         self.assertEqual(pg.find_license_files("z", [], []), [])
 
+    def test_a_custom_prefix_with_a_licenses_folder_supplies_its_libraries_and_what_sdl2_ttf_carries_inside_it(self):
+        prefix = self.path("sdl2")
+        sdl = pg.Path(prefix) / "lib" / "libSDL2-2.0.0.dylib"
+        ttf = pg.Path(prefix) / "lib" / "libSDL2_ttf-2.0.0.dylib"
+        write(str(sdl), "dylib one")
+        write(str(ttf), "dylib two")
+        make_licenses(os.path.join(prefix, "licenses"), ("SDL2", "SDL2_ttf", "freetype", "harfbuzz"))
+        ctx = pg.Context("macos", pg.Path(self.tmp.name), pg.Path(self.tmp.name), pg.Path(self.tmp.name), "1.2.3", "abc1234", "arm64", None, 0)
+        libraries = {"libSDL2-2.0.0.dylib": sdl, "libSDL2_ttf-2.0.0.dylib": ttf}
+        entries = pg.license_entries(ctx, libraries, "Ants.app/Contents/Resources/")
+        self.assertEqual([e.rel for e in entries], [
+            "Ants.app/Contents/Resources/licenses/SDL2/LICENSE.txt",
+            "Ants.app/Contents/Resources/licenses/SDL2_ttf/LICENSE.txt",
+            "Ants.app/Contents/Resources/licenses/freetype/LICENSE.txt",
+            "Ants.app/Contents/Resources/licenses/harfbuzz/LICENSE.txt",
+        ])
+        # Explicit --licenses still takes precedence over the prefix's licenses/ folder
+        override = self.path("override")
+        write(os.path.join(override, "SDL2", "CUSTOM.txt"), "override text\n")
+        ctx_override = pg.Context("macos", pg.Path(self.tmp.name), pg.Path(self.tmp.name), pg.Path(self.tmp.name), "1.2.3", "abc1234", "arm64", None, 0, [pg.Path(override)])
+        overridden = {e.rel: e.source for e in pg.license_entries(ctx_override, libraries, "")}
+        self.assertIn("licenses/SDL2/CUSTOM.txt", overridden)
+        self.assertNotIn("licenses/SDL2/LICENSE.txt", overridden)
+        self.assertIn("licenses/harfbuzz/LICENSE.txt", overridden)
+        # Missing one carried family still stops packaging
+        shutil.rmtree(os.path.join(prefix, "licenses", "harfbuzz"))
+        with self.assertRaises(pg.PackageError) as raised:
+            pg.license_entries(ctx, libraries, "")
+        self.assertIn("harfbuzz", str(raised.exception))
+
     def test_the_copyright_file_of_the_debian_package_that_owns_a_library_is_its_license_text(self):
         docs = self.path("doc")
         write(os.path.join(docs, "libsdl2-2.0-0", "copyright"), "Copyright of SDL2\n")

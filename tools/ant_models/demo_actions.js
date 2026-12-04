@@ -18,7 +18,12 @@
   const FIRE_SCALE = 1.06;
   const FD_DROP_SCALE = 2.45;
   const HILL_ID_BY_TEAM = { red: "REDHILL", blue: "BLUEHILL", green: "GREENHILL", black: "BLACKHILL" };
-
+  const CLASS_CADENCE = { worker: 1.00, combat: 0.90, thief: 1.12, bomber: 0.88, swimmer: 0.96, fire: 1.08 };
+  const PHI_GOLDEN = 0.61803398875;
+  function walkPhaseTime(lt, rate, cls, slot) {
+    const jitter = 0.90 + (((slot * 0.37) % 1) * 0.20);
+    return lt * rate * (CLASS_CADENCE[cls] || 1.0) * jitter + (((slot * PHI_GOLDEN) % 1) * 0.60);
+  }
   function lerp(a, b, u) { return a + (b - a) * u; }
   function clamp01(u) { return Math.max(0, Math.min(1, u)); }
   function smooth(u) { const c = clamp01(u); return c * c * (3 - 2 * c); }
@@ -421,7 +426,9 @@
 
   function updateActionVignettes(v, t, patrolsOn, tx, tz, visHalfSpan, visible, ripples, dynGlows) {
     if (!v) return;
-    const inView = (x, z) => Math.abs(x - tx) <= visHalfSpan + 4.0 && Math.abs(z - tz) <= visHalfSpan + 4.0;
+    const vhx = Array.isArray(visHalfSpan) ? visHalfSpan[0] : visHalfSpan;
+    const vhz = Array.isArray(visHalfSpan) ? visHalfSpan[1] : visHalfSpan;
+    const inView = (x, z) => Math.abs(x - tx) <= vhx + 3.5 && Math.abs(z - tz) <= vhz + 3.5;
 
     // Helper to render one dark-mud bridge tile at its exact 1998 construction stage (`0` hidden, `0.01..1.0` -> `bridge1..bridge4`)
     function pushMudBridgeTile(inst, stages, prog, bx, bz, rotIdx) {
@@ -794,8 +801,8 @@
         const u = smooth(lt / 1.0);
         ax = lerp(c.x - 1.5, c.x - 0.58, u);
         vx = lerp(c.x + 1.5, c.x + 0.52, u);
-        c.attacker.clipName = "Walk"; c.attacker.animTime = lt * 1.5;
-        c.victim.clipName = "Walk"; c.victim.animTime = lt * 1.5;
+        c.attacker.clipName = "Walk"; c.attacker.animTime = walkPhaseTime(lt, 1.5, "combat", 11);
+        c.victim.clipName = "Walk"; c.victim.animTime = walkPhaseTime(lt, 1.5, "worker", 12);
       } else if (lt < 1.54) {
         ax = c.x - 0.58; vx = c.x + 0.52;
         c.attacker.clipName = "Attack"; c.attacker.animTime = lt - 1.0;
@@ -936,7 +943,8 @@
       if (lt < 0.95) {
         const u = smooth(lt / 0.95);
         ax = lerp(w.x - 1.35, w.x - 0.46, u); bx = lerp(w.x + 1.35, w.x + 0.46, u);
-        w.a.clipName = "Walk"; w.a.animTime = lt * 1.6; w.b.clipName = "Walk"; w.b.animTime = lt * 1.6;
+        w.a.clipName = "Walk"; w.a.animTime = walkPhaseTime(lt, 1.6, "worker", 21);
+        w.b.clipName = "Walk"; w.b.animTime = walkPhaseTime(lt, 1.6, "worker", 22);
       } else if (lt < 2.05) {
         // Blue Worker strikes -> Red Worker gets knocked back (`Hit` roll)!
         ax = w.x - 0.46;

@@ -699,6 +699,10 @@
 
   void main() {
     vec2 p = v_worldPos.xz;
+    float fw = max(length(fwidth(p)), 1e-4);
+    float aaFine = 1.0 - smoothstep(0.025, 0.095, fw);
+    float aaPeb = 1.0 - smoothstep(0.040, 0.140, fw);
+    float aaSpark = 1.0 - smoothstep(0.008, 0.030, fw);
     bool inMap = p.x >= 0.0 && p.y >= 0.0 && p.x < u_mapSize.x && p.y < u_mapSize.y;
 
     if (!inMap) {
@@ -710,7 +714,7 @@
       float dOut = length(edgeD);
       float macro = tgNoise(p * 0.26 + vec2(2.3, 7.1));
       float clump = tgNoise(p * 1.45 + vec2(macro * 1.6, -macro * 1.2));
-      float blades = tgNoise(vec2(p.x * 13.5 + macro * 2.2, p.y * 19.5 + clump * 1.6));
+      float blades = mix(0.5, tgNoise(vec2(p.x * 13.5 + macro * 2.2, p.y * 19.5 + clump * 1.6)), aaFine);
       vec3 gRoot = vec3(0.022, 0.092, 0.010);
       vec3 gMid  = vec3(0.064, 0.248, 0.021);
       vec3 gSun  = vec3(0.140, 0.378, 0.034);
@@ -735,14 +739,13 @@
         vec3 flatGrass = tgToSrgb(tgAces(lawnAlb * 1.25)) * mix(1.0 - u_shadowStrength * 0.55, 1.0, sh);
         outCol = mix(outCol, flatGrass, u_lightMix.w);
       }
-      float fade = (u_isOrtho != 0) ? 0.0 : smoothstep(34.0, 62.0, dOut);
+      float fade = (u_isOrtho != 0) ? 0.0 : smoothstep(14.0, 22.0, dOut);
       fragColor = vec4(mix(outCol, skyMatch, fade), 1.0);
       return;
     }
 
-    // Pass 1 (u_waterPass == 1): deep royal-sapphire pond bed — discard dry land immediately (1 tex fetch, 0 noise!)
+    // Pass 1 (u_waterPass == 1): deep royal-sapphire pond bed — Early-Z against Pass 0 dry land seals angled pond views with zero sky gap!
     if (u_waterPass == 1) {
-      if (sampleMaskRaw(p).a < 0.02) discard;
       float bNear = 0.25 * (sampleMaskRaw(p + vec2(0.45, 0.0)).a + sampleMaskRaw(p - vec2(0.45, 0.0)).a + sampleMaskRaw(p + vec2(0.0, 0.45)).a + sampleMaskRaw(p - vec2(0.0, 0.45)).a);
       float bFar = 0.25 * (sampleMaskRaw(p + vec2(1.15, 0.75)).a + sampleMaskRaw(p - vec2(1.15, 0.75)).a + sampleMaskRaw(p + vec2(-0.75, 1.15)).a + sampleMaskRaw(p - vec2(-0.75, 1.15)).a);
       float bedDepth = smoothstep(0.14, 0.96, bNear * 0.45 + bFar * 0.55), bedMacro = tgFbm2(p * 0.72), bedPeb = tgNoise(p * 2.1 + vec2(3.7, 1.9));
@@ -872,16 +875,16 @@
 
       float macro = tgFbm2(p * 0.42);
       float med = tgFbm2(p * 2.6);
-      float fine = tgNoise(p * 14.5);
+      float fine = mix(0.5, tgNoise(p * 14.5), aaFine);
 
       vec3 colDirt = vec3(0.0), colMud = vec3(0.0), colSand = vec3(0.0), colSlate = vec3(0.0);
       float mudWet = 0.0, crack = 0.0, dune = 0.5;
       if (wG > 0.005 || wL > 0.005) {
-        crack = pow(clamp(1.0 - abs(2.0 * tgNoise(p * 4.4 + vec2(med * 1.15, -macro * 0.8)) - 1.0), 0.0, 1.0), 7.5);
+        crack = pow(clamp(1.0 - abs(2.0 * tgNoise(p * 4.4 + vec2(med * 1.15, -macro * 0.8)) - 1.0), 0.0, 1.0), 7.5) * aaPeb;
       }
       if (wG > 0.005) {
-        float peb = smoothstep(0.75, 0.90, tgNoise(p * 9.5 + vec2(4.2, 1.7)));
-        float mulch = smoothstep(0.76, 0.91, fine);
+        float peb = smoothstep(0.75, 0.90, tgNoise(p * 9.5 + vec2(4.2, 1.7))) * aaPeb;
+        float mulch = smoothstep(0.76, 0.91, fine) * aaFine;
         float edgeDist = min(min(p.x, u_mapSize.x - p.x), min(p.y, u_mapSize.y - p.y));
         float edgeMoss = smoothstep(3.8, 0.0, edgeDist) * smoothstep(0.42, 0.78, macro * 0.6 + med * 0.4);
         colDirt = mix(vec3(0.205, 0.140, 0.118), vec3(0.325, 0.232, 0.192), macro * 0.64 + med * 0.36);
@@ -891,13 +894,13 @@
       }
       if (wM > 0.005) {
         mudWet = smoothstep(0.30, 0.74, tgNoise(p * 1.35 + vec2(9.1, 3.3)));
-        float mudGrit = smoothstep(0.76, 0.92, fine);
-        colMud = mix(vec3(0.056, 0.050, 0.049), vec3(0.104, 0.090, 0.085), med * 0.7 + fine * 0.3) * mix(1.0, 0.78, mudWet);
-        colMud = mix(colMud, vec3(0.165, 0.135, 0.115), mudGrit * 0.26);
+        float mudGrit = smoothstep(0.76, 0.92, fine) * aaFine;
+        colMud = mix(vec3(0.018, 0.016, 0.014), vec3(0.046, 0.040, 0.036), med * 0.7 + fine * 0.3) * mix(1.0, 0.62, mudWet);
+        colMud = mix(colMud, vec3(0.072, 0.060, 0.052), mudGrit * 0.22);
       }
       if (wS > 0.005) {
         dune = 0.5 + 0.5 * sin(p.x * 6.8 + p.y * 4.2 + macro * 3.1);
-        float sMulch = smoothstep(0.76, 0.91, fine);
+        float sMulch = smoothstep(0.76, 0.91, fine) * aaFine;
         colSand = mix(vec3(0.54, 0.48, 0.41), vec3(0.72, 0.65, 0.57), dune * 0.52 + macro * 0.48) * (0.94 + 0.12 * fine);
         colSand = mix(colSand, vec3(0.42, 0.36, 0.30), sMulch * 0.18);
       }
@@ -908,8 +911,8 @@
       }
 
       albedo = colDirt * wG + colMud * wM + colSand * wS + colSlate * wL;
-      rough = wG * 0.88 + wM * mix(0.92, 0.78, mudWet) + wS * 0.82 + wL * 0.60;
-      specBoost = wG * 0.025 + wM * mix(0.020, 0.042, mudWet) + wS * 0.04 + wL * 0.08;
+      rough = wG * 0.88 + wM * mix(0.76, 0.28, mudWet) + wS * 0.82 + wL * 0.60;
+      specBoost = wG * 0.025 + wM * mix(0.04, 0.22, mudWet) + wS * 0.04 + wL * 0.08;
 
       // Soft damp shoreline bank rim using cheap direct mask taps (0 noise)
       float nearW = max(waterW, 0.25 * (
@@ -917,21 +920,21 @@
         sampleMaskRaw(p + vec2(0.0, 0.18)).a + sampleMaskRaw(p - vec2(0.0, 0.18)).a
       ));
       float wetBank = smoothstep(0.02, 0.48, nearW);
-      albedo *= mix(1.0, 0.76, wetBank);
-      rough = mix(rough, 0.78, wetBank);
-      specBoost = mix(specBoost, 0.036, wetBank);
+      albedo *= mix(1.0, 0.72, wetBank);
+      rough = mix(rough, 0.44, wetBank);
+      specBoost = mix(specBoost, 0.14, wetBank);
 
-      // Fast bumped normal: beveled biome borders from 2 direct mask taps + micro-relief from screen-space derivatives (0 extra noise!)
+      // Fast bumped normal: beveled biome borders from 2 direct mask taps + band-limited micro-relief (zero sub-pixel shimmer!)
       float eps = 0.055;
       float hC = pbrMaskHeight(m0);
       float hR = pbrMaskHeight(sampleMaskRaw(p + vec2(eps, 0.0)));
       float hU = pbrMaskHeight(sampleMaskRaw(p + vec2(0.0, eps)));
-      float microH = (wG * fine * 0.15 + wM * med * 0.10 + wS * dune * 0.11 + wL * fine * 0.09);
+      float microH = (wG * fine * 0.15 + wM * med * 0.22 + wS * dune * 0.11 + wL * fine * 0.09);
       vec2 dpx = dFdx(p), dpy = dFdy(p);
       float det = dpx.x * dpy.y - dpx.y * dpy.x;
       float dHx = dFdx(microH), dHy = dFdy(microH);
       vec2 microGrad = abs(det) > 1e-6
-        ? clamp(vec2(dpy.y * dHx - dpx.y * dHy, -dpy.x * dHx + dpx.x * dHy) / det * 0.08, vec2(-0.35), vec2(0.35))
+        ? clamp(vec2(dpy.y * dHx - dpx.y * dHy, -dpy.x * dHx + dpx.x * dHy) / det * (0.08 * aaFine), vec2(-0.35), vec2(0.35))
         : vec2(0.0);
       N = normalize(vec3((hC - hR) * 2.1 - microGrad.x, 1.0, (hC - hU) * 2.1 - microGrad.y));
 
@@ -1009,7 +1012,7 @@
       float NoV = max(dot(N, V), 0.05);
       float fres = 0.04 + 0.96 * pow(1.0 - NoV, 5.0);
       float ggx = tgDggx(NoH, max(rough * rough, 0.035));
-      float sandSparkle = m0.g > 0.05 ? (m0.g * smoothstep(0.86, 0.97, tgNoise(p * 62.0)) * pow(NoH, 32.0) * 0.42) : 0.0;
+      float sandSparkle = m0.g > 0.05 ? (m0.g * smoothstep(0.86, 0.97, tgNoise(p * 62.0)) * pow(NoH, 32.0) * 0.42 * aaSpark) : 0.0;
       lit += u_keyColor * (ggx * specBoost * 0.045 * NoL + sandSparkle) * sh;
       lit += u_skyColor * fres * specBoost * 0.12 * u_lightMix.x;
     }

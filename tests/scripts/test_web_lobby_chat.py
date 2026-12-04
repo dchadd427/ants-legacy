@@ -112,7 +112,8 @@ class ThePage(unittest.TestCase):
         self.assertRegex(self.page, r"var chat = Chat\.mount\(\{ doc: document, host: \$\('chat'\), colors: COLORS, say: function \(text\) \{ return !!client && client\.say\(text\); \}, toast: function \(text\) \{ if \(!\(Home && Home\.roomChatNews\(text\)\)\) say\(text\); \}, onScreen: function \(\) \{ return Home \? Home\.roomChatSeen\(\) : null; \} \}\);")
         hook = self.page[self.page.index("function hook(c) {"):self.page.index("function makeClient(p)")]
         self.assertIn("chat.attach(c);", hook, "a client of the room, a link that the host's code gave or a probe that was taken, is the box's")
-        self.assertEqual(self.page.count("chat.attach("), 1)
+        self.assertIn("chat.attach(null);", self.page[self.page.index("leave: function ()"):], "leaving a room detaches the box so #chat hides")
+        self.assertEqual(self.page.count("chat.attach("), 2)
 
     def test_a_box_that_breaks_cannot_break_the_lobby(self):
         """the hook runs for every client of the page: a throw in the box's attach must not stop the page from hooking the rest (the cards, the link, START)"""

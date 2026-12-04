@@ -125,8 +125,7 @@
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--bg-overlay);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
   box-shadow: var(--shadow-card);
   pointer-events: none;
   z-index: 6;
@@ -200,8 +199,7 @@
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-overlay);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--bg-surface) 93%, transparent);
   font-size: 11px;
   color: var(--ink-secondary);
   white-space: nowrap;

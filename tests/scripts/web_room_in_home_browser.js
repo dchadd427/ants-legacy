@@ -369,7 +369,7 @@ async function main() {
         check('the room, ' + at + ': the dock lies under the room and is as wide as the room and the players together', m.dock && m.dock.t >= m.lobby.b - 1, JSON.stringify({ d: m.dock, l: m.lobby }));
         // the chat box has the two tabs; a line of the room is a dot on the Room tab, the line of Home's chat shows in its own tab
         const tabs = await hostPage.eval('[].map.call(document.querySelectorAll(".rc-tab"), function (e) { return e.textContent; })');
-        check('the room, ' + at + ': the chat box has two tabs, Ants & Uncles and Room', JSON.stringify(tabs) === JSON.stringify(['Ants & Uncles', 'Room']), JSON.stringify(tabs));
+        check('the room, ' + at + ': the chat box has two tabs, Ants & Uncles and Room Chat', JSON.stringify(tabs) === JSON.stringify(['Ants & Uncles', 'Room Chat']), JSON.stringify(tabs));
         await hostPage.shot('room_' + at + '_host');
         await guestPage.shot('room_' + at + '_guest');
         // The Rules sheet (docs/private/PLAY_IN_BROWSER_HOME.md "Your room"): a card over the page that holds who can join and Fog of War. The host's controls work; a guest reads them.

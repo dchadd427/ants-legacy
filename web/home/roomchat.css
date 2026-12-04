@@ -3,7 +3,7 @@
 .rc-tabs { display: flex; align-items: stretch; align-self: stretch; gap: 18px; flex: 0 1 auto; min-width: 0; }
 .rc-tabs[hidden], .rc-note[hidden], .rc-body[hidden], .rc-dot[hidden] { display: none; }
 .gc[data-rc="global"] .gc-title, .gc[data-rc="room"] .gc-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }       /* (the tabs name the two chats: the heading stays for a screen reader) */
-.rc-tab { position: relative; min-height: 36px; padding: 2px 2px 0; font-size: 15px; letter-spacing: .01em; color: #a8cfc0; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; box-shadow: none; text-shadow: none; }       /* (plain text tabs with a gold line under the chosen one) */
+.rc-tab { position: relative; min-height: 36px; padding: 2px 2px 0; font-size: 15px; letter-spacing: .01em; white-space: nowrap; color: #a8cfc0; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; box-shadow: none; text-shadow: none; }       /* (plain text tabs with a gold line under the chosen one) */
 .rc-tab::before { content: ""; position: absolute; left: -8px; right: -8px; top: -4px; bottom: -4px; }       /* (the press area is 44 px high though the drawn tab is lower) */
 .rc-tab:hover { color: var(--cream); background: none; }
 .rc-tab:active:not([disabled]) { transform: none; box-shadow: none; }
@@ -28,5 +28,6 @@
     .rc-tab { min-height: 44px; font-size: 16px; }
     .gc[data-rc="room"] .rc-note { display: block; flex: 1 1 100%; order: 3; margin: 0; text-align: left; }
 }
+@media (max-width: 359px) { .rc-tabs { gap: 12px; } .rc-tab { font-size: 14px; } }
 @media (max-height: 500px) { .gc[data-rc="global"] .gc-head, .gc[data-rc="room"] .gc-head { display: flex; } .rc-tab { min-height: 44px; } }       /* (a phone held sideways: chat.css leaves the heading out; with a room the tabs are the way between the two chats) */
 @media (forced-colors: active) { .rc-tab[aria-selected="true"] { outline: 2px solid Highlight; } .rc-dot { background: Highlight; } }

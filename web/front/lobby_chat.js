@@ -323,6 +323,7 @@
         }
 
         function attach(c) {
+            if (!c) { current = null; setHint(''); clear(); return; }
             if (current !== c) {
                 if (!current || current.code !== c.code) clear();
                 current = c;

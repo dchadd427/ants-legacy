@@ -26,13 +26,25 @@ Work that is not released yet is written in the same template under a heading th
 `tools/release.py X.Y.Z "title"` turns that heading into "## vX.Y.Z - date - title" and refuses when there is no "## Next" or it is empty.
 -->
 
-## v0.24.3 - 2026-12-03 - 3D model downloads and matte ant finish
+## v0.24.4 - 2026-12-03 - Room Chat default and split handle restored
 
 **For players:**
-- The 3D showcase pages now offer single-model `.glb` downloads and `.zip` bundles of the ant and map item models.
-- The 3D ant models now use an organic matte-satin finish for chitin and gear materials.
+- Joining a room now opens the Room Chat tab by default and hides the tab cleanly when you leave.
+
+**Fixes:**
+- Restored the side-by-side drag handle between the room and chat panels on desktop.
 
 **For operators:**
+- Fixed macOS `package_game` license discovery for custom `$HOME/sdl2` prefixes.
+- Internal `/test_3d/` Map Demo performance, pond bank, mud, sky, and leg gait updates.
+
+**Details:** [commits](https://github.com/dchadd427/ants-server/compare/2e224d19...e39625f4)
+
+## v0.24.3 - 2026-12-03 - 3D model downloads and matte ant finish
+
+**For operators:**
+- The 3D showcase pages now offer single-model `.glb` downloads and `.zip` bundles of the ant and map item models.
+- The 3D ant models now use an organic matte-satin finish for chitin and gear materials.
 - Sped up the self-hosted `ants-ci` test workflow with 12-core utilization, finer mutant sharding, and updated suite weights.
 
 **Details:** [commits](https://github.com/dchadd427/ants-server/compare/b4dfd0be...22a82fd2)

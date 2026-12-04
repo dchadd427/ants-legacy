@@ -5,8 +5,7 @@
   const mat4Identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   const mat4Translate = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
 
-  function mat4Multiply(a, b) {
-    const out = new Float32Array(16);
+  function mat4MultiplyInto(a, b, out) {
     for (let c = 0; c < 4; c++) {
       const o = c * 4, b0 = b[o], b1 = b[o + 1], b2 = b[o + 2], b3 = b[o + 3];
       out[o] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
@@ -15,6 +14,10 @@
       out[o + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
     }
     return out;
+  }
+
+  function mat4Multiply(a, b) {
+    return mat4MultiplyInto(a, b, new Float32Array(16));
   }
 
   function mat4FromTRS(t, q, s) {
@@ -53,18 +56,24 @@
   const mat3DetFromMat4 = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
   const transformPoint = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
 
-  function mat3NormalFromMat4(m) {
+  function mat3NormalFromMat4Into(m, out) {
     const a00 = m[0], a01 = m[1], a02 = m[2], a10 = m[4], a11 = m[5], a12 = m[6], a20 = m[8], a21 = m[9], a22 = m[10];
     const b01 = a11 * a22 - a12 * a21, b11 = a12 * a20 - a10 * a22, b21 = a10 * a21 - a11 * a20;
     const det = a00 * b01 + a01 * b11 + a02 * b21;
-    if (Math.abs(det) < 1e-8) return new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    if (Math.abs(det) < 1e-8) {
+      out[0] = 1; out[1] = 0; out[2] = 0; out[3] = 0; out[4] = 1; out[5] = 0; out[6] = 0; out[7] = 0; out[8] = 1;
+      return out;
+    }
     const inv = 1 / det;
     // Column-major inverse-transpose (cofactor / det) so WebGL uniformMatrix3fv(..., false, ...) receives (M^-1)^T.
-    return new Float32Array([
-      b01 * inv, b11 * inv, b21 * inv,
-      (a21 * a02 - a22 * a01) * inv, (a22 * a00 - a20 * a02) * inv, (a20 * a01 - a21 * a00) * inv,
-      (a01 * a12 - a02 * a11) * inv, (a02 * a10 - a00 * a12) * inv, (a00 * a11 - a01 * a10) * inv,
-    ]);
+    out[0] = b01 * inv; out[1] = b11 * inv; out[2] = b21 * inv;
+    out[3] = (a21 * a02 - a22 * a01) * inv; out[4] = (a22 * a00 - a20 * a02) * inv; out[5] = (a20 * a01 - a21 * a00) * inv;
+    out[6] = (a01 * a12 - a02 * a11) * inv; out[7] = (a02 * a10 - a00 * a12) * inv; out[8] = (a00 * a11 - a01 * a10) * inv;
+    return out;
+  }
+
+  function mat3NormalFromMat4(m) {
+    return mat3NormalFromMat4Into(m, new Float32Array(9));
   }
 
   function quatSlerp(a, b, t) {
@@ -545,8 +554,8 @@
   }
 
   window.__antGltf = {
-    clamp, mat4Identity, mat4Translate, mat4Multiply, mat4FromTRS, mat4LookAt, mat4Perspective, mat4Ortho,
-    mat3DetFromMat4, mat3NormalFromMat4, transformPoint, quatSlerp, quatMul, quatAngle, sampleChannel,
+    clamp, mat4Identity, mat4Translate, mat4Multiply, mat4MultiplyInto, mat4FromTRS, mat4LookAt, mat4Perspective, mat4Ortho,
+    mat3DetFromMat4, mat3NormalFromMat4, mat3NormalFromMat4Into, transformPoint, quatSlerp, quatMul, quatAngle, sampleChannel,
     uploadBuffer, createFallbackTextures, parseGlb, extractRestWorldVerts,
   };
 })();
