@@ -203,7 +203,7 @@ RUN python3 tools/make_ai_skills.py --build ai_site && test -s ai_site/ai/skills
 # =============================================================================
 # Kept in its own small stage so Emscripten's warm and builder stages stay untouched.
 # Pinned by tag and digest (same Debian base as Dockerfile.server; Dependabot updates it weekly).
-FROM debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS ant-models-env
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ant-models-env
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends python3 python3-numpy python3-pil && \
