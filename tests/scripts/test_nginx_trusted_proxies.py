@@ -58,7 +58,7 @@ OUTSIDE = ["0.0.0.0", "1.1.1.1", "8.8.8.8", "9.255.255.255", "11.0.0.0", "100.64
 PRIVATE = ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7")
 
 
-WEB_PORTS = (("docker-compose.stack.yml", "ANTS_PORT", "19980"), ("docker-compose.yml", "ANTS_PORT", "19980"))
+WEB_PORTS = (("docker-compose.stack.yml", "ANTS_PORT", "19981"), ("docker-compose.yml", "ANTS_PORT", "19981"))
 
 
 def server_section():
