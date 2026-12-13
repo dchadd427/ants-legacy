@@ -585,6 +585,7 @@ void Application::run_frame_with_delta(float delta_time) {
 
     handle_events();
     update_game_menu_panel();
+    update_mouse_grab();
 
     enforce_zoom_limits();                      // the camera's zoom is one that is allowed and drawn (never below the map's limit; no offscreen target: 1)
 

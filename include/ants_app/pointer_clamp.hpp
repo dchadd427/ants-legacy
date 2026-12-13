@@ -77,8 +77,8 @@ inline bool pointer_gone_after(const SDL_Event& e, bool outside_window) {
 /// grabs again when it returns (SDL_UpdateWindowGrab). So the request follows fullscreen alone, and the caller compares it with SDL's request flag, not with
 /// the grab SDL holds: that one is "no" while another window has the focus, so a request compared with it would stay standing when the window leaves
 /// fullscreen in the background, and SDL would grab a plain window when the focus came back.
-inline bool wants_mouse_grab(bool sdl_fullscreen, bool os_fullscreen, bool headless) {
-    return !headless && (sdl_fullscreen || os_fullscreen);
+inline bool wants_mouse_grab(bool sdl_fullscreen, bool os_fullscreen, bool headless, bool active_match = false) {
+    return !headless && (sdl_fullscreen || os_fullscreen || active_match);
 }
 
 /// The Dock and the menu bar of macOS stay away from a fullscreen game (reported: they came up whenever the pointer touched the bottom or the top edge of the screen).
