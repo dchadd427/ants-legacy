@@ -1,4 +1,4 @@
-# The whole site in one stack: the web game (ants-beta-legacy) and the dedicated game server (ants-server-legacy). The values below are set
+# The whole site in one stack: the web game (ants-legacy) and the dedicated game server (ants-server-legacy). The values below are set
 # in the stack's "Environment variables" (they are NOT part of the repository):
 #
 #   ANTS_SERVER_SECRET=<a long random secret>       the bearer secret of the control interface (optional: without it the server makes one the first time it
@@ -89,14 +89,14 @@
 # interface (the lobby's backend calls it) are published on the host's loopback address only.
 # The replay port (the site's nginx passes /replays to it over the network below) is not published on the host at all. The services on the network below trust each other, so put only containers you trust on it (the stack's services and the proxy). The chat hub (port 4040, not published) is on it too: the site's nginx passes /hub/ws to it.
 services:
-  ants-beta-legacy:
+  ants-legacy:
     build:
       context: .
       dockerfile: Dockerfile
       args:
         # optional: which build this is (page footer, --version); without it the image takes the commit from the clone's .git files, else the build time
         ANTS_BUILD_ID: ${ANTS_BUILD_ID:-}
-    container_name: ants-beta-legacy
+    container_name: ants-legacy
     restart: unless-stopped
     # A list of reverse proxies of your own (ANTS_TRUSTED_PROXIES_FILE, see the header), or nothing: /dev/null is an empty file, which changes nothing (the web image's list is used). The path must name an existing FILE:
     # for a path that does not exist Docker makes a directory there and nginx stops with "Is a directory". The image's list names a reverse proxy at a private address, so that the limits per address (map sends,
