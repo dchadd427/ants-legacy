@@ -51,8 +51,8 @@ services:
       - ants-server-results:/results
     ports:
       # (no port for the TCP game port 4001: it is not encrypted; a LAN or development server adds a line `- "4001:4001"` in a file of its own. The browser page and the desktop game use the proxy's /ws)
-      - "127.0.0.1:${ANTS_SERVER_WS_PORT:-4102}:4002"
-      - "127.0.0.1:${ANTS_SERVER_CTL_PORT:-4110}:4010"
+      - "127.0.0.1:${ANTS_SERVER_WS_PORT:-4202}:4002"
+      - "127.0.0.1:${ANTS_SERVER_CTL_PORT:-4210}:4010"
     # the site's nginx (docker-compose.yml) reaches the WebSocket port by this name on the shared network
     networks:
       - proxy-network

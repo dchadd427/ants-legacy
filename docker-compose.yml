@@ -14,7 +14,7 @@ services:
       - ${ANTS_TRUSTED_PROXIES_FILE:-/dev/null}:/etc/nginx/ants-trusted-proxies.d/own.conf:ro
     # ANTS_WEB_BIND_PREFIX (an address of this machine and a colon, such as 127.0.0.1:) goes in front of the host port to publish the page on that address only; empty: published as before
     ports:
-      - "${ANTS_WEB_BIND_PREFIX:-}${ANTS_PORT:-19981}:80"
+      - "${ANTS_WEB_BIND_PREFIX:-}${ANTS_PORT:-19988}:80"
     networks:
       - proxy-network
 
