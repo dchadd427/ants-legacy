@@ -8,18 +8,18 @@
 #
 # Only the TCP game port is open to other machines. The WebSocket port (a reverse proxy that ends TLS passes browsers to it) and the control interface
 # (the lobby's backend calls it) are published on the host's loopback address only; a proxy or backend on another machine reaches them through a tunnel.
-# The service also joins the network of the site's container (docker-compose.yml): its nginx passes /ws to "ants-server:4002". The services on that
+# The service also joins the network of the site's container (docker-compose.yml): its nginx passes /ws to "ants-server-legacy:4002". The services on that
 # network trust each other: put only containers you trust on it.
 services:
-  ants-server:
+  ants-server-legacy:
     build:
       context: .
       dockerfile: Dockerfile.server
       args:
         # optional: which build this is (page footer, --version); without it the image takes the commit from the clone's .git files, else the build time
         ANTS_BUILD_ID: ${ANTS_BUILD_ID:-}
-    image: ants-server
-    container_name: ants-server
+    image: ants-server-legacy
+    container_name: ants-server-legacy
     restart: unless-stopped
     # A stop gives the server this long before docker kills it: on SIGTERM it makes the restart records of its running rooms durable (one fsync a room, a few milliseconds) and exits;
     # the records stay in /results/restart of the volume below and the server that starts again brings the matches back (docs/private/NETWORK_PORT_SERVER.md "Restart records"; only rooms that hold

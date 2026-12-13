@@ -188,7 +188,7 @@ class TheWorkflows(unittest.TestCase):
         for workflow in WORKFLOWS:
             self.assertNotIn("matrix:", workflow.code())
             self.assertNotRegex(workflow.code(), r"(?m)^    needs:")
-        self.assertEqual(sorted(os.listdir(os.path.join(REPO, ".github", "workflows"))), ["ci.yml", "quick.yml"])
+        self.assertEqual(sorted(os.listdir(os.path.join(REPO, ".github", "workflows"))), ["ci.yml", "quick.yml", "release-packages.yml"])
 
     def test_every_job_runs_on_the_maintainers_runner_and_on_nothing_else(self):
         for workflow in WORKFLOWS:

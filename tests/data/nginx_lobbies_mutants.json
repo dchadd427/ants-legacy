@@ -68,13 +68,13 @@
    "id": "upstream_literal_name",
    "file": "docker/nginx.conf",
    "old": "        proxy_pass http://$ants_replays/lobbies;\n",
-   "new": "        proxy_pass http://ants-server:4020/lobbies;\n"
+   "new": "        proxy_pass http://ants-server-legacy:4020/lobbies;\n"
   },
   {
    "id": "upstream_other_port",
    "file": "docker/nginx.conf",
-   "old": "        set $ants_replays ants-server:4020;\n        proxy_pass http://$ants_replays/lobbies;\n",
-   "new": "        set $ants_replays ants-server:4002;\n        proxy_pass http://$ants_replays/lobbies;\n"
+   "old": "        set $ants_replays ants-server-legacy:4020;\n        proxy_pass http://$ants_replays/lobbies;\n",
+   "new": "        set $ants_replays ants-server-legacy:4002;\n        proxy_pass http://$ants_replays/lobbies;\n"
   },
   {
    "id": "resolver_removed",

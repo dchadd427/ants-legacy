@@ -56,7 +56,7 @@ class TheText(unittest.TestCase):
 
     def test_the_name_is_resolved_per_request_so_the_site_starts_without_the_hub(self):
         self.assertIn("resolver 127.0.0.11", HUB)
-        self.assertRegex(HUB, r"set \$ants_hub ants-hub:4040;")
+        self.assertRegex(HUB, r"set \$ants_hub ants-hub-legacy:4040;")
         self.assertIn("proxy_pass http://$ants_hub;", HUB)
         self.assertIn("error_page 502 504 = @hub_off;", HUB)
         self.assertIn('return 503 \'{"error":"hub_off"', OFF)
@@ -67,7 +67,7 @@ class TheText(unittest.TestCase):
         self.assertIn("EXPOSE 4040", read("Dockerfile.hub"))
         self.assertIn("ANTS_HUB_PORT=4040", read("Dockerfile.hub"))
         for stack in ("docker-compose.stack.yml",):
-            self.assertRegex(read(stack), r"(?m)^  ants-hub:\s*$", stack)
+            self.assertRegex(read(stack), r"(?m)^  ants-hub-legacy:\s*$", stack)
 
     def test_it_is_an_upgrade_that_lives_as_long_as_the_hubs_pings_do(self):
         for line in ("proxy_http_version 1.1;", "proxy_set_header Upgrade $http_upgrade;", 'proxy_set_header Connection "upgrade";', "proxy_buffering off;"):
@@ -176,7 +176,7 @@ class TheBlockRuns(unittest.TestCase):
         port = free_port()
         zones = "\n  ".join(re.findall(r"limit_(?:conn|req)_zone \$binary_remote_addr zone=ants_hub_(?:conn|req):[^;]+;", HEAD) + ["map $http_cookie $hub_cookie_session {%s}" % stats.block_of(HEAD, "map $http_cookie $hub_cookie_session ")])
         assert zones.count("limit_") == 2, zones
-        block = HUB.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "").replace("set $ants_hub ants-hub:4040;", "set $ants_hub 127.0.0.1:%d;" % hub_port)
+        block = HUB.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "").replace("set $ants_hub ants-hub-legacy:4040;", "set $ants_hub 127.0.0.1:%d;" % hub_port)
         for directive in drop:
             assert directive in block, directive
             block = block.replace(directive, "")

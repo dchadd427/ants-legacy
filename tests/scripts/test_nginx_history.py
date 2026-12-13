@@ -344,7 +344,7 @@ class TheMapOfDeathsLocation(unittest.TestCase):
             self.assertNotIn("zone=ants_history_deaths", block)
 
     def test_it_goes_to_the_replay_port_with_nothing_of_the_visitor_but_host_and_connection_and_a_server_without_the_door_is_a_404_with_json(self):
-        self.assertIn("set $ants_replays ants-server:4020;", DEATHS)
+        self.assertIn("set $ants_replays ants-server-legacy:4020;", DEATHS)
         self.assertIn("proxy_pass http://$ants_replays;", DEATHS)
         for line in ("proxy_pass_request_headers off;", 'proxy_set_header Connection "close";', "proxy_set_header Host $host;", "proxy_pass_request_body off;", 'proxy_set_header Content-Length "";', "error_page 502 504 = @replays_off;"):
             self.assertIn(line, DEATHS)

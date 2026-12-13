@@ -239,8 +239,8 @@ class TheStackStartsTheDoor(unittest.TestCase):
         code = "\n".join(l for l in stack.splitlines() if not l.lstrip().startswith("#"))
         self.assertIn('"--counts-port", "${ANTS_COUNTS_PORT:-4032}"', code)
         self.assertNotIn("4032:4032", code)                                                                   # (not published on the host)
-        self.assertIn("ANTS_HUB_COUNTS_URL: ${ANTS_HUB_COUNTS_URL-http://ants-server:4032}", code)            # (the hub's address of the door: the same port)
-        self.assertIn("ants-server:4032", rig_module.RAW)                                                      # (nginx's address of the door: the same port)
+        self.assertIn("ANTS_HUB_COUNTS_URL: ${ANTS_HUB_COUNTS_URL-http://ants-server-legacy:4032}", code)            # (the hub's address of the door: the same port)
+        self.assertIn("ants-server-legacy:4032", rig_module.RAW)                                                      # (nginx's address of the door: the same port)
 
 
 class TheDoorIsDown(unittest.TestCase):

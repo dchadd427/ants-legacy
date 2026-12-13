@@ -102,7 +102,7 @@ class TheText(unittest.TestCase):
         for name in ("hub_cookie", "http_cookie", "http_origin", "http_authorization"):
             self.assertNotIn(name, PIC)
         self.assertIn("resolver 127.0.0.11", PIC)
-        self.assertIn("set $ants_hub ants-hub:4040;", PIC)
+        self.assertIn("set $ants_hub ants-hub-legacy:4040;", PIC)
         self.assertIn("proxy_pass http://$ants_hub;", PIC)
         self.assertIn("proxy_read_timeout 5s;", PIC)
         self.assertIn("proxy_connect_timeout 3s;", PIC)
@@ -159,7 +159,7 @@ def mini_conf(tmp, port, hub_port):
     zone = re.search(r"limit_req_zone \$binary_remote_addr zone=ants_hub_pic:[^;]+;", HEAD).group(0)
     cache = re.search(r"proxy_cache_path /var/cache/nginx/ants_hub_pics [^;]+;", HEAD).group(0).replace("/var/cache/nginx/ants_hub_pics", tmp + "/cache%d" % port)
     headers = "\n    ".join(m.group(0) for m in re.finditer(r"^\s*add_header (?:%s) [^;]+;" % "|".join(SECURITY), SERVER[:SERVER.index("location")], re.M))
-    text = PIC.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "").replace("set $ants_hub ants-hub:4040;", "set $ants_hub 127.0.0.1:%d;" % hub_port)
+    text = PIC.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "").replace("set $ants_hub ants-hub-legacy:4040;", "set $ants_hub 127.0.0.1:%d;" % hub_port)
     off = "location @hub_off {%s}" % stats.block_of(CONF, "location @hub_off ")
     return ("daemon off;\nmaster_process off;\npid %(t)s/n%(p)d.pid;\nerror_log %(t)s/e%(p)d.log error;\nevents { worker_connections 1024; }\nhttp {\n  access_log %(t)s/a%(p)d.log;\n"
             "  client_body_temp_path %(t)s/b%(p)d;\n  proxy_temp_path %(t)s/p%(p)d;\n  %(zone)s\n  %(cache)s\n  server {\n    listen 127.0.0.1:%(p)d;\n    %(headers)s\n"

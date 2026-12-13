@@ -12,11 +12,11 @@ import re
 import sys
 
 SUBSTITUTION = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*:-([^}]*)\}")
-SERVICE = "ants-server"
+SERVICE = "ants-server-legacy"
 
 
 def server_command(compose_text):
-    """The `command: [...]` of the service ants-server as a list of strings, the ${NAME:-default} of every argument replaced by its default."""
+    """The `command: [...]` of the service ants-server-legacy as a list of strings, the ${NAME:-default} of every argument replaced by its default."""
     in_service = False
     for line in compose_text.splitlines():
         if re.match(r"^  " + re.escape(SERVICE) + r":\s*$", line):

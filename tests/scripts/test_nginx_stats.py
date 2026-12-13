@@ -306,7 +306,7 @@ class Rig:
             cls.why = "the docker network could not be made: " + made.stderr.strip()[:200]
             return
         cls.stub = "ants-stats-stub-" + tag
-        ran = subprocess.run(["docker", "run", "-d", "--rm", "--name", cls.stub, "--network", cls.network, "--network-alias", "ants-server", "-v", stub + ":/etc/nginx/conf.d/default.conf:ro",
+        ran = subprocess.run(["docker", "run", "-d", "--rm", "--name", cls.stub, "--network", cls.network, "--network-alias", "ants-server-legacy", "-v", stub + ":/etc/nginx/conf.d/default.conf:ro",
                               "-v", cls.stubdir + ":/srv/stub:ro", IMAGE] + KEEP, capture_output=True, text=True)
         if ran.returncode != 0:
             cls.why = "the stand-in server did not start: " + ran.stderr.strip()[:200]
@@ -847,7 +847,7 @@ class TheRealServerBehindTheFile(unittest.TestCase):
             with open(os.path.join(html, name), "w", encoding="utf-8") as f:
                 f.write(PAGE)
         text = read("docker", "nginx.conf")
-        door = "set $ants_server ants-server:4002;"
+        door = "set $ants_server ants-server-legacy:4002;"
         assert text.count(door) >= 4
         text = text.replace("listen [::]:80;", "").replace("listen 80;", "listen %d;" % cls.port).replace(door, "set $ants_server 127.0.0.1:%d;" % cls.ws_port)
         conf = os.path.join(cls.tmp, "default.conf")

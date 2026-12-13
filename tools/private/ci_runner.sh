@@ -39,7 +39,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 IMAGE="${ANTS_RUNNER_IMAGE:-$(sed -n 's/^FROM[[:space:]]\{1,\}\([^[:space:]]\{1,\}\).*/\1/p' "$here/runner/Dockerfile" 2>/dev/null | head -n 1 || true)}"
-REPO_URL="${ANTS_RUNNER_REPO:-https://github.com/dchadd427/ants-server}"
+REPO_URL="${ANTS_RUNNER_REPO:-https://github.com/dchadd427/ants-legacy}"
 PLATFORM="${ANTS_RUNNER_PLATFORM:-}"
 CACHE_CAP="${ANTS_RUNNER_CACHE_CAP:-20gb}"
 PREFIX="ants-ci-runner"

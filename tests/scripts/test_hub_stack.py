@@ -128,14 +128,14 @@ class TheServices(unittest.TestCase):
 
     def test_it_is_hardened_like_the_game_server_and_smaller(self):
         for name, text in self.files.items():
-            hub = service(text, "ants-hub")
+            hub = service(text, "ants-hub-legacy")
             for line in ("read_only: true", "cap_drop: [ALL]", 'security_opt: ["no-new-privileges:true"]', "pids_limit: 32", "mem_limit: 256m", "dockerfile: Dockerfile.hub", "restart: unless-stopped"):
                 self.assertIn(line, hub, "%s: %s" % (name, line))
             self.assertRegex(hub, r"tmpfs:\s*\n\s+- /tmp\b")
 
     def test_it_publishes_no_port_and_has_no_build_argument_but_the_month_of_the_country_list(self):
         for name, text in self.files.items():
-            hub = service(text, "ants-hub")
+            hub = service(text, "ants-hub-legacy")
             self.assertNotIn("ports:", hub, name)
             self.assertEqual(hub.count("args:"), 1, name)
             self.assertEqual([l.strip() for l in code(hub[hub.index("args:"):hub.index("container_name:")]).splitlines()[1:] if l.strip()], ["GEO_MONTH: ${ANTS_GEO_MONTH:-}"], name)          # (docs/ANALYTICS.md: the month of the visit counter's list)
@@ -144,22 +144,22 @@ class TheServices(unittest.TestCase):
 
     def test_its_log_is_kept_small_in_the_stack(self):
         for name, text in self.files.items():
-            hub = service(text, "ants-hub")
+            hub = service(text, "ants-hub-legacy")
             self.assertRegex(hub, r"logging:\s*\n\s+driver: json-file\s*\n\s+options:\s*\n\s+max-size: \"\d+m\"\s*\n\s+max-file: \"\d+\"", name)
-            self.assertNotIn("logging:", service(text, "ants-server"), name)          # (the other services are as they were)
+            self.assertNotIn("logging:", service(text, "ants-server-legacy"), name)          # (the other services are as they were)
 
     def test_its_volume_and_network_are_its_own(self):
-        stack_hub = service(self.files["stack"], "ants-hub")
+        stack_hub = service(self.files["stack"], "ants-hub-legacy")
         self.assertIn("- ants-hub-data:/data", stack_hub)
         self.assertIn("- proxy-network", stack_hub)
         self.assertIn("- img-network", stack_hub)
         self.assertIn("- ants-hub-images:/images", stack_hub)
-        self.assertIn("container_name: ants-hub\n", stack_hub + "\n")
+        self.assertIn("container_name: ants-hub-legacy\n", stack_hub + "\n")
         self.assertIn("ants-hub-data", top_level_keys(self.files["stack"], "volumes"))
 
     def test_the_settings_it_is_given(self):
         for name, text in self.files.items():
-            hub = service(text, "ants-hub")
+            hub = service(text, "ants-hub-legacy")
             self.assertEqual(sorted(re.findall(r"(?m)^      (ANTS_[A-Z_]+):", hub)), ["ANTS_ADMIN_GATE_SECRET", "ANTS_HUB_ADMIN_GATE_SECRET", "ANTS_HUB_AI_KEYS", "ANTS_HUB_ANALYTICS", "ANTS_HUB_COUNTS_URL", "ANTS_HUB_DISCORD_BOT_TOKEN", "ANTS_HUB_DISCORD_CLIENT_ID", "ANTS_HUB_DISCORD_CLIENT_SECRET",
                                                                                      "ANTS_HUB_DISCORD_GUILD", "ANTS_HUB_GAME_ADMIN_URL", "ANTS_HUB_IMAGE_CONVERTER_URL", "ANTS_HUB_IMAGE_DIR", "ANTS_HUB_MIN_ACCOUNT_DAYS", "ANTS_HUB_OWNER", "ANTS_HUB_PUBLIC_URL",
                                                                                      "ANTS_HUB_ROLE_ADMIN", "ANTS_HUB_ROLE_IMAGES", "ANTS_HUB_ROLE_MOD", "ANTS_HUB_ROLE_RECHECK_SECONDS"], name)
@@ -167,14 +167,14 @@ class TheServices(unittest.TestCase):
                 self.assertIn("%s: ${%s:-}\n" % (secret, secret), hub + "\n", name)                  # (the bot's token, the server and the roles: from the stack's environment only, no value in the file)
             self.assertIn("ANTS_HUB_ROLE_RECHECK_SECONDS: ${ANTS_HUB_ROLE_RECHECK_SECONDS:-180}\n", hub + "\n", name)
             self.assertNotIn("ANTS_HUB_MODS", hub, name)
-            for other in ("ants-server", "ants-beta"):                                              # (the roles' settings are the hub's alone)
+            for other in ("ants-server-legacy", "ants-beta-legacy"):                                              # (the roles' settings are the hub's alone)
                 if re.search(r"(?m)^  %s:" % other, text):
                     self.assertNotRegex(service(text, other), r"ANTS_HUB_(?:DISCORD|ROLE|OWNER)", "%s: %s" % (name, other))
             self.assertIn("ANTS_HUB_DISCORD_CLIENT_ID: ${ANTS_HUB_DISCORD_CLIENT_ID:-}\n", hub + "\n", name)           # (from the stack's environment, and nothing in the file: no default, no value)
             self.assertIn("ANTS_HUB_DISCORD_CLIENT_SECRET: ${ANTS_HUB_DISCORD_CLIENT_SECRET:-}\n", hub + "\n", name)
             self.assertIn("ANTS_HUB_MIN_ACCOUNT_DAYS: ${ANTS_HUB_MIN_ACCOUNT_DAYS:-7}\n", hub + "\n", name)
             self.assertNotIn("ANTS_HUB_TEST", hub, name)
-        self.assertIn("ANTS_HUB_PUBLIC_URL: ${ANTS_HUB_PUBLIC_URL:-https://beta.playants.org}", service(self.files["stack"], "ants-hub"))
+        self.assertIn("ANTS_HUB_PUBLIC_URL: ${ANTS_HUB_PUBLIC_URL:-https://beta.playants.org}", service(self.files["stack"], "ants-hub-legacy"))
 
     def test_the_test_login_and_the_secrets_are_in_no_deployment(self):
         for path in ("docker-compose.stack.yml", "docker-compose.yml", "docker-compose.server.yml", "Dockerfile", "Dockerfile.server", "Dockerfile.hub",
@@ -191,19 +191,19 @@ class TheServices(unittest.TestCase):
 
     def test_the_stack_has_these_services_and_none_is_behind_a_profile(self):
         text = self.files["stack"]
-        self.assertEqual(top_level_keys(text, "services"), ["ants-beta", "ants-server", "ants-hub", "ants-img"])
-        for name in ("ants-beta", "ants-server", "ants-hub", "ants-img"):
+        self.assertEqual(top_level_keys(text, "services"), ["ants-beta-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy"])
+        for name in ("ants-beta-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy"):
             self.assertNotIn("profiles:", code(service(text, name)), name)
         for dockerfile in ("Dockerfile", "Dockerfile.server", "Dockerfile.hub"):
             self.assertIn("dockerfile: %s\n" % dockerfile, text)
         for line in ("read_only: true", "cap_drop: [ALL]", 'security_opt: ["no-new-privileges:true"]', "pids_limit: 64"):
-            self.assertIn(line, service(text, "ants-server"))
+            self.assertIn(line, service(text, "ants-server-legacy"))
         ports = [int(m.group(1) or m.group(2)) for m in re.finditer(r'(?m)^\s+- "(?:\$\{ANTS_WEB_BIND_PREFIX:-\})?(?:127\.0\.0\.1:)?(?:\$\{[A-Z_]+:-(\d+)\}|(\d+)):\d+"\s*$', code(text))]
         self.assertEqual(sorted(ports), [4002, 4010, 19980])             # (the site's page, and the server's WebSocket port and control port on the loopback address: the TCP game port 4001 is not encrypted and is published by no stack file)
 
     def test_the_game_servers_service_is_not_changed_by_the_hub(self):
         for name, text in self.files.items():
-            server = service(text, "ants-server")
+            server = service(text, "ants-server-legacy")
             self.assertNotIn("HUB", server, name)
             self.assertIn("pids_limit: 64", server, name)
 
@@ -213,7 +213,7 @@ class TheServices(unittest.TestCase):
             done = subprocess.run(["docker", "compose", "-f", path, "config", "--format", "json"], capture_output=True, text=True)
             if done.returncode != 0:
                 self.skipTest("docker compose is not available: " + done.stderr[:200])
-            logging = json.loads(done.stdout)["services"]["ants-hub"]["logging"]
+            logging = json.loads(done.stdout)["services"]["ants-hub-legacy"]["logging"]
             self.assertEqual(logging["driver"], "json-file")
             self.assertEqual(logging["options"], {"max-size": "10m", "max-file": "3"})
 
@@ -228,10 +228,10 @@ class TheServices(unittest.TestCase):
             if done.returncode != 0:
                 self.skipTest("docker compose is not available: " + done.stderr[:200])
             services = json.loads(done.stdout)["services"]
-            self.assertEqual(services["ants-hub"]["environment"]["ANTS_ADMIN_GATE_SECRET"], key, label)
-            self.assertEqual(services["ants-server"]["environment"]["ANTS_ADMIN_GATE_SECRET"], key, label)
-            self.assertEqual(services["ants-hub"]["environment"]["ANTS_HUB_ADMIN_GATE_SECRET"], extra.get("ANTS_HUB_ADMIN_GATE_SECRET", ""), label)
-            self.assertNotIn("ANTS_HUB_ADMIN_GATE_SECRET", services["ants-server"]["environment"], label)
+            self.assertEqual(services["ants-hub-legacy"]["environment"]["ANTS_ADMIN_GATE_SECRET"], key, label)
+            self.assertEqual(services["ants-server-legacy"]["environment"]["ANTS_ADMIN_GATE_SECRET"], key, label)
+            self.assertEqual(services["ants-hub-legacy"]["environment"]["ANTS_HUB_ADMIN_GATE_SECRET"], extra.get("ANTS_HUB_ADMIN_GATE_SECRET", ""), label)
+            self.assertNotIn("ANTS_HUB_ADMIN_GATE_SECRET", services["ants-server-legacy"]["environment"], label)
 
     @unittest.skipUnless(shutil.which("docker"), "docker is needed")
     def test_compose_renders_the_hub_with_no_published_port(self):
@@ -239,7 +239,7 @@ class TheServices(unittest.TestCase):
             done = subprocess.run(["docker", "compose", "-f", path, "config", "--format", "json"], capture_output=True, text=True)
             if done.returncode != 0:
                 self.skipTest("docker compose is not available: " + done.stderr[:200])
-            hub = json.loads(done.stdout)["services"]["ants-hub"]
+            hub = json.loads(done.stdout)["services"]["ants-hub-legacy"]
             self.assertNotIn("ports", hub)
             self.assertTrue(hub["read_only"])
             self.assertEqual(hub["cap_drop"], ["ALL"])
@@ -256,7 +256,7 @@ class TheConverterService(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.text = read(STACK)
-        cls.img = service(cls.text, "ants-img")
+        cls.img = service(cls.text, "ants-img-legacy")
 
     def test_it_is_hardened_and_small(self):
         for line in ("read_only: true", "cap_drop: [ALL]", 'security_opt: ["no-new-privileges:true"]', "pids_limit: 16", "mem_limit: 768m", "cpus: 1", "dockerfile: Dockerfile.img", "restart: unless-stopped"):
@@ -273,18 +273,18 @@ class TheConverterService(unittest.TestCase):
         self.assertIn("img-network", top_level_keys(self.text, "networks"))
         block = self.text[self.text.index("  img-network:"):]
         self.assertRegex(block, r"^  img-network:\s*\n    internal: true", "a network with no way out")
-        members = [name for name in ("ants-beta", "ants-server", "ants-hub", "ants-img") if "img-network" in service(self.text, name)]
-        self.assertEqual(members, ["ants-hub", "ants-img"])
+        members = [name for name in ("ants-beta-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy") if "img-network" in service(self.text, name)]
+        self.assertEqual(members, ["ants-hub-legacy", "ants-img-legacy"])
 
     def test_the_site_reads_the_images_and_the_hub_writes_them_and_nothing_else_has_them(self):
-        self.assertIn("- ants-hub-images:/srv/hub-img:ro", service(self.text, "ants-beta"))
-        self.assertIn("- ants-hub-images:/images\n", service(self.text, "ants-hub") + "\n")
-        for name in ("ants-server", "ants-img"):
+        self.assertIn("- ants-hub-images:/srv/hub-img:ro", service(self.text, "ants-beta-legacy"))
+        self.assertIn("- ants-hub-images:/images\n", service(self.text, "ants-hub-legacy") + "\n")
+        for name in ("ants-server-legacy", "ants-img-legacy"):
             self.assertNotIn("ants-hub-images", service(self.text, name), name)
         self.assertIn("ants-hub-images", top_level_keys(self.text, "volumes"))
 
     def test_the_hub_reaches_it_by_its_name_and_may_be_told_that_there_is_none(self):
-        self.assertIn("ANTS_HUB_IMAGE_DIR: /images", service(self.text, "ants-hub"))
+        self.assertIn("ANTS_HUB_IMAGE_DIR: /images", service(self.text, "ants-hub-legacy"))
 
     def test_an_empty_address_switches_images_off_and_only_an_unset_one_takes_the_default(self):
         """The stack file rendered by docker compose, three times: the address not set (the default: images on), set and empty (off: the hub is given an empty address, not the default), set to another."""
@@ -299,8 +299,8 @@ class TheConverterService(unittest.TestCase):
                 self.skipTest("docker is not available: %s" % e)
             if done.returncode != 0:
                 self.skipTest("docker compose is not available: " + done.stderr[:200])
-            seen[label] = json.loads(done.stdout)["services"]["ants-hub"]["environment"].get("ANTS_HUB_IMAGE_CONVERTER_URL")
-        self.assertEqual(seen, {"unset": "http://ants-img:4050", "empty": "", "other": "http://converter.test:4050"})
+            seen[label] = json.loads(done.stdout)["services"]["ants-hub-legacy"]["environment"].get("ANTS_HUB_IMAGE_CONVERTER_URL")
+        self.assertEqual(seen, {"unset": "http://ants-img-legacy:4050", "empty": "", "other": "http://converter.test:4050"})
 
     def test_a_conversion_cannot_take_what_the_container_has(self):
         """The most that a conversion may take (imgconv/server.py WORKING_BYTES, on top of the address space that its process starts with) leaves the converter's container a quarter of a gigabyte at least for the

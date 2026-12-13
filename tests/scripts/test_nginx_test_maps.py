@@ -55,7 +55,7 @@ class TheText(unittest.TestCase):
             self.assertRegex(line, r"\{ return \d{3}; \}$")
         self.assertIn("if ($request_method != POST) { return 405; }", block)
         self.assertIn("proxy_pass http://$ants_test_maps$uri$is_args$args;", block)                   # (the normalized path goes on, never the raw request line)
-        self.assertIn("set $ants_test_maps ants-server:4031;", block)
+        self.assertIn("set $ants_test_maps ants-server-legacy:4031;", block)
         self.assertNotIn("ants_submit", block)                                                        # (the submissions door is nowhere in it)
         self.assertNotIn("4030", block)
         self.assertIn("proxy_pass_request_headers off;", block)
