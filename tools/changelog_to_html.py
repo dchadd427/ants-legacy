@@ -39,7 +39,7 @@ except ImportError:
 
 # The paragraphs that the page leaves out: the commit range of the work repository, which is private (the public changelog leaves it out too, with the lines for operators)
 PAGE_LEFT_OUT = ("Details",)
-DEFAULT_REPO_BLOB = "https://github.com/dchadd427/ants/blob/main/"
+DEFAULT_REPO_BLOB = "https://github.com/dchadd427/ants-legacy/blob/main/"
 
 # Releases to a page of the page (the script rounds the count of pages, so that the last page is never shorter than half a page), the same on a phone, and the width up to which the page is a phone's
 PAGE_SIZE = 10

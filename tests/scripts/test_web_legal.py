@@ -18,7 +18,7 @@ import unittest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DISCORD = "https://discord.gg/WaWrXQnKPj"                                             # (the Discord button of the site bar)
-GITHUB = "https://github.com/dchadd427/ants"
+GITHUB = "https://github.com/dchadd427/ants-legacy"
 DB_IP = "https://db-ip.com/"                                                          # (the credit of the country list: IP to Country Lite, CC BY 4.0)
 LEGAL_URL = "https://beta.playants.org/legal.html"
 
@@ -126,7 +126,7 @@ class TheLegalPage(unittest.TestCase):
             "a protocol-relative image": ('<div class="pt">', '<img src="//cdn.example/logo.png"><div class="pt">', "//cdn.example/logo.png"),
             "an image of another site": ('<div class="pt">', '<img src="https://cdn.example/logo.png"><div class="pt">', "https://cdn.example/logo.png"),
             "a plain http address": ('<link rel="icon" type="image/png" href="/favicon.png?v=9ea2152a">', '<link rel="icon" type="image/png" href="http://cdn.example/f.png">', "http://cdn.example/f.png"),
-            "an address that only starts like the repository's": ('href="https://github.com/dchadd427/ants/issues"', 'href="https://github.com/dchadd427/ants.evil.example/issues"', "ants.evil.example"),
+            "an address that only starts like the repository's": ('href="https://github.com/dchadd427/ants-legacy/issues"', 'href="https://github.com/dchadd427/ants-legacy.evil.example/issues"', "ants-legacy.evil.example"),
             "an @import of a quoted address": ("main { margin: 26px 0 32px; }", '@import "https://cdn.example/x.css";\nmain { margin: 26px 0 32px; }', "@import"),
             "an @import url()": ("main { margin: 26px 0 32px; }", "@import url(//cdn.example/x.css);\nmain { margin: 26px 0 32px; }", "@import"),
             "a url() in the page's own rules": ("main { margin: 26px 0 32px; }", 'main { margin: 26px 0 32px; background: url("/front/clay.png"); }', "url("),

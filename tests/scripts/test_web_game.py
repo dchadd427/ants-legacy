@@ -23,7 +23,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FRONT = os.path.join(REPO, "web", "front")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from private_files import needs, private_text, present  # noqa: E402
-GITHUB = "https://github.com/dchadd427/ants"
+GITHUB = "https://github.com/dchadd427/ants-legacy"
 
 
 def read(*parts):

@@ -320,8 +320,8 @@ class TheFrontPageMarkup(PageCase):
         nav = nav[:nav.index("</nav>")]
         self.assertEqual(re.findall(r">(How it works|Matches|Sprites and sounds|What’s new|GitHub|Feedback|Legal)</(?:a|button)>", nav),
                          ["How it works", "Matches", "Sprites and sounds", "What’s new", "GitHub", "Feedback", "Legal"])
-        for needle in ('href="/matches" id="watch-link"', 'href="/asset_catalog/"', 'href="/changelog"', 'href="https://github.com/dchadd427/ants"',
-                       'href="https://github.com/dchadd427/ants/issues"', 'href="/legal"'):
+        for needle in ('href="/matches" id="watch-link"', 'href="/asset_catalog/"', 'href="/changelog"', 'href="https://github.com/dchadd427/ants-legacy"',
+                       'href="https://github.com/dchadd427/ants-legacy/issues"', 'href="/legal"'):
             self.assertIn(needle, nav, needle)
         self.assertIn('id="game-version"', self.page)
         self.assertIn('id="game-build-id"', self.page)
@@ -364,7 +364,7 @@ class TheFrontPageMarkup(PageCase):
         anchors = re.findall(r"<a [^>]*>", self.page)
         blank = [a for a in anchors if 'target="_blank"' in a]
         hrefs = sorted(set(re.search(r'href="([^"]*)"', a).group(1) for a in blank))
-        self.assertEqual(hrefs, ["/asset_catalog/", "/changelog", "/legal", "https://discord.gg/WaWrXQnKPj", "https://github.com/dchadd427/ants", "https://github.com/dchadd427/ants/issues", "https://www.buymeacoffee.com/dchadd"])       # (the last is the owner's Buy Me a Coffee button, the one link that leaves for another site)
+        self.assertEqual(hrefs, ["/asset_catalog/", "/changelog", "/legal", "https://discord.gg/WaWrXQnKPj", "https://github.com/dchadd427/ants-legacy", "https://github.com/dchadd427/ants-legacy/issues", "https://www.buymeacoffee.com/dchadd"])       # (the last is the owner's Buy Me a Coffee button, the one link that leaves for another site)
         self.assertEqual(len(re.findall(r"window\.open\(", self.page)), 0, "the front page opens no window of its own")
 
     def test_start_goes_to_this_tab(self):
