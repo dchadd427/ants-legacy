@@ -130,7 +130,7 @@ def sync(args, scratch):
         if fh.read().strip() != version:
             raise Stop('the file VERSION of this checkout is not %s: check out the release first' % version)
     tag = git(repo, 'rev-parse', '-q', '--verify', 'refs/tags/%s^{commit}' % args.release, check=False).stdout.strip()
-    if tag and tag != head:
+    if not args.dry_run and tag and tag != head:
         raise Stop('the tag %s of this repository is on %s, not on the checked out commit %s' % (args.release, tag[:12], head[:12]))
 
     allow, private = C.read_list(os.path.join(HERE, 'allowlist.txt')), C.read_list(os.path.join(HERE, 'private.txt'))
