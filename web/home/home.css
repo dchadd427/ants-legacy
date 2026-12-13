@@ -22,6 +22,7 @@ body .screen { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .quick.host::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 2v14M2 9h14' stroke='%23f4ece2' stroke-width='2.4' fill='none'/%3E%3C/svg%3E"); }
 .quick.hist::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='9' r='7' stroke='%23f4ece2' stroke-width='2.2' fill='none'/%3E%3Cpath d='M9 5v4.5l3 2' stroke='%23f4ece2' stroke-width='2.2' fill='none'/%3E%3C/svg%3E"); }
 .quick.join::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M2 9h13M10 3l6 6-6 6' stroke='%23f4ece2' stroke-width='2.4' fill='none'/%3E%3C/svg%3E"); }
+.quick.dl::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 2v10M4.5 8.5L9 13l4.5-4.5M3 15.5h12' stroke='%23f4ece2' stroke-width='2.2' fill='none'/%3E%3C/svg%3E"); }
 .pill { display: inline-block; min-width: 24px; padding: 0 9px; font-size: 15px; line-height: 22px; text-align: center; color: var(--cream); background: #0b1a17; border: 1px solid #1f5a49; border-radius: 12px; }
 .htab .pill { color: #1a1405; background: var(--gold); border-color: #8a6f14; }
 .hchip .pill { margin-left: 8px; }
@@ -96,6 +97,7 @@ body .screen { flex: 1 1 auto; min-height: 0; overflow: hidden; }
     .hbar .quick { grid-row: 2; min-height: 50px; padding: 6px 8px; font-size: 17px; letter-spacing: .06em; }
     .hbar .quick.host { grid-column: 1; } .hbar .quick.join { grid-column: 2; }
     .hbar .quick.hist { grid-row: 3; grid-column: 1 / -1; }                                                      /* (Match history has the third row to itself) */
+    .hbar .quick.dl { display: none; }                                                                           /* (desktop download stays in the hamburger Menu on narrow screens) */
     .hmenubox { width: calc(100vw - 20px); }
 }
 /* ---- a phone upright: two rows of 44 px (110 px, not 184): Match history, the name chip and the Menu; then Quick host and Quick join ---- */
