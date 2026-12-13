@@ -101,7 +101,7 @@ def header_entries(text, names):
 def what_this_change_wrote(name):
     """The comments of a compose file that belong to ANTS_TRUSTED_PROXIES_FILE and ANTS_WEB_BIND_PREFIX, as words."""
     text = read(name)
-    return " ".join([comment_above(text, "ants-beta-legacy", "volumes"), comment_above(text, "ants-beta-legacy", "ports"), header_entries(text, ("ANTS_TRUSTED_PROXIES_FILE", "ANTS_WEB_BIND_PREFIX"))])
+    return " ".join([comment_above(text, "ants-legacy", "volumes"), comment_above(text, "ants-legacy", "ports"), header_entries(text, ("ANTS_TRUSTED_PROXIES_FILE", "ANTS_WEB_BIND_PREFIX"))])
 
 
 def render(path, env=None, project=None):
@@ -204,14 +204,14 @@ class TheWiring(unittest.TestCase):
         for name in COMPOSE_FILES:
             with open(os.path.join(REPO, name), encoding="utf-8") as f:
                 text = f.read()
-            mounts = [l.strip() for l in service(text, "ants-beta-legacy") if "ANTS_TRUSTED_PROXIES_FILE" in l]
+            mounts = [l.strip() for l in service(text, "ants-legacy") if "ANTS_TRUSTED_PROXIES_FILE" in l]
             self.assertEqual(mounts, ["- " + MOUNT], name)
             source, target, mode = re.fullmatch(r"- (\S+?\}):(/\S+):(\w+)", mounts[0]).groups()
             default = re.fullmatch(r"\$\{ANTS_TRUSTED_PROXIES_FILE:-([^}]*)\}", source).group(1)
             self.assertTrue(default.startswith("/"), "%s: the default is a full path (a path of the repository, or a name, is no file on the host of a stack that a deployment tool builds from a repository): %s" % (name, default))
             self.assertEqual(os.path.dirname(target), folder, name)                             # (the folder that nginx includes in the server block: in the image's own folder /dev/null would blank the list)
             self.assertEqual(mode, "ro")
-            self.assertIn("    volumes:", service(text, "ants-beta-legacy"), name)
+            self.assertIn("    volumes:", service(text, "ants-legacy"), name)
 
     @unittest.skipUnless(shutil.which("docker"), "docker is needed")
     def test_compose_renders_the_mount_with_the_default_and_with_a_path_of_the_operators(self):
@@ -223,7 +223,7 @@ class TheWiring(unittest.TestCase):
                 done = subprocess.run(["docker", "compose", "-f", os.path.join(REPO, name), "config", "--format", "json"], capture_output=True, text=True, env=env)
                 if done.returncode != 0:
                     self.skipTest("docker compose is not available: " + done.stderr[:200])
-                mounts = json.loads(done.stdout)["services"]["ants-beta-legacy"]["volumes"]
+                mounts = json.loads(done.stdout)["services"]["ants-legacy"]["volumes"]
                 images = [("volume", "ants-hub-images", "/srv/hub-img", True)] if name == "docker-compose.stack.yml" else []              # (the stack also mounts the volume of the chat's images, read only: the files that the hub writes and the site serves)
                 self.assertEqual([(m["type"], m["source"], m["target"], m.get("read_only")) for m in mounts], [("bind", source, "/etc/nginx/ants-trusted-proxies.d/own.conf", True)] + images, name)
 
@@ -266,7 +266,7 @@ class TheWiring(unittest.TestCase):
     def test_the_compose_files_say_that_the_path_must_name_an_existing_file(self):
         for name in COMPOSE_FILES:
             text = read(name)
-            above = comment_above(text, "ants-beta-legacy", "volumes")
+            above = comment_above(text, "ants-legacy", "volumes")
             for words in ("ANTS_TRUSTED_PROXIES_FILE", "must name an existing FILE", "Docker makes a directory there", "nginx stops with \"Is a directory\""):
                 self.assertIn(words, above, "%s: %s" % (name, words))
         header = comment_words(read("docker-compose.stack.yml").split("\nservices:")[0])
@@ -280,7 +280,7 @@ class ThePublishedWebPort(unittest.TestCase):
     def test_the_prefix_is_in_front_of_the_web_ports_own_variable_with_nothing_as_its_default_and_in_no_other_line(self):
         for name, variable, default in WEB_PORTS:
             text = read(name)
-            ports = [l.strip() for l in service(text, "ants-beta-legacy") if l.strip().startswith('- "')]
+            ports = [l.strip() for l in service(text, "ants-legacy") if l.strip().startswith('- "')]
             self.assertEqual(ports, ['- "${ANTS_WEB_BIND_PREFIX:-}${%s:-%s}:80"' % (variable, default)], name)        # (not "0.0.0.0:" as the default: that publishes on IPv4 addresses only)
             code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
             self.assertEqual(code.count("ANTS_WEB_BIND_PREFIX"), 1, name)
@@ -296,13 +296,13 @@ class ThePublishedWebPort(unittest.TestCase):
                 old_file = os.path.join(tmp, "compose.yml")
                 with open(old_file, "w", encoding="utf-8") as f:
                     f.write(before)
-                old = render(old_file, project=REPO)["services"]["ants-beta-legacy"]["ports"]
-            unset = render(os.path.join(REPO, name))["services"]["ants-beta-legacy"]["ports"]
+                old = render(old_file, project=REPO)["services"]["ants-legacy"]["ports"]
+            unset = render(os.path.join(REPO, name))["services"]["ants-legacy"]["ports"]
             self.assertEqual(unset, old, name)                                                  # (the file that has the prefix, with none given, is the file that had not: byte for byte what compose makes of it)
             self.assertNotIn("host_ip", unset[0])
-            loopback = render(os.path.join(REPO, name), {"ANTS_WEB_BIND_PREFIX": "127.0.0.1:"})["services"]["ants-beta-legacy"]["ports"]
+            loopback = render(os.path.join(REPO, name), {"ANTS_WEB_BIND_PREFIX": "127.0.0.1:"})["services"]["ants-legacy"]["ports"]
             self.assertEqual(loopback, [dict(old[0], host_ip="127.0.0.1")], name)
-            moved = render(os.path.join(REPO, name), {"ANTS_WEB_BIND_PREFIX": "172.17.0.1:", variable: "20000"})["services"]["ants-beta-legacy"]["ports"]
+            moved = render(os.path.join(REPO, name), {"ANTS_WEB_BIND_PREFIX": "172.17.0.1:", variable: "20000"})["services"]["ants-legacy"]["ports"]
             self.assertEqual((moved[0]["host_ip"], str(moved[0]["published"]), moved[0]["target"]), ("172.17.0.1", "20000", 80), name)
 
 

@@ -98,7 +98,11 @@ bool Application::init(const ApplicationConfig& config) {
     // 1. Initialize SDL2
     uint32_t sdl_flags = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER;
     if (config_.headless) {
+#ifdef SDL_HINT_VIDEODRIVER
         SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+#else
+        SDL_SetHint("SDL_VIDEODRIVER", "dummy");
+#endif
     }
 
     // Several games on one screen: the click that activates a window is also a click in it (the first click on a background window is not lost)

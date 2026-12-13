@@ -167,7 +167,7 @@ class TheServices(unittest.TestCase):
                 self.assertIn("%s: ${%s:-}\n" % (secret, secret), hub + "\n", name)                  # (the bot's token, the server and the roles: from the stack's environment only, no value in the file)
             self.assertIn("ANTS_HUB_ROLE_RECHECK_SECONDS: ${ANTS_HUB_ROLE_RECHECK_SECONDS:-180}\n", hub + "\n", name)
             self.assertNotIn("ANTS_HUB_MODS", hub, name)
-            for other in ("ants-server-legacy", "ants-beta-legacy"):                                              # (the roles' settings are the hub's alone)
+            for other in ("ants-server-legacy", "ants-legacy"):                                              # (the roles' settings are the hub's alone)
                 if re.search(r"(?m)^  %s:" % other, text):
                     self.assertNotRegex(service(text, other), r"ANTS_HUB_(?:DISCORD|ROLE|OWNER)", "%s: %s" % (name, other))
             self.assertIn("ANTS_HUB_DISCORD_CLIENT_ID: ${ANTS_HUB_DISCORD_CLIENT_ID:-}\n", hub + "\n", name)           # (from the stack's environment, and nothing in the file: no default, no value)
@@ -191,8 +191,8 @@ class TheServices(unittest.TestCase):
 
     def test_the_stack_has_these_services_and_none_is_behind_a_profile(self):
         text = self.files["stack"]
-        self.assertEqual(top_level_keys(text, "services"), ["ants-beta-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy"])
-        for name in ("ants-beta-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy"):
+        self.assertEqual(top_level_keys(text, "services"), ["ants-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy"])
+        for name in ("ants-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy"):
             self.assertNotIn("profiles:", code(service(text, name)), name)
         for dockerfile in ("Dockerfile", "Dockerfile.server", "Dockerfile.hub"):
             self.assertIn("dockerfile: %s\n" % dockerfile, text)
@@ -273,11 +273,11 @@ class TheConverterService(unittest.TestCase):
         self.assertIn("img-network", top_level_keys(self.text, "networks"))
         block = self.text[self.text.index("  img-network:"):]
         self.assertRegex(block, r"^  img-network:\s*\n    internal: true", "a network with no way out")
-        members = [name for name in ("ants-beta-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy") if "img-network" in service(self.text, name)]
+        members = [name for name in ("ants-legacy", "ants-server-legacy", "ants-hub-legacy", "ants-img-legacy") if "img-network" in service(self.text, name)]
         self.assertEqual(members, ["ants-hub-legacy", "ants-img-legacy"])
 
     def test_the_site_reads_the_images_and_the_hub_writes_them_and_nothing_else_has_them(self):
-        self.assertIn("- ants-hub-images:/srv/hub-img:ro", service(self.text, "ants-beta-legacy"))
+        self.assertIn("- ants-hub-images:/srv/hub-img:ro", service(self.text, "ants-legacy"))
         self.assertIn("- ants-hub-images:/images\n", service(self.text, "ants-hub-legacy") + "\n")
         for name in ("ants-server-legacy", "ants-img-legacy"):
             self.assertNotIn("ants-hub-images", service(self.text, name), name)
