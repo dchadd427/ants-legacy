@@ -83,8 +83,8 @@ def problems_of_dependabot(config, dockerfile_paths=None):
         if entry is None:
             problems.append("no %s entry" % ecosystem)
             continue
-        if entry.get("target-branch") != "home-next":
-            problems.append("%s: not against home-next" % ecosystem)
+        if entry.get("target-branch") != "main":
+            problems.append("%s: not against main" % ecosystem)
         if entry.get("schedule", {}).get("interval") != "weekly":
             problems.append("%s: not weekly" % ecosystem)
         if not entry.get("groups"):
@@ -159,7 +159,7 @@ class TheUpdates(unittest.TestCase):
                     e.pop(key)
             return copy
         self.assertEqual(problems_of_dependabot({"updates": [e for e in self.config["updates"] if e["package-ecosystem"] != "docker"]}, dockerfile_paths=[]), ["no docker entry"])
-        self.assertEqual(problems_of_dependabot(without("target-branch", "pip")), ["pip: not against home-next"])
+        self.assertEqual(problems_of_dependabot(without("target-branch", "pip")), ["pip: not against main"])
         self.assertEqual(problems_of_dependabot(without("groups", "github-actions")), ["github-actions: not grouped"])
         self.assertEqual(problems_of_dependabot(without("schedule", "docker")), ["docker: not weekly"])
         self.assertEqual(problems_of_dependabot(self.config, dockerfile_paths=["Dockerfile", "images/Dockerfile.extra"]), ["images/Dockerfile.extra is in a folder that is not watched"])

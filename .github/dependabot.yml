@@ -7,7 +7,7 @@ version: 2
 updates:
   - package-ecosystem: pip
     directory: /imgconv
-    target-branch: home-next
+    target-branch: main
     schedule:
       interval: weekly
       day: monday
@@ -21,7 +21,7 @@ updates:
     directories:
       - /
       - /tools/private/runner
-    target-branch: home-next
+    target-branch: main
     schedule:
       interval: weekly
       day: monday
@@ -38,7 +38,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: home-next
+    target-branch: main
     schedule:
       interval: weekly
       day: monday
