@@ -85,7 +85,7 @@ class TheLocations(unittest.TestCase):
         self.assertLess(LIST.index("limit_req "), LIST.index("proxy_cache "))
         self.assertLess(LIST.index("proxy_cache "), LIST.index("proxy_pass"))
         self.assertIn("error_page 502 504 = @maps_off;", LIST)
-        self.assertIn("set $ants_replays ants-server:4020;", LIST)             # the replay port, as /history
+        self.assertIn("set $ants_replays ants-server-legacy:4020;", LIST)             # the replay port, as /history
         self.assertEqual(re.findall(r"proxy_set_header\s+(\S+)", LIST), ["Connection", "Host", "Content-Length"])
         for forbidden in ("alias", "root", "try_files", "add_header", "rewrite"):
             self.assertNotRegex(LIST, r"\b%s\b" % forbidden)
@@ -292,8 +292,8 @@ def make_config(workdir, port, stub_port, relaxed=False):
     text = text.replace("/var/cache/nginx/", workdir + "/cache/")
     text = text.replace("access_log /var/log/ants/web.log ants_noquery;", "access_log off;")                      # (the image logs to a folder of its own; a rig is quiet)
     text = text.replace("error_log /var/log/ants/web.log", "error_log %s/loc.log" % workdir)                      # (and the error log of its requests is a file of the rig's folder)
-    text = text.replace("set $ants_replays ants-server:4020;", "set $ants_replays 127.0.0.1:%d;" % stub_port)
-    text = text.replace("set $ants_replays ants-server:4002;", "set $ants_replays 127.0.0.1:%d;" % stub_port)
+    text = text.replace("set $ants_replays ants-server-legacy:4020;", "set $ants_replays 127.0.0.1:%d;" % stub_port)
+    text = text.replace("set $ants_replays ants-server-legacy:4002;", "set $ants_replays 127.0.0.1:%d;" % stub_port)
     if relaxed:                                                                                # (the tests that fetch 534 files one after the other are not the flood; the strict rig is)
         text = re.sub(r"(zone=ants_map\w*:1m rate=)\d+r/s", r"\g<1>100000r/s", text)
     user = "user root;\n" if hasattr(os, "geteuid") and os.geteuid() == 0 else ""       # (the workers read the rig's 0700 folder)

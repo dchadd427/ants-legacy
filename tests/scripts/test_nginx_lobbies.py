@@ -286,7 +286,7 @@ class Rig:
 
     def config(self, port):
         text = maps.make_config(self.work, port, self.stub_port).replace("/usr/share/nginx/html", self.work + "/html")
-        return text.replace("set $ants_server ants-server:4002;", "set $ants_server 127.0.0.1:%d;" % self.stub_port)        # (/stats is the WebSocket port's: the stand-in answers it too)
+        return text.replace("set $ants_server ants-server-legacy:4002;", "set $ants_server 127.0.0.1:%d;" % self.stub_port)        # (/stats is the WebSocket port's: the stand-in answers it too)
 
     def start(self):
         self.folders()

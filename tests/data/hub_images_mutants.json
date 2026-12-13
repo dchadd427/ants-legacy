@@ -454,8 +454,8 @@
   {
    "id": "images_empty_address_takes_the_default",
    "file": "docker-compose.stack.yml",
-   "old": "${ANTS_HUB_IMAGE_CONVERTER_URL-http://ants-img:4050}",
-   "new": "${ANTS_HUB_IMAGE_CONVERTER_URL:-http://ants-img:4050}",
+   "old": "${ANTS_HUB_IMAGE_CONVERTER_URL-http://ants-img-legacy:4050}",
+   "new": "${ANTS_HUB_IMAGE_CONVERTER_URL:-http://ants-img-legacy:4050}",
    "test": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -f tests.scripts.test_hub_stack.TheConverterService"
   },
   {

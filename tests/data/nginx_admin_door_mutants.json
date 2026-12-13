@@ -20,8 +20,8 @@
   {
    "id": "gate_is_asked_with_the_visitors_headers",
    "file": "docker/nginx.conf",
-   "old": "location = /hub/admin/gate {\n        internal;\n        access_log off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub:4040;\n        proxy_pass http://$ants_hub/hub/admin/gate;               # (an explicit address: the visitor's query is not passed on)\n        proxy_http_version 1.1;\n        proxy_pass_request_headers off;",
-   "new": "location = /hub/admin/gate {\n        internal;\n        access_log off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub:4040;\n        proxy_pass http://$ants_hub/hub/admin/gate;               # (an explicit address: the visitor's query is not passed on)\n        proxy_http_version 1.1;"
+   "old": "location = /hub/admin/gate {\n        internal;\n        access_log off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub-legacy:4040;\n        proxy_pass http://$ants_hub/hub/admin/gate;               # (an explicit address: the visitor's query is not passed on)\n        proxy_http_version 1.1;\n        proxy_pass_request_headers off;",
+   "new": "location = /hub/admin/gate {\n        internal;\n        access_log off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub-legacy:4040;\n        proxy_pass http://$ants_hub/hub/admin/gate;               # (an explicit address: the visitor's query is not passed on)\n        proxy_http_version 1.1;"
   },
   {
    "id": "admin_api_is_not_asked_of_the_gate",

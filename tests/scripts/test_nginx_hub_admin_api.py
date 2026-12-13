@@ -340,7 +340,7 @@ def door_conf(tmp, port, hub_port, stand_port, dead_port):
     """The small server of tests/scripts/test_nginx_hub_login.py with the real text of the map and of this door added to it (and the zone that the door spends)."""
     text = MINI_CONF(tmp, port, hub_port, stand_port, dead_port)
     zone = re.search(r"limit_req_zone \$binary_remote_addr zone=ants_admin_api:[^;]+;", HEAD).group(0)
-    door = DOOR.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "").replace("set $ants_hub ants-hub:4040;", "set $ants_hub 127.0.0.1:%d;" % hub_port)
+    door = DOOR.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "").replace("set $ants_hub ants-hub-legacy:4040;", "set $ants_hub 127.0.0.1:%d;" % hub_port)
     text = text.replace("  server {", "  %s\n  map \"$request_method $uri\" $hub_admin_call {%s}\n  server {" % (zone, MAP), 1)
     text = text.replace("    location / { return 200 'the page'; }", "    location ^~ /hub/admin/api/ {%s}\n    location / { return 200 'the page'; }" % door, 1)
     return text

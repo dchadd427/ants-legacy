@@ -1,0 +1,351 @@
+# Release packages: the downloads of one release (a zip for Windows, a disk image for macOS, a tar.gz for Linux), built from the source of the release's own tag on GitHub's runners with
+# tools/package_game.py, checked (each download is unpacked, started from another folder with no data in it and made to draw a page: `package_game.py check`), listed (SHA256SUMS and latest.json) and
+# attached to the release. What the packages are and how to test one: docs/DOWNLOAD_AND_CLIENT.md.
+#
+# It runs when a release is published, and by hand: a manual run builds the files of the tag that it is given and keeps them as the run's artifacts; it attaches them to that release only when
+# `attach` is checked (so a first run can be looked at before a release gets files). The tag is resolved to one commit once (job `plan`), and every job builds that commit, so a tag that is moved
+# during the run changes nothing. No secret and no signing identity are used: the downloads are not signed (docs/DOWNLOAD_AND_CLIENT.md says what
+# that means for a player). The token can write to the repository's releases in one job only (`release`, which runs none of the build); the jobs that build run with a read-only token, and
+# every checkout keeps no credentials.
+name: Release packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag to build, for example v0.24.0"
+        required: true
+        type: string
+      attach:
+        description: "Also attach the files to the release of that tag (files of the same name that it has are replaced)"
+        required: false
+        type: boolean
+        default: false
+
+# One run per tag: a second run for the same tag waits for the first (a manual run during a release's own run), and none is cancelled half way through its upload.
+concurrency:
+  group: release-packages-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # The checks start the packaged game with no window and no sound card (a runner has neither).
+  SDL_VIDEODRIVER: dummy
+  SDL_AUDIODRIVER: dummy
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Which release?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      # The tag comes through the environment, never into a script; it must be a version tag, and the source at that tag must be of that version (the downloads are named by the file VERSION).
+      - name: The tag, and the version that its source says
+        id: tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${RELEASE_TAG:-$INPUT_TAG}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::\"$tag\" is not a version tag (vMAJOR.MINOR.PATCH)"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "the release: $tag"
+
+      # `refs/tags/...`: the tag, never a branch that has the same name
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+
+      # The one commit that every job below builds: the later checkouts name it, not the tag again
+      - name: The commit of the tag
+        id: source
+        run: |
+          sha="$(git rev-parse HEAD)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the checkout of the tag has no commit"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "the source: commit $sha"
+
+      - name: Does the source of the tag say the version of the tag?
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          version="$(head -n 1 VERSION)"
+          echo "the file VERSION says $version, the tag says ${TAG#v}"
+          [ "$version" = "${TAG#v}" ] || { echo "::error::the tag $TAG and the file VERSION ($version) disagree: the downloads would be named by the wrong version"; exit 1; }
+
+  windows:
+    name: Windows (zip)
+    needs: plan
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      # The Visual C++ environment, the action pinned to the commit of its tag v1.13.0 (as the CI does).
+      - name: Set up the MSVC environment (x64)
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+
+      # The C runtime is linked into the program (/MT), so that a player needs no Visual C++ redistributable; SDL2 and SDL2_ttf come as the prebuilt DLLs that CMakeLists.txt downloads (pinned by hash),
+      # and the build copies them beside the program. If the static runtime does not link with them, the build is made again with the DLL runtime (the download then needs the Visual C++
+      # redistributable): that is a warning, it is written in the summary of the run, and the download's entry in latest.json says `runtime: dynamic` (the step output `runtime`).
+      - name: Configure and build (Release, static C runtime)
+        id: build
+        run: |
+          flags="-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTS=OFF -DANTS_BUILD_TOOLS=OFF"
+          cmake --version | head -1
+          if cmake -S . -B build $flags -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded && cmake --build build --target ants; then
+            echo "the program was built with the static C runtime"
+            echo "runtime=static" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::the static C runtime did not build or link: the program is built with the DLL runtime and needs the Visual C++ redistributable"
+            {
+              echo "### The Windows download needs the Visual C++ runtime"
+              echo
+              echo "The static C runtime did not build or link with the prebuilt SDL2 libraries, so the program was built with the DLL runtime. A player needs the Visual C++ Redistributable; latest.json says runtime: dynamic for this file."
+            } >> "$GITHUB_STEP_SUMMARY"
+            rm -rf build
+            cmake -S . -B build $flags
+            cmake --build build --target ants
+            echo "runtime=dynamic" >> "$GITHUB_OUTPUT"
+          fi
+
+      # What the program imports must say the same as the build did (the runtime that latest.json records is not a claim that nothing checks)
+      - name: What the program needs of the machine
+        env:
+          RUNTIME: ${{ steps.build.outputs.runtime }}
+        run: |
+          dumpbin -dependents build/src/ants_app/ants.exe | tee needs.txt
+          if grep -qiE 'vcruntime|msvcp' needs.txt; then actual=dynamic; else actual=static; fi
+          echo "the build says: $RUNTIME; the imports say: $actual"
+          [ "$actual" = "$RUNTIME" ] || { echo "::error::the build says the runtime is $RUNTIME, and the program's imports say $actual"; exit 1; }
+
+      # The texts of the licenses of what the download carries: SDL2 and SDL2_ttf from the archives that were built with (their own license files), and FreeType and HarfBuzz, which the prebuilt SDL2_ttf
+      # has inside it, from the sources of SDL2_ttf 2.24.0 (checked by the hash that the macOS job uses): the same licenses, from a release a little newer than the DLL's. THIRD_PARTY_NOTICES.md says so.
+      - name: The license texts of the libraries
+        run: |
+          out="$PWD/licenses-src"
+          copy_licenses() {
+            name="$1"; shift
+            mkdir -p "$out/$name"
+            for dir in "$@"; do
+              find "$dir" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' \) -exec cp {} "$out/$name/" \;
+            done
+            [ -n "$(ls -A "$out/$name")" ] || { echo "::error::no license file for $name in $*"; exit 1; }
+          }
+          copy_licenses SDL2 build/_deps/sdl2_prebuilt-src
+          copy_licenses SDL2_ttf build/_deps/sdl2_ttf_prebuilt-src
+          mkdir -p "$RUNNER_TEMP/ttf-src" && cd "$RUNNER_TEMP/ttf-src"
+          curl -fsSL -o SDL2_ttf.tar.gz https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.tar.gz
+          printf '%s  %s\n' '0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd' 'SDL2_ttf.tar.gz' | sha256sum -c -
+          tar xzf SDL2_ttf.tar.gz SDL2_ttf-2.24.0/external/freetype/LICENSE.TXT SDL2_ttf-2.24.0/external/freetype/docs/FTL.TXT SDL2_ttf-2.24.0/external/freetype/docs/GPLv2.TXT SDL2_ttf-2.24.0/external/harfbuzz/COPYING
+          mkdir -p "$out/freetype" "$out/harfbuzz"
+          cp SDL2_ttf-2.24.0/external/freetype/LICENSE.TXT SDL2_ttf-2.24.0/external/freetype/docs/FTL.TXT SDL2_ttf-2.24.0/external/freetype/docs/GPLv2.TXT "$out/freetype/"
+          cp SDL2_ttf-2.24.0/external/harfbuzz/COPYING "$out/harfbuzz/"
+          ls -R "$out"
+
+      - name: Package
+        env:
+          RUNTIME: ${{ steps.build.outputs.runtime }}
+        run: python tools/package_game.py package --os windows --build-dir build --out dist --licenses licenses-src --runtime "$RUNTIME"
+
+      - name: Check the download (unpack it, start it from another folder, draw a page)
+        run: python tools/package_game.py check dist/Ants-*-windows-*.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-windows
+          path: |
+            dist/Ants-*.zip
+            dist/Ants-*.package.json
+          retention-days: 7
+          if-no-files-found: error
+
+  macos:
+    name: macOS (dmg, Apple silicon and Intel)
+    needs: plan
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      # One program for both kinds of Mac, for macOS 11 and later (CMake reads this variable for every project it builds below, SDL's included).
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      ANTS_MACOS_ARCHITECTURES: "arm64;x86_64"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      # As the CI does (the same releases, checked by the same hashes) and not Homebrew's SDL2, which is SDL3's compatibility layer. Built here for both architectures, so that the one
+      # program and the libraries beside it have both.
+      - name: Restore SDL2 and SDL2_ttf
+        id: sdl
+        uses: actions/cache@v6
+        with:
+          path: ~/sdl2
+          key: sdl2-universal-${{ runner.os }}-2.32.10-ttf-2.24.0-vendored-licenses-v2
+
+      - name: Build SDL2 2.32.10 and SDL2_ttf 2.24.0 from source (arm64 and x86_64)
+        if: steps.sdl.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdl-src" && cd "$RUNNER_TEMP/sdl-src"
+          curl -fsSL -o SDL2.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
+          curl -fsSL -o SDL2_ttf.tar.gz https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.tar.gz
+          printf '%s  %s\n' \
+            '5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165' 'SDL2.tar.gz' \
+            '0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd' 'SDL2_ttf.tar.gz' | shasum -a 256 -c -
+          tar xzf SDL2.tar.gz && tar xzf SDL2_ttf.tar.gz
+          cmake -S SDL2-2.32.10 -B sdl2-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl2" -DCMAKE_OSX_ARCHITECTURES="$ANTS_MACOS_ARCHITECTURES" -DSDL_TEST=OFF
+          cmake --build sdl2-build
+          cmake --install sdl2-build
+          cmake -S SDL2_ttf-2.24.0 -B ttf-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl2" -DCMAKE_PREFIX_PATH="$HOME/sdl2" -DCMAKE_OSX_ARCHITECTURES="$ANTS_MACOS_ARCHITECTURES" -DSDL2TTF_VENDORED=ON -DSDL2TTF_HARFBUZZ=ON -DSDL2TTF_SAMPLES=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build ttf-build
+          cmake --install ttf-build
+          # The license texts of what the app carries, kept in the cached prefix (the sources are gone when the cache is used): SDL2 and SDL2_ttf, and the FreeType and HarfBuzz that SDL2_ttf has inside it
+          lic="$HOME/sdl2/licenses"
+          mkdir -p "$lic/SDL2" "$lic/SDL2_ttf" "$lic/freetype" "$lic/harfbuzz"
+          cp SDL2-2.32.10/LICENSE.txt "$lic/SDL2/"
+          cp SDL2_ttf-2.24.0/LICENSE.txt "$lic/SDL2_ttf/"
+          cp SDL2_ttf-2.24.0/external/freetype/LICENSE.TXT SDL2_ttf-2.24.0/external/freetype/docs/FTL.TXT SDL2_ttf-2.24.0/external/freetype/docs/GPLv2.TXT "$lic/freetype/"
+          cp SDL2_ttf-2.24.0/external/harfbuzz/COPYING "$lic/harfbuzz/"
+
+      - name: Configure and build (Release, arm64 and x86_64)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ANTS_MACOS_ARCHITECTURES" -DCMAKE_PREFIX_PATH="$HOME/sdl2" -DBUILD_TESTS=OFF -DANTS_BUILD_TOOLS=OFF
+          cmake --build build --target ants
+          lipo -archs build/src/ants_app/ants
+
+      - name: Package (libraries inside the app, signed ad hoc)
+        run: python3 tools/package_game.py package --os macos --build-dir build --out dist --licenses "$HOME/sdl2/licenses"
+
+      - name: Check the download (open the image, start the app from another folder, draw a page)
+        run: python3 tools/package_game.py check dist/Ants-*-macos-*.dmg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-macos
+          path: |
+            dist/Ants-*.dmg
+            dist/Ants-*.package.json
+          retention-days: 7
+          if-no-files-found: error
+
+  linux:
+    name: Linux (tar.gz)
+    needs: plan
+    # The oldest runner that GitHub still offers: a program is made for the C library that it is built with and every newer one (Ubuntu 22.04 and later, Debian 12 and later, Fedora 36 and later).
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Install SDL2, SDL2_ttf and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev ninja-build
+
+      # The compiler's runtime is linked into the program (-static-libstdc++ -static-libgcc): the download then needs only the C library, and SDL2 and what it needs come with it (lib/).
+      - name: Configure and build (Release)
+        run: |
+          gcc --version | head -1
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF -DANTS_BUILD_TOOLS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
+          cmake --build build --target ants
+
+      - name: What the program needs of the machine
+        run: ldd build/src/ants_app/ants
+
+      - name: Package
+        run: python3 tools/package_game.py package --os linux --build-dir build --out dist
+
+      - name: Check the download (unpack it, start it from another folder, draw a page)
+        run: python3 tools/package_game.py check dist/Ants-*-linux-*.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-linux
+          path: |
+            dist/Ants-*.tar.gz
+            dist/Ants-*.package.json
+          retention-days: 7
+          if-no-files-found: error
+
+  # The only job that can write to the repository, and it builds nothing: it takes the three packages that the jobs above made, lists them (SHA256SUMS, latest.json), checks the sums and attaches the files.
+  release:
+    name: The files of the release
+    needs: [plan, windows, macos, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write     # the release's files
+      actions: read       # the artifacts of this run
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Collect the packages of the three systems
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/parts
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir dist/parts
+          find dist/parts -type f -exec mv -t dist {} +
+          rm -rf dist/parts
+          ls -l dist
+
+      - name: SHA256SUMS and latest.json
+        run: |
+          python3 tools/package_game.py manifest --dir dist | tee manifest.txt
+          (cd dist && sha256sum -c SHA256SUMS)
+          cat dist/latest.json
+          {
+            echo "### The files of this release"
+            echo
+            echo '```text'
+            cat manifest.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: |
+            dist/Ants-*.zip
+            dist/Ants-*.dmg
+            dist/Ants-*.tar.gz
+            dist/SHA256SUMS
+            dist/latest.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Attach the files to the release
+        if: ${{ github.event_name == 'release' || inputs.attach }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/Ants-*.zip dist/Ants-*.dmg dist/Ants-*.tar.gz dist/SHA256SUMS dist/latest.json
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'

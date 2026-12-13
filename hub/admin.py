@@ -1,22 +1,22 @@
 """The moderator's command line (docs/HUB.md, "Moderation"):
 
-    docker exec ants-hub python -m hub.admin list [--lines N]
-    docker exec ants-hub python -m hub.admin mute ACCOUNT MINUTES        (0 lifts a mute)
-    docker exec ants-hub python -m hub.admin ban ACCOUNT
-    docker exec ants-hub python -m hub.admin unban ACCOUNT
-    docker exec ants-hub python -m hub.admin nopic ACCOUNT               (block the account's Discord picture on this site; it survives logins, the person's switch and Forget me)
-    docker exec ants-hub python -m hub.admin pic ACCOUNT                 (lift that block: the picture then stays off until the person turns it on)
-    docker exec ants-hub python -m hub.admin noimages ACCOUNT            (take away the account's posting of images, whatever its Discord role says; it survives Forget me)
-    docker exec ants-hub python -m hub.admin images ACCOUNT              (give it back)
-    docker exec ants-hub python -m hub.admin aikeys                      (the keys of people's AIs that work now, docs/MAP_AI.md: key id, account reference, scope, when made and ended, last use, calls)
-    docker exec ants-hub python -m hub.admin aikey-revoke KEY_ID         (one key stops working at once)
-    docker exec ants-hub python -m hub.admin aikeys-revoke ACCOUNT       (every key of an account stops working at once)
-    docker exec ants-hub python -m hub.admin reports [--all]             (the reports of private messages that nobody closed, docs/HUB_MESSAGES.md: each is the reported message and the 5 before it, with both names and the reason; --all adds the closed ones; a look is a row of the moderators' log)
-    docker exec ants-hub python -m hub.admin report-close REPORT_ID      (a closed report is deleted 30 days later; the close is a row of the moderators' log)
-    docker exec ants-hub python -m hub.admin del LINE_ID
-    docker exec ants-hub python -m hub.admin log [--days N] [--lines N]
-    docker exec ants-hub python -m hub.admin status
-    docker exec ants-hub python -m hub.admin purge [--keep-lines N]
+    docker exec ants-hub-legacy python -m hub.admin list [--lines N]
+    docker exec ants-hub-legacy python -m hub.admin mute ACCOUNT MINUTES        (0 lifts a mute)
+    docker exec ants-hub-legacy python -m hub.admin ban ACCOUNT
+    docker exec ants-hub-legacy python -m hub.admin unban ACCOUNT
+    docker exec ants-hub-legacy python -m hub.admin nopic ACCOUNT               (block the account's Discord picture on this site; it survives logins, the person's switch and Forget me)
+    docker exec ants-hub-legacy python -m hub.admin pic ACCOUNT                 (lift that block: the picture then stays off until the person turns it on)
+    docker exec ants-hub-legacy python -m hub.admin noimages ACCOUNT            (take away the account's posting of images, whatever its Discord role says; it survives Forget me)
+    docker exec ants-hub-legacy python -m hub.admin images ACCOUNT              (give it back)
+    docker exec ants-hub-legacy python -m hub.admin aikeys                      (the keys of people's AIs that work now, docs/MAP_AI.md: key id, account reference, scope, when made and ended, last use, calls)
+    docker exec ants-hub-legacy python -m hub.admin aikey-revoke KEY_ID         (one key stops working at once)
+    docker exec ants-hub-legacy python -m hub.admin aikeys-revoke ACCOUNT       (every key of an account stops working at once)
+    docker exec ants-hub-legacy python -m hub.admin reports [--all]             (the reports of private messages that nobody closed, docs/HUB_MESSAGES.md: each is the reported message and the 5 before it, with both names and the reason; --all adds the closed ones; a look is a row of the moderators' log)
+    docker exec ants-hub-legacy python -m hub.admin report-close REPORT_ID      (a closed report is deleted 30 days later; the close is a row of the moderators' log)
+    docker exec ants-hub-legacy python -m hub.admin del LINE_ID
+    docker exec ants-hub-legacy python -m hub.admin log [--days N] [--lines N]
+    docker exec ants-hub-legacy python -m hub.admin status
+    docker exec ants-hub-legacy python -m hub.admin purge [--keep-lines N]
 
 ACCOUNT is a USERNAME (written @name when the name is all digits): the one name that is unique, from the account's profile, which its last login made; or the account's REFERENCE (16 hex characters, which
 `list` and `log` print for every account: a keyed hash of the account's id that says nothing of it, hub/pseudo.py); or, for a script that has it, an account id (digits, no leading zero). No command ever

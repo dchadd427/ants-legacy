@@ -224,7 +224,7 @@ ants-cross-platform/
 ├── CHANGELOG.md                        # What changed in each release, a few lines each (also served at
 │                                       # /changelog)
 ├── CMakeLists.txt                      # Root CMake build configuration
-├── docker-compose.yml                  # The web game alone (service ants-beta); the whole site is
+├── docker-compose.yml                  # The web game alone (service ants-beta-legacy); the whole site is
 │                                       # docker-compose.stack.yml
 ├── docker-compose.server.yml           # Example service of the dedicated game server
 ├── docker-compose.stack.yml            # The web game, the game server and the chat hub together as one stack

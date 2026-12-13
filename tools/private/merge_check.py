@@ -36,7 +36,7 @@ import re
 import subprocess
 import sys
 
-REPOSITORY = "dchadd427/ants-server"
+REPOSITORY = "dchadd427/ants-legacy"
 RECORD_TITLE = "ants-tested"                                       # (the title of the note, and its message: the step "Record what this run tests" of the workflows)
 RECORD = re.compile(r"pr=(\d+) head=([0-9a-f]{40}) base=([0-9a-f]{40}) ref=(\S+)")
 FULL = ("ci.yml", ("Tests", "Web images"))

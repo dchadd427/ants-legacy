@@ -92,7 +92,7 @@ class TheText(unittest.TestCase):
     def test_the_name_is_resolved_per_request_so_the_site_starts_without_the_hub(self):
         for name, block in PAGES.items():
             self.assertIn("resolver 127.0.0.11", block, name)
-            self.assertIn("set $ants_hub ants-hub:4040;", block, name)
+            self.assertIn("set $ants_hub ants-hub-legacy:4040;", block, name)
             self.assertIn("proxy_pass http://$ants_hub;", block, name)
         for name in ("login", "callback"):
             self.assertIn("error_page 502 504 = @hub_page_off;", PAGES[name])
@@ -255,9 +255,9 @@ def mini_conf(tmp, port, hub_port, stand_port, dead_port, error_level="error"):
     def block(header, where):
         text = stats.block_of(CONF, header)
         text = text.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "")
-        text = text.replace("set $ants_hub ants-hub:4040;", "set $ants_hub 127.0.0.1:%d;" % where)
-        text = text.replace("set $ants_server ants-server:4002;", "set $ants_server 127.0.0.1:%d;" % stand_port)
-        text = text.replace("set $ants_submit ants-server:4030;", "set $ants_submit 127.0.0.1:%d;" % stand_port)
+        text = text.replace("set $ants_hub ants-hub-legacy:4040;", "set $ants_hub 127.0.0.1:%d;" % where)
+        text = text.replace("set $ants_server ants-server-legacy:4002;", "set $ants_server 127.0.0.1:%d;" % stand_port)
+        text = text.replace("set $ants_submit ants-server-legacy:4030;", "set $ants_submit 127.0.0.1:%d;" % stand_port)
         text = text.replace("error_log /var/log/ants/web.log crit;", "error_log %s/loc%d.log crit;" % (tmp, port))
         text = text.replace("access_log /var/log/ants/web.log ants_noquery;", "access_log %s/doors%d.log ants_noquery;" % (tmp, port))         # (the doors that log the paths of the players' texts: the image's one file is a file of its own folder)
         text = re.sub(r"limit_req zone=ants_(?:hub_req|busy|admin_api) [^;]*;", "", text)         # (the other doors have their own tests, and their zones are not in this small server)

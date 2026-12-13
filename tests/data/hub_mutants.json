@@ -1043,8 +1043,8 @@
   {
    "id": "nginx_passes_every_header",
    "file": "docker/nginx.conf",
-   "old": "        limit_conn ants_hub_conn 16;\n        limit_conn_status 429;\n        error_page 502 504 = @hub_off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub:4040;\n        proxy_pass http://$ants_hub;\n        proxy_http_version 1.1;\n        proxy_pass_request_headers off;\n        proxy_set_header Upgrade $http_upgrade;",
-   "new": "        limit_conn ants_hub_conn 16;\n        limit_conn_status 429;\n        error_page 502 504 = @hub_off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub:4040;\n        proxy_pass http://$ants_hub;\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;",
+   "old": "        limit_conn ants_hub_conn 16;\n        limit_conn_status 429;\n        error_page 502 504 = @hub_off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub-legacy:4040;\n        proxy_pass http://$ants_hub;\n        proxy_http_version 1.1;\n        proxy_pass_request_headers off;\n        proxy_set_header Upgrade $http_upgrade;",
+   "new": "        limit_conn ants_hub_conn 16;\n        limit_conn_status 429;\n        error_page 502 504 = @hub_off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub-legacy:4040;\n        proxy_pass http://$ants_hub;\n        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;",
    "test": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -f tests.scripts.test_nginx_hub tests.scripts.test_hub_stack"
   },
   {
@@ -1085,8 +1085,8 @@
   {
    "id": "nginx_hub_name_fixed_at_start",
    "file": "docker/nginx.conf",
-   "old": "        limit_conn ants_hub_conn 16;\n        limit_conn_status 429;\n        error_page 502 504 = @hub_off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub:4040;\n        proxy_pass http://$ants_hub;\n        proxy_http_version 1.1;\n        proxy_pass_request_headers off;\n        proxy_set_header Upgrade",
-   "new": "        limit_conn ants_hub_conn 16;\n        limit_conn_status 429;\n        error_page 502 504 = @hub_off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        proxy_pass http://ants-hub:4040;\n        proxy_http_version 1.1;\n        proxy_pass_request_headers off;\n        proxy_set_header Upgrade",
+   "old": "        limit_conn ants_hub_conn 16;\n        limit_conn_status 429;\n        error_page 502 504 = @hub_off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $ants_hub ants-hub-legacy:4040;\n        proxy_pass http://$ants_hub;\n        proxy_http_version 1.1;\n        proxy_pass_request_headers off;\n        proxy_set_header Upgrade",
+   "new": "        limit_conn ants_hub_conn 16;\n        limit_conn_status 429;\n        error_page 502 504 = @hub_off;\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        proxy_pass http://ants-hub-legacy:4040;\n        proxy_http_version 1.1;\n        proxy_pass_request_headers off;\n        proxy_set_header Upgrade",
    "test": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -f tests.scripts.test_nginx_hub tests.scripts.test_hub_stack"
   },
   {
@@ -1113,8 +1113,8 @@
   {
    "id": "stack_hub_publishes_a_port",
    "file": "docker-compose.stack.yml",
-   "old": "    container_name: ants-hub\n    restart: unless-stopped\n",
-   "new": "    container_name: ants-hub\n    restart: unless-stopped\n    ports:\n      - \"4040:4040\"\n",
+   "old": "    container_name: ants-hub-legacy\n    restart: unless-stopped\n",
+   "new": "    container_name: ants-hub-legacy\n    restart: unless-stopped\n    ports:\n      - \"4040:4040\"\n",
    "test": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -f tests.scripts.test_hub_stack"
   },
   {

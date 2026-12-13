@@ -114,7 +114,7 @@ class TheText(unittest.TestCase):
         self.assertNotIn("http_cookie", UP)
         self.assertNotIn("http_authorization", UP)
         self.assertIn("proxy_set_header X-Client-Address $remote_addr;", UP)
-        self.assertIn("set $ants_hub ants-hub:4040;", UP)
+        self.assertIn("set $ants_hub ants-hub-legacy:4040;", UP)
         self.assertIn("error_page 502 504 = @hub_off;", UP)
         self.assertIn("proxy_hide_header X-Content-Type-Options;", UP)
 
@@ -169,7 +169,7 @@ def mini_conf(tmp, port, hub_port, images):
     cookie = stats.block_of(HEAD, "map $http_cookie $hub_cookie_session ")
     headers = "\n    ".join(m.group(0) for m in re.finditer(r"^\s*add_header (?:%s) [^;]+;" % "|".join(SECURITY), SERVER[:SERVER.index("location")], re.M))
     files = FILES.replace("/srv/hub-img/", images + "/")
-    up = UP.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "").replace("set $ants_hub ants-hub:4040;", "set $ants_hub 127.0.0.1:%d;" % hub_port)
+    up = UP.replace("resolver 127.0.0.11 valid=10s ipv6=off;", "").replace("set $ants_hub ants-hub-legacy:4040;", "set $ants_hub 127.0.0.1:%d;" % hub_port)
     off = "location @hub_off {%s}" % stats.block_of(CONF, "location @hub_off ")
     return ("daemon off;\nmaster_process off;\npid %(t)s/n%(p)d.pid;\nerror_log %(t)s/e%(p)d.log error;\nevents { worker_connections 1024; }\nhttp {\n  access_log %(t)s/a%(p)d.log;\n"
             "  client_body_temp_path %(t)s/b%(p)d;\n  proxy_temp_path %(t)s/p%(p)d;\n  %(zones)s\n  map $http_cookie $hub_cookie_session {%(cookie)s}\n  server {\n    listen 127.0.0.1:%(p)d;\n    %(headers)s\n"
