@@ -8,7 +8,6 @@
 #include "ants_app/start_menu.hpp"
 #include "ants_app/text_layout.hpp"
 #include "ants_app/ui_anim.hpp"
-#include "ants_app/version.hpp"
 #include "ants_app/wide_page.hpp"
 
 namespace ants::app {
@@ -220,52 +219,48 @@ void draw_title(IRenderer& r, const MenuElement& e) {
     draw_centered_line(r, e.text, e.rect, kCream, e.font);
 }
 
-// Option A: Classic Framed Hero backdrop for the Main start screen — dark inset command card flanked by 4 animated team ant portraits and a LEGACY badge.
+// Classic Framed Hero backdrop for the Main start screen: the real 1998 `ants!` logo (sprite 162 from antslogo, cropped below "Microsoft"),
+// a dark inset command card behind the buttons, and 4 tight animated team ant portraits with matching team accent bars.
 void draw_main_hero(IRenderer& r, const assets::AssetArchive& archive, const StartMenu& menu, const std::vector<MenuElement>& elems) {
     const int32_t dx = menu.wide_layout() ? StartMenu::kWideDx : 0;
     const int32_t top_dy = menu.wide_layout() ? StartMenu::kWideTopDy : 0;
     const int32_t mid_dy = menu.wide_layout() ? StartMenu::kWideMiddleDy : 0;
-    const int32_t bot_dy = menu.wide_layout() ? StartMenu::kWideBottomDy : 0;
     bool has_rejoin = false;
     for (const MenuElement& e : elems) {
         if (e.id == MenuId::Rejoin) { has_rejoin = true; break; }
+    }
+
+    // Real 1998 `ants!` logo from ants.chd (sprite 162 is 593x270; y >= 48 is the pure `ants!` art on the matching orange clay)
+    const int32_t logo_w = has_rejoin ? 228 : 265;
+    const int32_t logo_h = has_rejoin ? 86 : 100;
+    const int32_t logo_x = dx + (StartMenu::kWidth - logo_w) / 2;
+    const int32_t logo_y = top_dy + (has_rejoin ? 10 : 16);
+    if (archive.find_animation("antslogo") != nullptr) {
+        r.draw_sprite_region(162, logo_x, logo_y, logo_w, logo_h, 0, 48, 593, 222);
     }
 
     // Dark inset command card behind the menu buttons
     const ButtonRect card{dx + 140, has_rejoin ? (mid_dy + 70) : (mid_dy + 104), 360, has_rejoin ? 308 : 274};
     draw_inset(r, card, false);
 
-    // Compact LEGACY badge tucked under the title banner when the Rejoin bar is not shown
-    if (!has_rejoin) {
-        const ButtonRect badge{dx + 272, top_dy + 69, 96, 18};
-        draw_inset(r, badge, false);
-        draw_centered_line(r, "LEGACY", badge, kEdgeLight, FontSize::Px12);
-    }
-
-    // Four animated team ant portraits flanking the command card (Yellow, Red on the left; Blue, Black on the right)
+    // Four animated team ant portraits flanking the command card (team 0=Green, 1=Red, 2=Blue, 3=Black)
     struct HeroAnt { int32_t x; int32_t y; uint8_t team; ColorRGBA accent; uint32_t phase_ms; };
     const HeroAnt ants[4] = {
-        {dx + 58,  mid_dy + 142, 3, ColorRGBA{217, 180, 43, 255}, 0},
-        {dx + 58,  mid_dy + 244, 2, ColorRGBA{196, 62, 68, 255},  350},
-        {dx + 518, mid_dy + 142, 1, ColorRGBA{92, 110, 198, 255}, 700},
-        {dx + 518, mid_dy + 244, 0, ColorRGBA{130, 136, 148, 255}, 1050},
+        {dx + 68,  mid_dy + 156, 0, ColorRGBA{88, 178, 128, 255}, 0},
+        {dx + 68,  mid_dy + 252, 1, ColorRGBA{204, 72, 82, 255},  350},
+        {dx + 520, mid_dy + 156, 2, ColorRGBA{108, 122, 212, 255}, 700},
+        {dx + 520, mid_dy + 252, 3, ColorRGBA{156, 152, 164, 255}, 1050},
     };
     for (const HeroAnt& a : ants) {
-        const ButtonRect box{a.x, a.y, 64, 68};
+        const ButtonRect box{a.x, a.y, 52, 48};
         draw_inset(r, box, false);
         r.fill_rect(box.x + 3, box.y + 3, box.w - 6, 3, a.accent);
         MenuElement portrait;
         portrait.kind = MenuKind::Portrait;
-        portrait.rect = ButtonRect{box.x + 4, box.y + 6, box.w - 8, box.h - 10};
+        portrait.rect = ButtonRect{box.x + 4, box.y + 4, box.w - 8, box.h - 6};
         portrait.team = a.team;
         draw_portrait(r, archive, portrait, menu.now_ms() + a.phase_ms);
     }
-
-    // Subtle version stamp in the bottom-right corner
-    const std::string ver(VERSION_STRING);
-    const int32_t vw = r.get_text_width(ver, FontSize::Px12);
-    const int32_t screen_w = menu.wide_layout() ? (StartMenu::kWidth + 2 * StartMenu::kWideDx) : StartMenu::kWidth;
-    r.draw_text(ver, screen_w - vw - 22, bot_dy + 448, kInkDim, FontSize::Px12);
 }
 
 }  // anonymous namespace
@@ -274,8 +269,10 @@ void render_start_menu(IRenderer& renderer, const assets::AssetArchive& archive,
     if (menu.wide_layout()) draw_wide_background(renderer, archive, PageClay::Tiles);         // the 16:9 menu: the wide clay and frame (its elements are already where the layout puts them)
     else draw_background(renderer, archive);
     const std::vector<MenuElement> elems = menu.elements();
+    const bool main_hero = menu.panel() == MenuPanel::Main && archive.find_animation("antslogo") != nullptr;
     if (menu.panel() == MenuPanel::Main) draw_main_hero(renderer, archive, menu, elems);
     for (const MenuElement& e : elems) {
+        if (main_hero && e.kind == MenuKind::Title) continue;                                 // replaced by the real 1998 `ants!` logo sprite
         switch (e.kind) {
             case MenuKind::Title: draw_title(renderer, e); break;
             case MenuKind::Text: draw_wrapped(renderer, e.text, e.rect, ink_color(e.tone), e.font, e.centered); break;
