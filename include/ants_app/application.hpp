@@ -230,7 +230,7 @@ struct ApplicationConfig {
     /// --seat, --bot, --headless, --screenshot, --player / -pnum, --select-ant, --select-base, --open-menu, --scorecard) and with --start-menu, which forces it (also headless, for the tests
     /// and the screenshots). A config that is made by hand has it off, which is the game without a menu exactly; the web build never shows it (its page has its own controls).
     bool start_menu{false};
-    /// --server wss://HOST[/PATH] or HOST[:PORT]: the game server of the menu's Join and Host. Empty: the settings key `server`, else wss://beta.playants.org/ws (start_menu.hpp parse_server).
+    /// --server wss://HOST[/PATH] or HOST[:PORT]: the game server of the menu's Join and Host. Empty: the settings key `server`, else wss://legacy.playants.org/ws (start_menu.hpp parse_server).
     std::string server;
     /// For the tests: the system clipboard that the menu pastes from and copies the room's code to (empty: SDL's), and the name lookup of the menu's connection (empty: the system's)
     std::function<std::string()> clipboard_get;

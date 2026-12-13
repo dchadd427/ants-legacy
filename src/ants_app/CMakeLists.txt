@@ -164,6 +164,7 @@ add_executable(ants
 if(MSVC)
     enable_language(RC)
     target_sources(ants PRIVATE ants.rc)
+    target_link_options(ants PRIVATE "/SUBSYSTEM:WINDOWS" "/ENTRY:mainCRTStartup")
 endif()
 
 target_link_libraries(ants PRIVATE

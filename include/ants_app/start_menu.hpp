@@ -39,9 +39,9 @@ namespace ants::app {
 
 // ---- what the menu remembers ---------------------------------------------------------------------------------------------------------------------------
 
-/// The game server that Join and Host use when nothing else is said (--server, the settings key `server`): the public beta server's encrypted door, wss://beta.playants.org/ws (the site's port 443). The
+/// The game server that Join and Host use when nothing else is said (--server, the settings key `server`): the public legacy server's encrypted door, wss://legacy.playants.org/ws (the site's port 443). The
 /// desktop game talks to a server on the Internet through TLS only; plain TCP (the server's game port, 4001) is for a server on this machine or the local network.
-inline constexpr const char* kDefaultServerHost = "beta.playants.org";
+inline constexpr const char* kDefaultServerHost = "legacy.playants.org";
 inline constexpr uint16_t kDefaultServerPort = 443;
 inline constexpr const char* kDefaultServerPath = "/ws";
 inline constexpr uint16_t kLocalServerPort = 4001;
@@ -69,7 +69,7 @@ bool parse_server(const std::string& text, ServerAddress& out, std::string& why)
 std::string server_label(const ServerAddress& server);
 /// The wss URL of the encrypted door of `server`; empty for a plain TCP server
 std::string server_url(const ServerAddress& server);
-/// What the screens call the server in their lines ("Server: beta.playants.org", "Connecting to beta.playants.org..."): the host of an encrypted door that has the default port and path (the host with ":port" and
+/// What the screens call the server in their lines ("Server: legacy.playants.org", "Connecting to legacy.playants.org..."): the host of an encrypted door that has the default port and path (the host with ":port" and
 /// the path when it has others), host:port for plain TCP. Not a key: server_label is the written form that names the server for the rejoin keys.
 std::string server_display(const ServerAddress& server);
 
