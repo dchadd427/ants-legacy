@@ -18,13 +18,13 @@
     var OPENING_MS = 15000, GIVE_UP_MS = 60000;          // a hand-off that is still here after the first has been slow: Home takes presses again, and says so; after the second the page says that it did not come
     var GAMES = 'home/games';                            // the Games list, Quick host and the Room's switch (games.js, games.css): loaded once, after the first paint
     var TEXT = {
-        name: 'Ants!', quickHost: 'Quick host', quickJoin: 'Quick join', history: 'Match history', games: 'Games', room: 'Room', menu: 'Menu', login: 'Log in', leave: 'Leave', left: 'You left the room.',
+        name: 'Ants!', quickHost: 'Quick host', quickJoin: 'Quick join', history: 'Match history', download: 'Download', games: 'Games', room: 'Room', menu: 'Menu', login: 'Log in', leave: 'Leave', left: 'You left the room.',
         slow: 'The game is slow to open. Reload this page to get your seat back.', failed: 'The game did not open. Reload this page to get your seat back.',
         players: 'Players', chat: 'Chat', views: 'Home views'
     };
     // The Menu's links: the footer's and the header's (test_web_home_screen.py keeps them equal), and the page's How it works (no address)
     var MENU_MAIN = [['Home', '/'], ['Matches', '/matches'], ['Map maker', '/mapmaker'], ['How it works', ''], ['Discord server', 'https://discord.gg/WaWrXQnKPj']];
-    var MENU_SMALL = [['Sprites and sounds', '/asset_catalog/'], ['What\u2019s new', '/changelog'], ['GitHub', 'https://github.com/dchadd427/ants-legacy'], ['Feedback', 'https://github.com/dchadd427/ants-legacy/issues'], ['Legal', '/legal']];
+    var MENU_SMALL = [['Download', 'https://github.com/dchadd427/ants-legacy/releases/latest'], ['Sprites and sounds', '/asset_catalog/'], ['What\u2019s new', '/changelog'], ['GitHub', 'https://github.com/dchadd427/ants-legacy'], ['Feedback', 'https://github.com/dchadd427/ants-legacy/issues'], ['Legal', '/legal']];
     var TABS = [['games', 'Games'], ['players', 'Players'], ['chat', 'Chat']];      // the phone's strip (a window up to 700 px wide or up to 500 px high): one view at a time
     var PHONE = '(max-width: 700px), (max-height: 500px)';
 
@@ -104,12 +104,16 @@
         var quickHost = stub('quick host', TEXT.quickHost), quickJoin = stub('quick join', TEXT.quickJoin);
         var histLink = el('a', 'btn quick hist', TEXT.history);       // (Match history: the page of the matches; a link, in a new tab while the page holds a room: marks())
         histLink.href = '/matches';
+        var dlLink = el('a', 'btn quick dl', TEXT.download);
+        dlLink.href = 'https://github.com/dchadd427/ants-legacy/releases/latest';
+        dlLink.setAttribute('target', '_blank'); dlLink.setAttribute('rel', 'noopener noreferrer');
+        dlLink.setAttribute('title', 'Download Ants Legacy for Windows (.exe / .zip), macOS, and Linux');
         var gamesBtn = stub('hchip games', ''), gamesPill = el('span', 'pill');       // (no Games button in the bar: the games list is always on Home, and a phone's strip has Games. The button and its count stay as the list's own handle and are not placed in the page)
         gamesPill.hidden = true; gamesBtn.appendChild(el('span', 'name', TEXT.games)); gamesBtn.appendChild(gamesPill);
         var right = el('div', 'hright'), login = button('hlogin', TEXT.login); login.hidden = true;       // (the login chip: the chat dock fills it and shows it where the hub offers a login)
         var menuHome = menuButton();
         right.appendChild(login); right.appendChild(menuHome);
-        [heading(), quickHost, quickJoin, histLink, right].forEach(function (n) { bar.appendChild(n); });
+        [heading(), quickHost, quickJoin, histLink, dlLink, right].forEach(function (n) { bar.appendChild(n); });
         var main = el('main', 'hmain'); main.id = 'hmain';       // the games list and the players list mount here, side by side; the chat dock comes after it
         var tabs = el('nav', 'htabs'), tab = 'games', tabBtns = {}; tabs.setAttribute('aria-label', TEXT.views);
         TABS.forEach(function (t) {
