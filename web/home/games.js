@@ -41,7 +41,8 @@
     var LIVE_EVERY = 5000, LIVE_SOON = 1500, LIVE_CAP = 300000;           // ms between two looks at /live (never less: the page's own door asks no faster), the shortest wait when a room has gone (it may have started its match), the longest wait after failures
     var LIVE_MAX = 50;                                   // matches that are shown (the door lists 50 at the most)
     var BOX_MAX = 999999;                                // the most that a score box shows (the door cuts to it; so does this page)
-    var SLOT_MAX = 150;                                  // the most empty cards that are ever tried (a window of 4K holds about 130)
+    var LOBBY_SLOTS = 25;                                // fixed 25 sequentially numbered lobbies (#1 .. #25)
+    var SLOT_MAX = LOBBY_SLOTS;                          // capped at 25 numbered lobbies total
     var SLOT_PHONE = 3, SLOT_PHONE_LIVE = 2;             // the empty cards of the popover, which has no height to fill (one card wide; two while matches are in progress)
     var LIVE_ID = /^[A-Za-z0-9_]{1,24}-[0-9]{8}-[0-9]{6}Z(-[0-9]{1,4})?$/;           // the shape of a match's id (docs/SERVER.md "Live matches"): nothing else is ever put into an address
     var BOT_NAME = /^Bot \(|\(bot(, [^()]+)?\)$/;           // a computer player's name as a server writes it ("Pip (bot, Hard)", "Kit (bot, idle)"; the older "Bot (Medium)"): the rule of the lobby's name check, which keeps these names from people
@@ -61,7 +62,9 @@
         already: 'Your room is already public.', running: 'Your match is running.', idle: 'Your room went invite only after 30 minutes. Make it public again?',
         hostChanged: 'This room is invite only again because the host changed.', stillPrivate: 'Your room is still invite only. Use the Public switch in the room.',
         privateTag: 'Invite only', fogTag: 'Fog',
-        slotName: 'Open lobby', slotSay: 'Empty', slotHost: 'Host here', slotAria: 'Host a game here',
+        slotName: 'Lobby', slotSay: 'Empty', slotHost: 'Host here', slotAria: 'Host a game here',
+        filtAll: 'All', filtOpen: 'Open', filtLive: 'In progress', filtEmpty: 'Empty',
+        filtNoneOpen: 'No open lobbies right now.', filtNoneLive: 'No matches in progress right now.', filtNoneEmpty: 'All 25 lobbies are in use.',
         watch: 'Watch', liveMark: 'Live', mode187: '187', inProgress: 'In progress', soFar: ' so far', starting: 'Starting\u2026', nobodyNamed: 'Players not named',
         scoresLive: ' scores are live', showBoard: 'Show the scoreboard', hideBoard: 'Hide the scoreboard', score: 'Score', kills: 'Kills', noScore: 'no score yet', player: 'Player', team: 'Team', bot: ' (bot)', leading: ' leading',
         full: 'That room is full.', started: 'The match in that room has already started.', gone: 'That game is not open any more.', silent: 'The server did not answer. Try again in a moment.'
@@ -491,6 +494,24 @@
 
         // ---- the list's popover ----
         var pop = el('section', 'gpop'), popHead = el('div', 'gphead'), popTitle = el('h2', 'gptitle', TEXT.title), popCount = el('span', 'gpcount'), popNote = el('p', 'gpnote');
+        var filterBar = el('div', 'gfilters'), filterMode = 'all', filterBtns = {};
+        filterBar.setAttribute('role', 'tablist'); filterBar.setAttribute('aria-label', 'Filter lobbies');
+        [['all', TEXT.filtAll], ['open', TEXT.filtOpen], ['live', TEXT.filtLive], ['empty', TEXT.filtEmpty]].forEach(function (f) {
+            var fb = button('gfilt' + (f[0] === 'all' ? ' on' : ''), f[1], guard(function () { setFilter(f[0]); }));
+            fb.setAttribute('role', 'tab'); fb.setAttribute('aria-selected', f[0] === 'all' ? 'true' : 'false');
+            filterBtns[f[0]] = fb; filterBar.appendChild(fb);
+        });
+        function setFilter(mode) {
+            if (filterMode === mode) return;
+            filterMode = mode;
+            Object.keys(filterBtns).forEach(function (k) {
+                var on = k === mode;
+                filterBtns[k].className = 'btn gfilt' + (on ? ' on' : '');
+                filterBtns[k].setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            paintedSig = null; liveSig = null; paintList();
+        }
+        var popEmptyFilter = el('p', 'gemline'); popEmptyFilter.hidden = true;
         var popBody = el('div', 'gpbody'), popList = el('ul', 'glist'), popLoad = el('p', 'gemline', TEXT.loading), popOff = el('div', 'goff'), popLegend = el('p', 'glegend');
         var liveBox = el('div', 'glivebox'), liveHead = el('h3', 'gsub', TEXT.inProgress), liveList = el('ul', 'glist glivelist');
         var popJoin = el('div', 'gjoining'), popJoinText = el('span'), popJoinStop = button('sm', TEXT.cancel, guard(function () { cancelJoin(); }));
@@ -507,8 +528,8 @@
         codeInput.setAttribute('spellcheck', 'false'); codeInput.setAttribute('aria-describedby', 'gc-hint'); codeHint.id = 'gc-hint';
         codeRow.appendChild(codeInput); codeRow.appendChild(codeGo); codeRow.appendChild(codeClose); codeBox.appendChild(codeRow); codeBox.appendChild(codeHint);
         codeLink.type = 'button'; codeBox.id = 'gc-box'; codeBox.hidden = true; codeLink.setAttribute('aria-expanded', 'false'); codeLink.setAttribute('aria-controls', 'gc-box'); codeClose.setAttribute('aria-label', TEXT.closeCode);
-        [popList, popLoad, popOff, liveBox].forEach(function (n) { popBody.appendChild(n); });
-        [popHead, codeBox, popJoin, popNote, popBody, popLegend].forEach(function (n) { pop.appendChild(n); });
+        [popEmptyFilter, popList, popLoad, popOff, liveBox].forEach(function (n) { popBody.appendChild(n); });
+        [popHead, filterBar, codeBox, popJoin, popNote, popBody, popLegend].forEach(function (n) { pop.appendChild(n); });
         if (docked) pop.className += ' gdock';
         (env.dock || host).appendChild(pop);
         codeInput.addEventListener('input', guard(function () { codeHint.textContent = ''; }));
@@ -566,9 +587,10 @@
             return pic;
         }
         // `lock` ('private', or 'yours' for the page's own): a locked card (a private room): dimmed, with the tags INVITE ONLY, Yours and 187 and a padlock where Join stands. No button, link, focus stop or data-code; a screen reader hears one sentence (the pieces are hidden from it).
-        function rowNode(row, onList, best, yours, lock) {
+        function rowNode(row, onList, best, yours, lock, num) {
             var li = el(onList ? 'li' : 'div', lock ? 'gitem gpriv' : 'gitem'), seats = seatsOf(row), pic = picOf(row), text = el('span', 'gtxt'), top = el('span', 'gtop'), line = el('span', 'gline'), dots = el('span', 'gdots');
             dots.setAttribute('aria-hidden', 'true');
+            if (num) top.appendChild(el('span', 'gnum', '#' + num));
             top.appendChild(paintName(el('span', 'gname'), row.host)); top.appendChild(el('span', 'gmapname', row.mapName));
             seats.dots.forEach(function (kind, i) { dots.appendChild(el('i', 'gdot ' + kind + ' c' + i)); });
             line.appendChild(dots); line.appendChild(el('span', 'gcount', seats.count)); line.appendChild(el('span', 'gbots', seats.bots));
@@ -607,13 +629,14 @@
         }
         // One match that runs now: the map's square, the map (the room's host is not known: the door carries no room), a red Live mark (and the tag 187 beside it for a match of mode 187), the players (a dot of their color and their names) and how long it has run; Watch opens the
         // player on it in this tab, or in a NEW one while the page holds a room, so that its seat stays (markWatch)
-        function liveNode(e) {
+        function liveNode(e, num) {
             var li = el('li', 'gitem glive'), text = el('span', 'gtxt'), top = el('span', 'gtop'), line = el('span', 'gline'), dots = el('span', 'gdots'), who = el('span', 'gwho'), len = el('span', 'glen', lengthWords(e));
             var names = e.who.map(seatName).join(', ') || TEXT.nobodyNamed, go = el('a', 'btn gwatch', TEXT.watch), marks = el('span', 'gmarks'), kind = e.mode187 ? TEXT.mode187 + ' match' : 'match';
             dots.setAttribute('aria-hidden', 'true');
             e.who.forEach(function (w) { var d = el('i', 'gdot ' + (BOT_NAME.test(w.name) ? 'bot' : 'player')); d.className += w.seat < 0 ? ' cn' : ' c' + w.seat; dots.appendChild(d); });          // (a computer player is a ring, as in the open rooms; a color that the door does not know is a neutral dot)
             who.textContent = names; who.setAttribute('title', names);
             marks.appendChild(el('span', 'glive-mark', TEXT.liveMark)); if (e.mode187) marks.appendChild(el('span', 'gmode', TEXT.mode187));          // (the mark and the tag are one pair: a narrow row moves them down together)
+            if (num) top.appendChild(el('span', 'gnum', '#' + num));
             top.appendChild(el('span', 'gname', e.mapName)); top.appendChild(marks);
             line.appendChild(dots); line.appendChild(who); line.appendChild(len);
             text.appendChild(top); text.appendChild(line); li.appendChild(picOf(e)); li.appendChild(text);
@@ -688,16 +711,17 @@
             });
         }
         function liveShown() { return liveLoaded && !liveOff && loaded; }          // (the section stands only with an answer of /live that was good and the list's own first look done)
-        function paintLive() {
-            var on = liveShown(), active = doc.activeElement, focusAttr = active && active.getAttribute ? (active.getAttribute('data-live') ? 'data-live' : active.getAttribute('data-score') ? 'data-score' : '') : '', focusId = focusAttr ? active.getAttribute(focusAttr) : null;
+        function paintLive(startNum) {
+            var on = liveShown() && (filterMode === 'all' || filterMode === 'live'), active = doc.activeElement, focusAttr = active && active.getAttribute ? (active.getAttribute('data-live') ? 'data-live' : active.getAttribute('data-score') ? 'data-score' : '') : '', focusId = focusAttr ? active.getAttribute(focusAttr) : null;
             liveBox.hidden = !on || !live.length;                             // (no match running: no box at all, so an empty list does not grow the panel)
             liveNote.hidden = !live.some(function (e) { return !!e.scores; });          // ("scores are live" only when the door gives scores)
             if (!on) { liveSig = null; liveLens = []; while (liveList.firstChild) liveList.removeChild(liveList.firstChild); return; }          // (nothing of a match stays in the page while the section is away)
-            var sig = JSON.stringify(live.map(function (e) { return [e.id, e.map, e.who, e.mode187]; }));
+            var base = typeof startNum === 'number' ? startNum : 1;
+            var sig = JSON.stringify([base, live.map(function (e) { return [e.id, e.map, e.who, e.mode187]; })]);
             if (sig !== liveSig) {                                              // (made again only when a match, its map or its players came or went: a focus stays, and the clocks tick in place)
                 liveSig = sig; liveLens = [];
                 while (liveList.firstChild) liveList.removeChild(liveList.firstChild);
-                live.forEach(function (e) { liveList.appendChild(liveNode(e)); });
+                live.forEach(function (e, idx) { liveList.appendChild(liveNode(e, base + idx)); });
                 if (focusId) { var again = liveList.querySelector('[' + focusAttr + '="' + focusId + '"]'); if (again && again.focus) again.focus(); }
             }
             live.forEach(function (e, i) {
@@ -716,60 +740,89 @@
         }
         function paintList() {
             var shown = listRows(), lead = shown.length - visibleRows().length, active = doc.activeElement, focusCode = active && active.getAttribute ? active.getAttribute('data-code') : null, locks = lockedList();
+            var shownLocks = locks.slice(0, LOCKED_SHOWN), liveCount = liveShown() ? live.length : 0;
+            var occupied = shown.length + shownLocks.length + liveCount;
+            var emptyCount = Math.max(0, LOBBY_SLOTS - occupied);
             popCount.textContent = countLine(shown.length, locks.length);
-            paintLive();
+            filterBar.hidden = !(loaded && !off);
+            filterBtns.all.textContent = TEXT.filtAll + ' (' + Math.max(LOBBY_SLOTS, occupied) + ')';
+            filterBtns.open.textContent = TEXT.filtOpen + ' (' + shown.length + ')';
+            filterBtns.live.textContent = TEXT.filtLive + ' (' + liveCount + ')';
+            filterBtns.empty.textContent = TEXT.filtEmpty + ' (' + emptyCount + ')';
+            paintLive(shown.length + shownLocks.length + 1);
             paintPill();
             popLoad.hidden = loaded; popOff.hidden = !(loaded && off);
-            popList.hidden = !(loaded && !off); popLegend.hidden = popList.hidden;          // (a list that is on has the empty cards that fit: fitSlots below)
+            var listVisible = loaded && !off && filterMode !== 'live';
+            popList.hidden = !listVisible; popLegend.hidden = !(loaded && !off);
             popNote.hidden = !popNote.textContent;
+            var emptyMsg = '';
+            if (loaded && !off) {
+                if (filterMode === 'open' && !shown.length) emptyMsg = TEXT.filtNoneOpen;
+                else if (filterMode === 'live' && !liveCount) emptyMsg = TEXT.filtNoneLive;
+                else if (filterMode === 'empty' && !emptyCount) emptyMsg = TEXT.filtNoneEmpty;
+            }
+            popEmptyFilter.textContent = emptyMsg;
+            popEmptyFilter.hidden = !emptyMsg;
             var focusSlot = active && active.getAttribute ? active.getAttribute('data-slot') : null;
-            var sig = JSON.stringify(shown.map(function (r) { return [r.code, r.host, r.map, r.people, r.bots, r.free, r.size, r.fog]; }).concat(lead, locks.map(function (l) { return [l.row.host, l.row.map, l.row.mode187, l.row.people, l.row.bots, l.row.free, l.row.size, l.yours, l.row.fog]; })));       // (the rows are made again only when what they show changed: a press that straddles a repaint is not lost, and a focus stays)
+            var sig = JSON.stringify([filterMode, emptyCount, occupied, shown.map(function (r) { return [r.code, r.host, r.map, r.people, r.bots, r.free, r.size, r.fog]; }), lead, locks.map(function (l) { return [l.row.host, l.row.map, l.row.mode187, l.row.people, l.row.bots, l.row.free, l.row.size, l.yours, l.row.fog]; })]);
             if (sig !== paintedSig) {
                 paintedSig = sig;
                 while (popList.firstChild) popList.removeChild(popList.firstChild);
-                joinButtons = []; lockAnchor = null; slotsOn = 0;          // (the empty cards were taken out with the rest: they come back below, the same cards, as many as fit)
-                shown.forEach(function (r, n) { popList.appendChild(rowNode(r, true, n === lead && shown.length - lead > 1, n < lead)); });
-                locks.slice(0, LOCKED_SHOWN).forEach(function (l) { var card = rowNode(l.row, true, false, false, l.yours ? 'yours' : 'private'); lockAnchor = lockAnchor || card; popList.appendChild(card); });
-                if (locks.length > LOCKED_SHOWN) { var more = locks.length - LOCKED_SHOWN, tail = el('li', 'gmore', 'and ' + (locks.length >= ROWS_MAX ? (ROWS_MAX - LOCKED_SHOWN) + '+' : more) + ' more invite-only room' + (more === 1 ? '' : 's')); lockAnchor = lockAnchor || tail; popList.appendChild(tail); }
+                joinButtons = []; lockAnchor = null; slotsOn = 0;
+                if (filterMode === 'all' || filterMode === 'open') {
+                    shown.forEach(function (r, n) { popList.appendChild(rowNode(r, true, n === lead && shown.length - lead > 1, n < lead, null, n + 1)); });
+                }
+                if (filterMode === 'all') {
+                    shownLocks.forEach(function (l, idx) { var card = rowNode(l.row, true, false, false, l.yours ? 'yours' : 'private', shown.length + idx + 1); lockAnchor = lockAnchor || card; popList.appendChild(card); });
+                    if (locks.length > LOCKED_SHOWN) { var more = locks.length - LOCKED_SHOWN, tail = el('li', 'gmore', 'and ' + (locks.length >= ROWS_MAX ? (ROWS_MAX - LOCKED_SHOWN) + '+' : more) + ' more invite-only room' + (more === 1 ? '' : 's')); lockAnchor = lockAnchor || tail; popList.appendChild(tail); }
+                }
                 busy(joining, popJoinText.textContent);
                 if (focusCode) { var again = popList.querySelector('[data-code="' + focusCode + '"]'); if (again && again.focus) again.focus(); }
             }
-            fitSlots(loaded && !off, shown.length);
-            if (focusSlot !== null && slotsOn) { var slot = popList.querySelector('[data-slot="' + Math.min(Number(focusSlot), slotsOn - 1) + '"]'); if (slot && slot.focus) slot.focus(); }       // (the card that had the focus, or the last one when it is gone)
+            var showSlots = loaded && !off && (filterMode === 'all' || filterMode === 'empty');
+            fitSlots(showSlots, occupied, emptyCount);
+            if (focusSlot !== null && slotsOn) { var slot = popList.querySelector('[data-slot="' + Math.min(Number(focusSlot), slotsOn - 1) + '"]'); if (slot && slot.focus) slot.focus(); }
         }
-        // ---- the empty cards ("lobby slots"): as many as the list can hold with nothing to scroll ----
+        // ---- the empty cards (sequentially numbered lobbies up to 25) ----
         function hasLive() { return liveShown() && live.length > 0; }
-        function setSlots(n) {                             // n empty cards stand after the rooms and before the locked cards (the cards are made once and kept: a card that stays is the same node, with its focus)
+        function setSlots(n, startNum) {
+            var base = typeof startNum === 'number' ? startNum : 1;
             while (slotsOn > n) popList.removeChild(slotPool[--slotsOn]);
-            while (slotsOn < n) { var card = slotPool[slotsOn] || (slotPool[slotsOn] = slotNode(slotsOn)); popList.insertBefore(card, lockAnchor); slotsOn++; }
+            while (slotsOn < n) {
+                var idx = slotsOn, num = base + idx;
+                var card = slotPool[idx] || (slotPool[idx] = slotNode(idx, num));
+                var numEl = card.querySelector('.gnum'), nameEl = card.querySelector('.gname');
+                if (numEl) numEl.textContent = '#' + num;
+                if (nameEl) nameEl.textContent = TEXT.slotName + ' ' + num;
+                popList.insertBefore(card, lockAnchor); slotsOn++;
+            }
+            for (var k = 0; k < slotsOn; k++) {
+                var c = slotPool[k], nEl = c.querySelector('.gnum'), nmEl = c.querySelector('.gname'), nVal = base + k;
+                if (nEl) nEl.textContent = '#' + nVal;
+                if (nmEl) nmEl.textContent = TEXT.slotName + ' ' + nVal;
+            }
         }
-        function holds(n) { setSlots(n); return popBody.scrollHeight <= popBody.clientHeight; }          // (the body has nothing to scroll with n empty cards in it: the browser's own word for it)
-        function fitSlots(on, taken) {                     // the docked list: the most empty cards that leave the body nothing to scroll (the rooms, the locked cards and the matches take their room first, so a list that fills the body has none);
-            var lo = slotsOn, hi = SLOT_MAX + 1, step;     // the popover has no height to fill: three cards (two with matches in progress), the rooms among them
-            if (!on) return setSlots(0);
-            if (!docked) return setSlots(Math.max(0, (hasLive() ? SLOT_PHONE_LIVE : SLOT_PHONE) - taken));
-            if (!(popBody.clientHeight > 0)) return;       // (no layout to ask: the list is covered, or has none. It is asked again when the body has a size)
-            if (lo > 0 && holds(lo) && (lo === SLOT_MAX || !holds(lo + 1))) return setSlots(lo);          // (the usual look: nothing changed since the last one)
-            lo = 0;
-            if (!holds(0)) return;                         // (the rooms and the matches scroll by themselves: no empty card)
-            for (step = 1; lo + step < hi; step *= 2) { if (holds(lo + step)) lo += step; else { hi = lo + step; break; } }        // (the answer is between lo, which holds, and hi, which does not: the steps double, then halve)
-            while (hi - lo > 1) { if (holds((lo + hi) >> 1)) lo = (lo + hi) >> 1; else hi = (lo + hi) >> 1; }
-            setSlots(lo);
+        function fitSlots(on, occupied, emptyCount) {
+            if (!on) return setSlots(0, 1);
+            var startNum = (typeof occupied === 'number' ? occupied : 0) + 1;
+            if (!docked) return setSlots(Math.min(emptyCount, Math.max(0, (hasLive() ? SLOT_PHONE_LIVE : SLOT_PHONE) - (occupied || 0))), startNum);
+            setSlots(emptyCount, startNum);
         }
-        function refit() {                                 // the body or the matches changed their size (the window, the players' column, the chat, a scoreboard): at the next frame, so that a scrollbar that goes with the cards cannot
-            if (!isOpen || fitFrame !== null) return;      // make the observer's own size change again in the middle of its call (the browser's "loop completed with undelivered notifications")
+        function refit() {
+            if (!isOpen || fitFrame !== null) return;
             if (!win.requestAnimationFrame) return paintList();
             fitFrame = win.requestAnimationFrame(guard(function () { fitFrame = null; if (isOpen) paintList(); }));
         }
-        function slotNode(n) {                             // a dashed card with a plus: no name and no count, nobody waits; its button is Quick host (the question first: Public or Invite only), and the plus is the same press for a pointer
+        function slotNode(n, num) {
             var li = el('li', 'gitem gslot'), text = el('span', 'gtxt'), top = el('span', 'gtop'), line = el('span', 'gline'), dots = el('span', 'gdots'), pic = el('span', 'gmap'), b = button('gjoin', TEXT.slotHost, null), i;
             pic.setAttribute('aria-hidden', 'true'); dots.setAttribute('aria-hidden', 'true');
             for (i = 0; i < 4; i++) { var d = el('i', 'gdot open'); d.className += ' c' + i; dots.appendChild(d); }
-            top.appendChild(el('span', 'gname', TEXT.slotName)); line.appendChild(dots); line.appendChild(el('span', 'gsay', TEXT.slotSay));
+            top.appendChild(el('span', 'gnum', '#' + (num || (n + 1))));
+            top.appendChild(el('span', 'gname', TEXT.slotName + ' ' + (num || (n + 1)))); line.appendChild(dots); line.appendChild(el('span', 'gsay', TEXT.slotSay));
             text.appendChild(top); text.appendChild(line); li.appendChild(pic); li.appendChild(text); li.appendChild(b);
             b.setAttribute('aria-label', TEXT.slotAria); b.setAttribute('data-slot', String(n));
             b.addEventListener('click', guard(function () { hostFrom = b; try { quickHost(); } finally { hostFrom = null; } }));
-            pic.addEventListener('click', guard(function () { b.click(); }));          // (the plus is no second control: it is hidden from a screen reader and has no focus stop, and a press on it is a press on Host here)
+            pic.addEventListener('click', guard(function () { b.click(); }));
             return li;
         }
         function place() {                                 // under the bar, at the Games button (a phone: the whole width); no taller than what is left of the window
