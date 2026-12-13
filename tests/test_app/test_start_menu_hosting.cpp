@@ -275,9 +275,9 @@ void run_start_menu_hosting_tests() {
             ASSERT_TRUE(parse_server(server_label(s), back, why) && back == s);            // the label is a server again
             ASSERT_EQ(server_url(s).empty(), g.tcp);                                       // (a wss server has a URL, a plain one has none)
         }
-        ASSERT_EQ(server_label(ServerAddress{}), std::string("wss://beta.playants.org/ws"));
-        ASSERT_EQ(server_url(ServerAddress{}), std::string("wss://beta.playants.org/ws"));
-        ASSERT_EQ(server_display(ServerAddress{}), std::string("beta.playants.org"));
+        ASSERT_EQ(server_label(ServerAddress{}), std::string("wss://legacy.playants.org/ws"));
+        ASSERT_EQ(server_url(ServerAddress{}), std::string("wss://legacy.playants.org/ws"));
+        ASSERT_EQ(server_display(ServerAddress{}), std::string("legacy.playants.org"));
         ASSERT_EQ(server_display(ServerAddress{"example.org", 8443}), std::string("example.org:8443"));
         ASSERT_EQ(server_display(ServerAddress{"example.org", 443, false, "/play"}), std::string("example.org/play"));
         ASSERT_EQ(server_label(ServerAddress{"::1", 4010, true}), std::string("[::1]:4010"));

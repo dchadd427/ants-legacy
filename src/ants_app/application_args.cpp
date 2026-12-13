@@ -271,7 +271,7 @@ ApplicationConfig Application::parse_arguments(int argc, char* argv[]) {
             ServerAddress parsed;
             std::string why;
             if (i + 1 >= argc) {
-                if (cfg.startup_error.empty()) cfg.startup_error = "--server needs HOST[:PORT] or wss://HOST/ws, e.g. --server wss://beta.playants.org/ws";
+                if (cfg.startup_error.empty()) cfg.startup_error = "--server needs HOST[:PORT] or wss://HOST/ws, e.g. --server wss://legacy.playants.org/ws";
             } else {
                 cfg.server = argv[++i];
                 if (!parse_server(cfg.server, parsed, why) && cfg.startup_error.empty()) cfg.startup_error = "--server " + cfg.server + ": " + why;

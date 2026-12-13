@@ -175,7 +175,7 @@ bool local_host(const std::string& host) {
 bool parse_server(const std::string& text_in, ServerAddress& out, std::string& why) {
     std::string text = trim_blanks(text_in);
     if (text.empty()) {
-        why = "The server is empty: write HOST or wss://HOST/ws, for example wss://beta.playants.org/ws.";
+        why = "The server is empty: write HOST or wss://HOST/ws, for example wss://legacy.playants.org/ws.";
         return false;
     }
     for (char c : text) {
