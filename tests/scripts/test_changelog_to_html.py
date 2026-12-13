@@ -68,7 +68,7 @@ def read_text(path):
         return f.read()
 
 
-GITHUB = "https://github.com/dchadd427/ants"
+GITHUB = "https://github.com/dchadd427/ants-legacy"
 BLOB = GITHUB + "/blob/main/"
 VOID = {"meta", "link", "img", "br", "hr", "input"}
 

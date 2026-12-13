@@ -187,7 +187,7 @@
   {
    "id": "small_links_lose_feedback",
    "file": "web/site_nav.js",
-   "old": "['Feedback', 'https://github.com/dchadd427/ants/issues'], ",
+   "old": "['Feedback', 'https://github.com/dchadd427/ants-legacy/issues'], ",
    "new": "",
    "test": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -f tests.scripts.test_web_site_nav"
   },
