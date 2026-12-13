@@ -280,7 +280,8 @@ void Application::update_mouse_grab() {
     const uint32_t flags = SDL_GetWindowFlags(window_);
     const bool sdl_fullscreen = (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0;
     const bool space = !config_.headless && os_fullscreen(window_);                          // (a headless run asks nothing of the window system)
-    const bool want = wants_mouse_grab(sdl_fullscreen, space, config_.headless);
+    const bool active_match = match_running() && !game_menu_open_ && !is_paused_;
+    const bool want = wants_mouse_grab(sdl_fullscreen, space, config_.headless, active_match);
     const bool asked = (flags & SDL_WINDOW_MOUSE_GRABBED) != 0;                              // the request (SDL_GetWindowMouseGrab is its effect: no while unfocused)
     if (asked != want) SDL_SetWindowMouseGrab(window_, want ? SDL_TRUE : SDL_FALSE);
 #if defined(__APPLE__)
