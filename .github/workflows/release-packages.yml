@@ -168,11 +168,62 @@ jobs:
       - name: Check the download (unpack it, start it from another folder, draw a page)
         run: python tools/package_game.py check dist/Ants-*-windows-*.zip
 
+      - name: Build Windows installer (exe)
+        run: |
+          version="$(head -n 1 VERSION)"
+          zip_path="$(ls dist/Ants-*-windows-*.zip | head -n 1)"
+          base="$(basename "$zip_path" .zip)"
+          stage="$RUNNER_TEMP/installer-stage"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$zip_path" "$stage"
+          root_dir="$(ls -d "$stage"/Ants-* | head -n 1)"
+          iss="$RUNNER_TEMP/ants.iss"
+          root_win="$(cygpath -w "$root_dir")"
+          out_win="$(cygpath -w "$PWD/dist")"
+          cat > "$iss" <<EOF
+          [Setup]
+          AppId={{7E8B6F4C-4D2A-4B9E-9A1D-2C5F8E7A3B10}
+          AppName=Ants Legacy
+          AppVersion=$version
+          AppPublisher=Ants Legacy
+          AppPublisherURL=https://legacy.playants.org
+          DefaultDirName={autopf}\\Ants Legacy
+          DefaultGroupName=Ants Legacy
+          PrivilegesRequired=lowest
+          PrivilegesRequiredOverridesAllowed=dialog
+          OutputDir=$out_win
+          OutputBaseFilename=${base}-setup
+          Compression=lzma2
+          SolidCompression=yes
+          ArchitecturesInstallIn64BitMode=x64compatible
+          UninstallDisplayIcon={app}\\AntsRemake.exe
+          WizardStyle=modern
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
+
+          [Files]
+          Source: "$root_win\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\\Ants Legacy"; Filename: "{app}\\AntsRemake.exe"
+          Name: "{group}\\Uninstall Ants Legacy"; Filename: "{uninstallexe}"
+          Name: "{autodesktop}\\Ants Legacy"; Filename: "{app}\\AntsRemake.exe"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\\AntsRemake.exe"; Description: "Launch Ants Legacy"; Flags: nowait postinstall skipifsilent
+          EOF
+          iscc="$(command -v iscc || echo "/c/Program Files (x86)/Inno Setup 6/ISCC.exe")"
+          "$iscc" "$(cygpath -w "$iss")"
+          ls -lh dist/Ants-*-setup.exe
+
       - uses: actions/upload-artifact@v7
         with:
           name: package-windows
           path: |
             dist/Ants-*.zip
+            dist/Ants-*.exe
             dist/Ants-*.package.json
           retention-days: 7
           if-no-files-found: error
@@ -319,7 +370,7 @@ jobs:
       - name: SHA256SUMS and latest.json
         run: |
           python3 tools/package_game.py manifest --dir dist | tee manifest.txt
-          (cd dist && sha256sum -c SHA256SUMS)
+          (cd dist && sha256sum Ants-*-setup.exe >> SHA256SUMS && sha256sum -c SHA256SUMS)
           cat dist/latest.json
           {
             echo "### The files of this release"
@@ -334,6 +385,7 @@ jobs:
           name: release-files
           path: |
             dist/Ants-*.zip
+            dist/Ants-*.exe
             dist/Ants-*.dmg
             dist/Ants-*.tar.gz
             dist/SHA256SUMS
@@ -347,5 +399,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/Ants-*.zip dist/Ants-*.dmg dist/Ants-*.tar.gz dist/SHA256SUMS dist/latest.json
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/Ants-*.zip dist/Ants-*.exe dist/Ants-*.dmg dist/Ants-*.tar.gz dist/SHA256SUMS dist/latest.json
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
