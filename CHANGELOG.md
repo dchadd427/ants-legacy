@@ -26,6 +26,23 @@ Work that is not released yet is written in the same template under a heading th
 `tools/release.py X.Y.Z "title"` turns that heading into "## vX.Y.Z - date - title" and refuses when there is no "## Next" or it is empty.
 -->
 
+## v0.24.5 - 2026-12-13 - Ants Legacy desktop builds, 25 numbered lobbies, and Start Screen
+
+**For players:**
+- Redesigned the desktop Start Screen with the original 1998 `ants!` logo, framed command card, and animated team ant portraits.
+- Updated the Home games list to 25 sequentially numbered lobbies (`#1`–`#25`) with `All`, `Open`, `In progress`, and `Empty` status filters.
+- Added a **Download** button in the top bar and Menu linking directly to the latest desktop downloads (Windows `.exe` installer and `.zip`, macOS universal `.dmg`, and Linux `.tar.gz`).
+- Locked the mouse inside the game window during active matches even in windowed mode (`Esc` or `Alt+Tab` releases it).
+
+**Fixes:**
+- Desktop client now connects to `legacy.playants.org` by default.
+- Launching the Windows desktop build no longer opens a background Command Prompt window.
+- Updated site GitHub links to `dchadd427/ants-legacy` and fixed SDL 2.0.20 compatibility on Ubuntu 22.04.
+
+**For operators:**
+- Renamed Docker containers, compose services, and nginx upstreams to `ants-legacy`, `ants-server-legacy`, `ants-hub-legacy`, and `ants-img-legacy`, with default host ports `19988`, `4202`, and `4210`.
+- Added `.github/workflows/release-packages.yml` to build and attach Windows `.exe`/`.zip`, macOS universal `.dmg`, and Linux `.tar.gz` packages on each release.
+
 ## v0.24.4 - 2026-12-03 - Room Chat default and split handle restored
 
 **For players:**
