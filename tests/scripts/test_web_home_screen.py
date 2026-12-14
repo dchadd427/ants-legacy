@@ -163,7 +163,7 @@ class TheFolder(unittest.TestCase):
         code = re.sub(r"//.*", "", js)
         for token in (r"\bconst\b", r"\blet\b", r"=>", r"`", r"\bimport\b", r"\bclass\b"):
             self.assertIsNone(re.search(token, code), token)
-        self.assertEqual(sorted(set(re.findall(r"https?://[^'\" )]+", js))), ["https://discord.gg/WaWrXQnKPj", "https://github.com/dchadd427/ants-legacy", "https://github.com/dchadd427/ants-legacy/issues"], "the Menu's links that leave the site, and no other address")
+        self.assertEqual(sorted(set(re.findall(r"https?://[^'\" )]+", js))), ["https://discord.gg/WaWrXQnKPj", "https://github.com/dchadd427/ants-legacy", "https://github.com/dchadd427/ants-legacy/issues", "https://github.com/dchadd427/ants-legacy/releases/latest"], "the Menu's links that leave the site, and no other address")
         self.assertIn("'use strict';", js)
 
 

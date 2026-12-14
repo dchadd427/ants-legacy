@@ -186,7 +186,7 @@
 /* ---- 25 numbered lobbies & status filter bar ---- */
 .gfilters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .gfilters[hidden] { display: none; }
-.gfilt { min-height: 28px; padding: 3px 10px; font-size: 13px; line-height: 1.2; color: #a8cfc0; background: #081214; border: 1px solid #1f4d3d; border-radius: 3px; cursor: pointer; }
+.gfilt { min-height: 44px; padding: 3px 12px; font-size: 13px; line-height: 1.2; color: #a8cfc0; background: #081214; border: 1px solid #1f4d3d; border-radius: 3px; cursor: pointer; }
 .gfilt:hover { color: var(--cream); border-color: #3b976f; }
 .gfilt.on { color: #110d05; background: var(--gold); border-color: var(--gold); font-weight: 700; text-shadow: none; }
 .gnum { display: inline-block; flex: none; padding: 0 5px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 18px; color: #8fe6c8; background: #0d211b; border: 1px solid #2b6b4f; border-radius: 3px; }

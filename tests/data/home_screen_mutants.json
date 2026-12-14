@@ -1103,8 +1103,8 @@
   {
    "id": "top_games_button_is_back",
    "file": "web/home/home.js",
-   "old": "[heading(), quickHost, quickJoin, histLink, right]",
-   "new": "[heading(), quickHost, quickJoin, histLink, gamesBtn, right]",
+   "old": "[heading(), quickHost, quickJoin, histLink, dlLink, right]",
+   "new": "[heading(), quickHost, quickJoin, histLink, dlLink, gamesBtn, right]",
    "test": "node tests/scripts/web_home_screen_check.js web/lobby.html && python3 tests/scripts/test_web_home_screen.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {

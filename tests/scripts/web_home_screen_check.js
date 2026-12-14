@@ -52,7 +52,7 @@ same('the address of the Room is the hash #room', Home.HASH, '#room');
     same('the Menu has the links of the header and the footer, in the order of the picture: Home, Matches, Map maker, How it works (a button), Discord server',
         Home.MENU_MAIN, [['Home', '/'], ['Matches', matches], ['Map maker', mapMaker], ['How it works', ''], ['Discord server', discord]]);
     check('... and none of them is the page of the matches that run now (the front page lists them itself)', !links.some((l) => l[1].indexOf('live-now') !== -1) && !Home.MENU_MAIN.some((m) => m[1].indexOf('live-now') !== -1));
-    same('... and the small links are the footer\'s own, in its order', Home.MENU_SMALL, ['Sprites and sounds', 'What’s new', 'GitHub', 'Feedback', 'Legal'].map((t) => [t, want(t)]));
+    same('... and the small links are the footer\'s own, in its order', Home.MENU_SMALL, [['Download', 'https://github.com/dchadd427/ants-legacy/releases/latest']].concat(['Sprites and sounds', 'What’s new', 'GitHub', 'Feedback', 'Legal'].map((t) => [t, want(t)])));
     check('... and the footer has a button for How it works (the Menu opens the page\'s own list)', /<button class="lnk" type="button" id="how-open">How it works<\/button>/.test(footer));
 }
 
@@ -78,7 +78,7 @@ const buttonsOf = (env) => env.$('home').findAll((e) => e.tagName === 'button');
     check('... and writes nothing to the history (the address stays what it is until a button is pressed), and moves nothing (no scroll, no focus: the first look is not a press)', env.pushed.length === 0 && env.replaced.length === 0 && env.marked.length === 0 && env.entries.length === 1 && env.scrolled.length === 0 && env.focused === null);
     const bar = env.$('home').children[0];
     same('Home is a top bar, the body (the games and the players) and the phone\'s strip, in that order (the chat dock comes after them, when it loads)', env.$('home').children.map((c) => c.tagName + '#' + (c.id || classes(c)[0])), ['header#hbar', 'main#hmain', 'nav#htabs']);
-    same('the bar has the page\'s heading (words, no picture), Quick host, Quick join, Match history, and the right-hand group (the login chip and the Menu): no Games button, no button for a room', bar.children.map((c) => classes(c).slice(0, 2).join(' ')), ['hbrand', 'btn quick', 'btn quick', 'btn quick', 'hright']);
+    same('the bar has the page\'s heading (words, no picture), Quick host, Quick join, Match history, Download, and the right-hand group (the login chip and the Menu): no Games button, no button for a room', bar.children.map((c) => classes(c).slice(0, 2).join(' ')), ['hbrand', 'btn quick', 'btn quick', 'btn quick', 'btn quick', 'hright']);
     check('... no button of the bar says Games (the list is on Home, and a phone\'s strip has Games)', !bar.findAll((e) => e.textContent === 'Games').length && !bar.findAll((e) => classes(e).indexOf('games') !== -1).length);
     const quickHost = env.home('host'), quickJoin = env.home('join'), hist = env.home('hist'), games = env.home('games');
     same('the words of the buttons are the picture\'s', [quickHost.textContent, quickJoin.textContent, hist.textContent, games.textContent], ['Quick host', 'Quick join', 'Match history', 'Games']);
@@ -294,7 +294,7 @@ const buttonsOf = (env) => env.$('home').findAll((e) => e.tagName === 'button');
     const box = env.body.findAll((e) => classes(e).indexOf('hmenubox') !== -1)[0];
     check('the Menu opens under the bar, as a list of links named Menu, and the button says that it is open', !!box && box.hidden === false && menuButton.getAttribute('aria-expanded') === 'true' && box.getAttribute('aria-label') === 'Menu');
     same('... Home, Matches, Map maker, How it works, Discord server, then the small links', box.children.slice(0, 5).map((c) => c.textContent).concat(box.children[5].children.map((c) => c.textContent)),
-        ['Home', 'Matches', 'Map maker', 'How it works', 'Discord server', 'Sprites and sounds', 'What’s new', 'GitHub', 'Feedback', 'Legal']);
+        ['Home', 'Matches', 'Map maker', 'How it works', 'Discord server', 'Download', 'Sprites and sounds', 'What’s new', 'GitHub', 'Feedback', 'Legal']);
     same('... then the live numbers and the version, as the footer has them', box.children[6].textContent, '3 matches being played · 7 players online\nVersion v0.12.150');
     check('the links of the Menu that leave the site open in a new tab without handing over the page; the ones of the site do not', box.children[4].getAttribute('target') === '_blank' && box.children[4].getAttribute('rel') === 'noopener noreferrer' && box.children[1].getAttribute('target') === null);
     check('Home is the first item and marks the page it is on; no item carries a count of live matches (the games list shows them)',

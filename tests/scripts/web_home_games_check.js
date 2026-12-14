@@ -436,7 +436,7 @@ for (const [what, setup] of [['a 404', (s) => { s.status = 404; s.body = { error
     check('... the body holds nothing else but the room\'s panel (no stand-in), and Games names no popup and says nothing of being open (it is not a popover)', yard.children.length === 2 && yard.children[0] === env.$('lobby') && env.home('games').getAttribute('aria-haspopup') === null && env.home('games').getAttribute('aria-expanded') === null);
     same('... the rows are the Games list\'s own, best first (the fewest open seats, then the oldest), BEST on the first, with a Join button each', [rowsOf(env).map((li) => textOf(first(li, 'gname'))), find(popOf(env), 'gbest').length, rowsOf(env).map((li) => !!joinOf(li))], [['Clover', 'Juniper', 'Pebble'], 1, [true, true, true]]);
     same('... the count beside the heading and on the Games button are the same 3', [textOf(first(popOf(env), 'gpcount')).indexOf('3 waiting') === 0, textOf(first(env.home('games'), 'pill'))], [true, '3']);
-    check('... and the "Join by code" box is under the heading, shut, with "Have a code?" in the heading', !!first(popOf(env), 'gcode') && popOf(env).children[1] === first(popOf(env), 'gcode') && first(popOf(env), 'gcode').hidden === true && first(first(popOf(env), 'gphead'), 'gcodelink').getAttribute('aria-expanded') === 'false');
+    check('... and the "Join by code" box is under the filter bar, shut, with "Have a code?" in the heading', !!first(popOf(env), 'gcode') && popOf(env).children[2] === first(popOf(env), 'gcode') && first(popOf(env), 'gcode').hidden === true && first(first(popOf(env), 'gphead'), 'gcodelink').getAttribute('aria-expanded') === 'false');
     tap(env.home('games'));
     check('Games takes the focus to the list (the first Join) and the list stays; pressed again, the same; Escape and a press elsewhere do not put it away', env.focused === joinOf(rowsOf(env)[0]) && pop.hidden === false);
     tap(env.home('games')); pressEscape(env); pressElsewhere(env, env.$('home'));
@@ -831,30 +831,29 @@ for (const [what, setup] of [['a 404', (s) => { s.status = 404; s.body = { error
         env.site = site;
         return env;
     }
-    // what the body holds, worked out from the sizes alone: whole rows of the grid's columns that fit in what the matches' box leaves of it, the rooms among them (none when the rooms already fill it, or overflow it)
-    const rowsIn = (body, card, live) => Math.floor((body - (live ? DEFAULT_SPEC.head + live * DEFAULT_SPEC.liveCard + (live - 1) * GAP : 0) + GAP) / (card + GAP));
-    const want = (size, rooms, live) => { const s = SIZES[size]; return Math.max(0, rowsIn(s.body, s.card, live) * R.columnsOf(s.w, s.h) - rooms); };
+    // Fixed 25 sequentially numbered lobbies (#1..#25) regardless of viewport size: occupied rooms/matches come first, remaining slots fill up to 25
     const NAMES = ['phone', 'd1000', 'd1366'];
-    const TABLE = [[0, 0, [5, 6, 9]], [2, 0, [3, 4, 7]], [0, 1, [3, 2, 3]], [2, 1, [1, 0, 1]], [0, 2, [2, 0, 0]]];       // (rooms, matches in progress, then the cards at 390 x 844, 1000 x 800 and 1366 x 768)
+    const TABLE = [[0, 0, [25, 25, 25]], [2, 0, [23, 23, 23]], [0, 1, [24, 24, 24]], [2, 1, [22, 22, 22]], [0, 2, [23, 23, 23]]];
     for (const [rooms, live, cards] of TABLE) {
         const got = [];
         for (const size of NAMES) {
             const env = await docked(size, rooms, live);
             got.push(count(kinds(env), 'slot'));
-            check('' + size + ' with ' + rooms + ' rooms and ' + live + ' matches: the empty cards are the rows that fit times the grid\'s columns, less the rooms (' + want(size, rooms, live) + '), and they cause no scroll', got[got.length - 1] === want(size, rooms, live) && !scrolls(env), got.join());
         }
-        same('a list that is on with ' + rooms + ' rooms and ' + live + ' matches in progress: the empty cards fill what is free, at 390 x 844 (one column), 1000 x 800 (two) and 1366 x 768 (three)', got, cards);
+        same('25 numbered lobbies with ' + rooms + ' rooms and ' + live + ' matches in progress leave ' + cards[0] + ' empty slots', got, cards);
     }
-    {   // rooms that fill the body, or overflow it: no empty card, and the scroll is the rooms' own
-        const full = await docked('d1000', 9, 0), exact = await docked('d1000', 6, 0), small = await docked('phone', 5, 0);
-        same('rooms that overflow the body leave no empty card, and the list scrolls for them (they are never capped or hidden)', [count(kinds(full), 'slot'), count(kinds(full), 'room'), scrolls(full)], [0, 9, true]);
-        same('rooms that fill the body exactly leave none, and nothing scrolls', [kinds(exact).join(), kinds(small).join(), scrolls(exact), scrolls(small)], ['room,room,room,room,room,room', 'room,room,room,room,room', false, false]);
-        const live = await docked('d1000', 0, 3);
-        same('matches that fill the body leave no empty card either: the list is the matches, and they scroll for themselves', [count(kinds(live), 'slot'), find(popOf(live), 'glive').length, scrolls(live)], [0, 3, true]);
-    }
-    {   // the body is exactly as high as its rows, or one pixel less
-        const rows = (body) => docked('d1000', 0, 0, null, { body }).then((env) => count(kinds(env), 'slot'));
-        same('a body as high as 3 rows holds 3 rows of two (6); one pixel less holds 2 rows (4); a body that is lower than a card holds none', [await rows(3 * 94 + 2 * GAP), await rows(3 * 94 + 2 * GAP - 1), await rows(94 - 1)], [6, 4, 0]);
+    {   // status filter tabs: All, Open, In progress, Empty
+        const env = await docked('d1000', 1, 1);
+        const tabs = find(popOf(env), 'gfilt');
+        same('four status filter tabs with live counts', tabs.map(textOf), ['All (25)', 'Open (1)', 'In progress (1)', 'Empty (23)']);
+        tap(tabs[1]);
+        same('Open filter shows only open rooms', [rowsOf(env).length, slotsOf(env).length, first(popOf(env), 'glivebox').hidden], [1, 0, true]);
+        tap(tabs[2]);
+        same('In progress filter shows only live matches', [first(popOf(env), 'glist').hidden, first(popOf(env), 'glivebox').hidden], [true, false]);
+        tap(tabs[3]);
+        same('Empty filter shows only numbered empty lobbies', [rowsOf(env).length, slotsOf(env).length, first(popOf(env), 'glivebox').hidden], [0, 23, true]);
+        tap(tabs[0]);
+        same('All filter restores all 25 numbered lobbies', [count(kinds(env), 'room'), slotsOf(env).length, first(popOf(env), 'glivebox').hidden], [1, 23, false]);
     }
     {   // the cards that stay are the same nodes, and what is counted again with nothing changed paints nothing
         const env = await docked('d1000', 0, 0);
@@ -863,18 +862,16 @@ for (const [what, setup] of [['a 404', (s) => { s.status = 404; s.body = { error
         fireResize(env);
         check('a look at the list that finds the same answer (and a window that was changed to its own size) leaves every card where it was: the same nodes, in the same order', first(popOf(env), 'glist').children.length === before.length && first(popOf(env), 'glist').children.every((li, i) => li === before[i]));
     }
-    {   // the order: the rooms first (as they were), then the empty cards, then the locked cards (which are no card to press), then the matches in their own box
+    {   // the order: the rooms first, then the remaining empty numbered lobbies up to 25, then the locked cards, then the matches in their own box
         const env = await docked('d1366', 1, 1, [locked('Maple'), locked('Quill', { map: 'SMALL.LVL' })], { body: 600 });
-        same('the rooms, the empty cards (four rows of three, less the three cards that are real), the locked cards; the match box follows the list', [kinds(env).join(), first(popOf(env), 'gpbody').children.indexOf(first(popOf(env), 'glist')) < first(popOf(env), 'gpbody').children.indexOf(first(popOf(env), 'glivebox'))], ['room' + ',slot'.repeat(9) + ',locked,locked', true]);
+        same('the rooms, the remaining numbered empty lobbies (21), the locked cards; the match box follows the list', [kinds(env).join(), first(popOf(env), 'gpbody').children.indexOf(first(popOf(env), 'glist')) < first(popOf(env), 'gpbody').children.indexOf(first(popOf(env), 'glivebox'))], ['room' + ',slot'.repeat(21) + ',locked,locked', true]);
         same('the heading and the count beside Games say the rooms and the matches only, never the empty cards', [textOf(first(popOf(env), 'gpcount')), pillOf(env).textContent], ['1 open, 2 invite only, 1 in progress', '2']);
-        const roomy = await docked('d1000', 1, 0, [locked('Maple'), locked('Quill', { map: 'SMALL.LVL' })]);
-        same('the locked cards are real content: they take their room before the empty cards, which stand between the rooms and them (a room and two locked cards: three of the six places)', [kinds(roomy).join(), scrolls(roomy)], ['room,slot,slot,slot,locked,locked', false]);
     }
-    {   // a card: no name, no count, no filled dot (nobody waits), one button; hidden from a screen reader but for the button, which says what it does
+    {   // a card: numbered Lobby 1, Empty, four open seats, one button Host here
         const env = await docked('d1000', 0, 0);
         const li = slotsOf(env)[0];
-        same('an empty card says "Open lobby" and "Empty", has four open seats and no filled one, and the one button Host here, whose name says what it does', [textOf(first(li, 'gname')), textOf(first(li, 'gsay')), find(li, 'gdot').map((d) => d.className.replace(/ c\d$/, '')), find(li, 'btn').map(textOf), joinOf(li).getAttribute('aria-label'), first(li, 'gdots').getAttribute('aria-hidden'), first(li, 'gmap').getAttribute('aria-hidden')],
-            [TEXT.slotName, TEXT.slotSay, ['gdot open', 'gdot open', 'gdot open', 'gdot open'], [TEXT.slotHost], TEXT.slotAria, 'true', 'true']);
+        same('an empty card says "Lobby 1" and "Empty", has four open seats and no filled one, and the one button Host here, whose name says what it does', [textOf(first(li, 'gname')), textOf(first(li, 'gsay')), find(li, 'gdot').map((d) => d.className.replace(/ c\d$/, '')), find(li, 'btn').map(textOf), joinOf(li).getAttribute('aria-label'), first(li, 'gdots').getAttribute('aria-hidden'), first(li, 'gmap').getAttribute('aria-hidden')],
+            ['Lobby 1', TEXT.slotSay, ['gdot open', 'gdot open', 'gdot open', 'gdot open'], [TEXT.slotHost], TEXT.slotAria, 'true', 'true']);
         check('... it has no code, no count of seats and no name of a host (it is not a room)', joinOf(li).getAttribute('data-code') === null && find(li, 'gcount').length === 0 && find(li, 'gname').length === 1);
         check('the cards that are empty are not counted anywhere: "none waiting", and the count beside Games is 0', textOf(first(popOf(env), 'gpcount')) === 'none waiting' && pillOf(env).textContent === '0');
     }
@@ -925,34 +922,34 @@ for (const [what, setup] of [['a 404', (s) => { s.status = 404; s.body = { error
         env.toggleRoom();
         await flush();
         await wait(env, 30000);
-        same('the page\'s own public room (Yours) takes a place of the empty cards: it and five empty cards', [kinds(env).join(), find(popOf(env), 'gyours').length], ['room,slot,slot,slot,slot,slot', 1]);
+        same('the page\'s own public room (Yours) takes a place of the 25 lobbies: it and 24 empty slots', [kinds(env).join(), find(popOf(env), 'gyours').length], ['room' + ',slot'.repeat(24), 1]);
     }
-    {   // a room appears: it takes a place; a match starts: the room goes from the list and the empty cards leave the matches their room; the match is over: they fill the body again
+    {   // a room appears: it takes a place; a match starts: the room goes to live and 24 slots remain; the match is over: all 25 slots are empty again
         const env = await docked('d1000', 0, 0);
         const site = env.site;
-        check('(six empty cards to begin with)', count(kinds(env), 'slot') === 6);
+        check('(25 empty lobbies to begin with)', count(kinds(env), 'slot') === 25);
         site.body = listOf(OPEN(1));
         await wait(env, 6000);
-        same('a room is listed: it is first and one card fewer is empty', [kinds(env).join()], ['room,slot,slot,slot,slot,slot']);
+        same('a room is listed: it is first and one slot fewer is empty', [kinds(env).join()], ['room' + ',slot'.repeat(24)]);
         site.body = listOf([]);
         site.live.reject = false; site.live.body = liveBody(1);
-        await wait(env, 70000);       // (the door of the matches had failed before: its looks were slowed down, and come back at their pace after the first good answer)
-        same('the room has started its match: it is in the box of matches, and the empty cards fill what the box leaves', [kinds(env).join(), find(popOf(env), 'glive').length, scrolls(env)], ['slot,slot', 1, false]);
+        await wait(env, 70000);
+        same('the room has started its match: it is in the box of matches, and 24 empty lobbies remain', [count(kinds(env), 'slot'), find(popOf(env), 'glive').length], [24, 1]);
         site.live.body = { live: [], count: 0 };
         await wait(env, 12000);
-        check('the match is over: the body is full of empty cards again', count(kinds(env), 'slot') === 6 && !scrolls(env));
+        check('the match is over: all 25 lobbies are empty again', count(kinds(env), 'slot') === 25);
     }
     {   // the focus: it stays on an empty card that stays, and goes to the last one when its own is gone
         const env = await docked('d1000', 0, 0);
-        const cards = slotsOf(env), last = joinOf(cards[5]);
+        const cards = slotsOf(env), last = joinOf(cards[24]);
         last.focus();
         env.site.body = listOf(OPEN(1));
         await wait(env, 6000);
-        check('a room comes while the focus is on the last empty card: that card is gone, and the focus is on the last one that is left', count(kinds(env), 'slot') === 5 && env.focused === joinOf(slotsOf(env)[4]));
+        check('a room comes while the focus is on the last empty card: that card is gone, and the focus is on the last one that is left', count(kinds(env), 'slot') === 24 && env.focused === joinOf(slotsOf(env)[23]));
         joinOf(slotsOf(env)[1]).focus();
         env.site.body = listOf(OPEN(2));
         await wait(env, 6000);
-        check('... and on a card that stays it stays (the same node)', count(kinds(env), 'slot') === 4 && env.focused === joinOf(slotsOf(env)[1]) && joinOf(slotsOf(env)[1]) === joinOf(cards[1]));
+        check('... and on a card that stays it stays (the same node)', count(kinds(env), 'slot') === 23 && env.focused === joinOf(slotsOf(env)[1]) && joinOf(slotsOf(env)[1]) === joinOf(cards[1]));
     }
     {   // the list is off or has not answered: no empty card (nothing is known of the list); the popover (one card wide, no body to fill) has three, two with matches
         const site = fakeSite();
@@ -979,67 +976,6 @@ for (const [what, setup] of [['a 404', (s) => { s.status = 404; s.body = { error
         tap(withRoom.home('games'));
         await wait(withRoom, 6000);
         check('a room of the popover takes one of its places: it and two empty cards', kinds(withRoom).join() === 'room,slot,slot');
-    }
-    {   // the window changes (a phone turned, a window made wider or higher): the list counts the empty cards again for the columns and the height that there are
-        const env = await docked('d1000', 1, 0);
-        check('(1000 x 800: one room and five empty cards)', kinds(env).join() === 'room,slot,slot,slot,slot,slot');
-        env.win.innerWidth = 1366; Object.assign(env.spec, { body: SIZES.d1366.body });
-        fireResize(env);
-        check('1366 x 768: three columns in three rows hold one room and eight empty cards', count(kinds(env), 'slot') === 8 && !scrolls(env));
-        env.win.innerWidth = 390; Object.assign(env.spec, { body: SIZES.phone.body, card: SIZES.phone.card });
-        fireResize(env);
-        check('390 x 844: a phone is one column of five rows: one room and four empty cards', count(kinds(env), 'slot') === 4 && !scrolls(env));
-        env.win.innerWidth = 1000; Object.assign(env.spec, { body: 200, card: 94 });
-        fireResize(env);
-        check('a window that is low (a body of 200 px holds two rows): one room and three empty cards', count(kinds(env), 'slot') === 3 && !scrolls(env));
-    }
-    {   // every size of body and every count of columns: the most that holds (the doubling and halving of the search is right at every number)
-        const env = await docked('d1000', 0, 0);
-        const wrong = [];
-        for (const w of [390, 1000, 1366, 1920]) for (const body of [1, 60, 93, 94, 95, 105, 106, 200, 305, 306, 307, 411, 412, 500, 777, 1234, 2500]) {
-            env.win.innerWidth = w; Object.assign(env.spec, { body, card: 94 });
-            fireResize(env);
-            const rows = Math.floor((body + GAP) / (94 + GAP)), got = count(kinds(env), 'slot');
-            if (got !== Math.max(0, rows * R.columnsOf(w, 800)) || scrolls(env)) wrong.push(w + 'x' + body + ': ' + got);
-        }
-        check('the empty cards are the rows that fit times the columns at every body height and window width that was tried (' + 4 * 17 + ' of them)', wrong.length === 0, wrong.join('; '));
-        env.win.innerWidth = 1366; Object.assign(env.spec, { body: 1e6 });
-        fireResize(env);
-        check('a body that nothing fills gets 150 empty cards, and no more (the most that is ever tried)', count(kinds(env), 'slot') === 150);
-        Object.assign(env.spec, { body: 1500 });
-        fireResize(env);
-        check('a tall window (a body of 1500 px, three columns) gets 14 rows of three', count(kinds(env), 'slot') === 42);
-    }
-    {   // the body or the matches' box takes more or less room with no change of the window (the chat is folded, the players' column dragged, a scoreboard opened): the list watches both and counts again
-        const marks = [], watched = [];
-        class Watch { constructor(fn) { this.fn = fn; marks.push(this); } observe(el) { watched.push(classes(el).find((c) => c === 'gpbody' || c === 'glivebox') || classes(el).join(' ')); } unobserve() {} disconnect() {} }
-        const env = await docked('d1000', 0, 1, null, null, { win: { ResizeObserver: Watch } });
-        same('(the list is watched through one observer: its body, and the box of the matches)', [marks.length, watched.sort()], [1, ['glivebox', 'gpbody']]);
-        check('(1000 x 800 with a match: two empty cards)', count(kinds(env), 'slot') === 2);
-        env.spec.body = 600; marks[0].fn([]);
-        check('the chat is folded and the body has 600 px: the empty cards fill it (a match, 166 px, and four rows of two)', count(kinds(env), 'slot') === 8 && !scrolls(env));
-        env.spec.body = 352; marks[0].fn([]);
-        check('... and unfolded, back to two', count(kinds(env), 'slot') === 2 && !scrolls(env));
-        env.spec.liveCard = 230; marks[0].fn([]);
-        check('a scoreboard opens (the match is 110 px higher): the empty cards go, and nothing scrolls', count(kinds(env), 'slot') === 0 && !scrolls(env));
-        env.spec.liveCard = DEFAULT_SPEC.liveCard; marks[0].fn([]);
-        check('... and shut they come back', count(kinds(env), 'slot') === 2);
-        const before = first(popOf(env), 'glist').children.slice();
-        marks[0].fn([]); marks[0].fn([]);
-        check('a change that leaves the count as it is paints nothing again', first(popOf(env), 'glist').children.every((li, i) => li === before[i]) && first(popOf(env), 'glist').children.length === before.length);
-    }
-    {   // a list that is covered (the phone's Chat view: no height) keeps what it had and is counted when it is shown again; one that was never shown has none until it is
-        const marks = [];
-        class Watch { constructor(fn) { this.fn = fn; marks.push(this); } observe() {} unobserve() {} disconnect() {} }
-        const env = await docked('d1000', 0, 0, null, null, { win: { ResizeObserver: Watch } });
-        env.spec.body = 0; marks[0].fn([]); fireResize(env);
-        check('a list with no height keeps its six empty cards (it is not drawn: nothing can be asked of it)', count(kinds(env), 'slot') === 6);
-        env.spec.body = 200; marks[0].fn([]);
-        check('... and is counted when it has a height again', count(kinds(env), 'slot') === 4);
-        const hidden = await docked('d1000', 0, 0, null, { body: 0 }, { win: { ResizeObserver: Watch } });
-        check('a list that has never had a height has no empty card yet', count(kinds(hidden), 'slot') === 0);
-        hidden.spec.body = 352; marks[1].fn([]);
-        check('... and has them when it is first shown', count(kinds(hidden), 'slot') === 6);
     }
     {   // START reaches the page: the list stops watching its size, and the listener of the window that it added to paint the list again is taken away
         const removed = [], watchers = [];

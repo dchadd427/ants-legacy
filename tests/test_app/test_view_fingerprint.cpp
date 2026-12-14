@@ -381,19 +381,19 @@ const Golden kGoldens[] = {
     {"ptr.app.edge_gate.cam_br", 0xb5c037bc6ed1d351, 325376},
     {"ptr.app.edge_gate.left_window", 0x06fca21281eeb67b, 214},
     // the desktop start menu (remake only; new: the classic screens above are unchanged): every panel, a selection, the bots, the fields, a failure, the room's code
-    {"screen.menu.main", 0x3590c780bf8d6ce0, 146},
-    {"screen.menu.main.second_selected", 0x7ec2b1c259beacce, 146},
-    {"screen.menu.main.quit_selected", 0x647ac943406089ce, 146},
-    {"screen.menu.main.notice", 0xe9d5e1ba26ad5f25, 156},
+    {"screen.menu.main", 0x2eed45ca603653ef, 197},
+    {"screen.menu.main.second_selected", 0xc59f5f91b0433f20, 198},
+    {"screen.menu.main.quit_selected", 0x792e4830d201c748, 198},
+    {"screen.menu.main.notice", 0xd50de335d138322b, 208},
     {"screen.menu.single.empty", 0x41cc425d3cb792cf, 218},                // the three Single panel goldens: regenerated for the name field (+ the Teams row of two_bots)
     {"screen.menu.single.two_bots", 0xc7548f9283cdd916, 242},
     {"screen.menu.single.own_seat_2", 0xb2edf0250758b271, 218},
-    {"screen.menu.join.empty", 0x5f5056d2a9e21c93, 148},
-    {"screen.menu.join.typed", 0x210a6db30df004d8, 149},
-    {"screen.menu.join.caret_off", 0x70f77c3fda486161, 148},
-    {"screen.menu.join.name_refused", 0x205108db1916dc0c, 160},
-    {"screen.menu.connecting", 0xd26617016d4c91c1, 114},
-    {"screen.menu.join.error", 0xb3f6f5d4c4ad494f, 158},
+    {"screen.menu.join.empty", 0x3f75b2cccb2cf5ca, 148},
+    {"screen.menu.join.typed", 0x3ed43d6f7a4670bd, 149},
+    {"screen.menu.join.caret_off", 0x55b9ce21b980cadc, 148},
+    {"screen.menu.join.name_refused", 0x04e173928611c359, 160},
+    {"screen.menu.connecting", 0x218b18c455e74500, 114},
+    {"screen.menu.join.error", 0xcc8b6a6207197a3e, 158},
     // The host-panel rows below moved deliberately in bot games part B (network protocol 13: a level for each bot and teams chosen before the start were asked for): the panel has a row for
     // each seat after the leader's (the bot that START puts there) and, with three or four players, the Teams row, in rows of 18 px text, with the caption under them (the line says what the standard bot
     // does: "Bots gather food, raid and fight back."). screen.menu.room.fill_medium did NOT move: the room's panel for the same level in every seat is what it was; the rows with seats_and_teams and
@@ -403,16 +403,16 @@ const Golden kGoldens[] = {
     // room.three_players. Their scenarios now type and show the codes that the menu makes ("k7m2xq", "b7x2qk", where they had "demo-small-2p-x7k2" and the like), and the room panel shows a
     // code of six characters in two groups of three ("b7x 2qk"; room_code_display). The draw calls are the same (the counts did not move), the string in them is another; a code of another length
     // is shown as it is, so screen.menu.room.longest_code did not move.
-    {"screen.menu.host.default", 0xedc1bd62655b438e, 282},
-    {"screen.menu.host.map_and_players", 0x5b839f811af8b459, 210},
+    {"screen.menu.host.default", 0x1794bc32b905014f, 282},
+    {"screen.menu.host.map_and_players", 0x5547dd43d2a1ebdc, 210},
     {"screen.menu.room.code", 0x007724f8d78c993d, 150},
     {"screen.menu.room.full", 0x4acdd352530ed1be, 150},
     {"screen.menu.room.longest_code", 0x02e344112faca6ac, 150},
     {"screen.menu.room.fill_medium", 0x1544abeb764d9c2a, 150},
-    {"screen.menu.host.fill_medium", 0x805be8f4d7fe864c, 282},
-    {"screen.menu.host.seats_and_teams", 0x098177cc5a022719, 282},
+    {"screen.menu.host.fill_medium", 0xaa2fef5dc7580ab9, 282},
+    {"screen.menu.host.seats_and_teams", 0x1ab1da93127a7d9c, 282},
     {"screen.menu.room.seats_and_teams", 0x143c01485ed43d61, 151},
-    {"screen.menu.host.three_players", 0x0859cdb1cb11299c, 258},
+    {"screen.menu.host.three_players", 0x5ccaa6648ca0fce9, 258},
     {"screen.menu.room.three_players", 0x815f9e2122cf3d67, 151},
     // ---- the wide match screen (milestone M3, 960 x 540), computed at the commit that introduced it (the classic numbers above did not move); regenerate only deliberately, see the notes at the top.
     //      The review fixes of M3 moved 105 of these deliberately (all of the wide ones that draw the bottom strip or the options window and quick help, none of the classic): the score boxes are

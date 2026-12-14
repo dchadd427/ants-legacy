@@ -110,11 +110,11 @@ const M = 'TREASURE.LVL';
     const env = await livePage({ rows: [], lobbies: [row('k7m2xq', 'Pebble')] });
     check('nothing in progress: no box at all (an empty box would grow the panel), and the heading is the plain one, "1 waiting · updates live"', boxOf(env).hidden === true && headOf(env) === '1 waiting \u00b7 updates live', headOf(env));
     const both = await livePage({ rows: [] });
-    check('nothing open and nothing in progress: the empty cards of the open games (three rows of three fill the body), one line "none waiting", and no box of matches', headOf(both) === 'none waiting' && slotsOf(both).length === 9 && boxOf(both).hidden === true);
+    check('nothing open and nothing in progress: 25 numbered empty lobbies, one line "none waiting", and no box of matches', headOf(both) === 'none waiting' && slotsOf(both).length === 25 && boxOf(both).hidden === true);
     const only = await livePage({ lobbies: [], layout: { body: 500 } });
-    check('nothing open, two in progress: no "No open games right now." card at all; the empty cards fill what the box of matches leaves of the body (two rows of three), then the box of matches; the head says "0 open, 2 in progress"', slotsOf(only).length === 6 && liveRows(only).length === 2 && headOf(only) === '0 open, 2 in progress' && textOf(popOf(only)).indexOf('No open games right now.') === -1, headOf(only));
+    check('nothing open, two in progress: 23 remaining empty lobbies and two in progress; the head says "0 open, 2 in progress"', slotsOf(only).length === 23 && liveRows(only).length === 2 && headOf(only) === '0 open, 2 in progress' && textOf(popOf(only)).indexOf('No open games right now.') === -1, headOf(only));
     const openOnes = await livePage({ lobbies: [row('k7m2xq', 'Pebble')], layout: { body: 500 } });
-    check('with an open game the open rows come first, then the empty cards that fill what is left (it is one of the six places), and the box of matches follows', rowsOf(openOnes).length === 3 && slotsOf(openOnes).length === 5 && first(popOf(openOnes), 'gpbody').children.indexOf(first(popOf(openOnes), 'glist')) < first(popOf(openOnes), 'gpbody').children.indexOf(boxOf(openOnes)));
+    check('with an open game the open rows come first, then the remaining empty lobbies (22), and the box of matches follows', rowsOf(openOnes).length === 3 && slotsOf(openOnes).length === 22 && first(popOf(openOnes), 'gpbody').children.indexOf(first(popOf(openOnes), 'glist')) < first(popOf(openOnes), 'gpbody').children.indexOf(boxOf(openOnes)));
 }
 
 {   // the tag of a match of mode 187: after the red Live mark, text only, none for any other mode
@@ -125,7 +125,7 @@ const M = 'TREASURE.LVL';
     same('four rows in the door\'s order', rows.map((li) => first(li, 'gname').textContent), ['Treasure', 'Islands', 'Medium', 'Tiny']);
     same('the match of mode 187 has the tag 187; a highest-score match, an answer with no mode and one with a word that is not a mode have none', rows.map((li) => find(li, 'gmode').map((t) => t.textContent)), [['187'], [], [], []]);
     same('the tag stands in one pair with the Live mark, after it, in the top line of the row; every row has the pair', rows.map((li) => first(li, 'gmarks').children.map((c) => c.className)), [['glive-mark', 'gmode'], ['glive-mark'], ['glive-mark'], ['glive-mark']]);
-    check('the pair is in the top line, after the map\'s name', rows.every((li) => { const top = first(li, 'gtop').children; return top.length === 2 && top[0].className === 'gname' && top[1].className === 'gmarks'; }));
+    check('the pair is in the top line, after the lobby number and map\'s name', rows.every((li) => { const top = first(li, 'gtop').children; return top.length === 3 && top[0].className === 'gnum' && top[1].className === 'gname' && top[2].className === 'gmarks'; }));
     same('Watch says the mode for a screen reader: "the 187 match" for a 187 match, "the match" for the others', rows.map((li) => watchOf(li).getAttribute('aria-label')),
         ['Watch the 187 match on Treasure, Ann, Bot (bot), 2:05 so far', 'Watch the match on Islands, Ann, Bot (bot), 0:07 so far', 'Watch the match on Medium, Ann, Bot (bot), 1:01 so far', 'Watch the match on Tiny, Ann, Bot (bot), 1:02 so far']);
     check('the tag is text that the page wrote itself: nothing was written as markup, and the word of the door never reached the row', env.innerHTMLWrites.length === 0 && !rows.some((li) => li.all().some((e) => /<b>/.test(e.textContent || ''))));
