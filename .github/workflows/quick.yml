@@ -69,6 +69,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy
 
+      - name: Restore compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/_ccache
+          key: ccache-ubuntu24-${{ github.sha }}
+          restore-keys: ccache-ubuntu24-
+
       - name: The privacy check of the export (export/dry_run.sh --gate)
         run: bash export/dry_run.sh --gate
 

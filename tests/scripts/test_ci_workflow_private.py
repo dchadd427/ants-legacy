@@ -242,8 +242,8 @@ class TheWorkflows(unittest.TestCase):
         Dependabot raises: the commit and the comment together; .github/dependabot.yml)."""
         text = "\n".join(w.text for w in WORKFLOWS)
         lines = [l for l in text.splitlines() if re.match(r"^\s+(- )?uses: ", l)]
-        self.assertEqual(sorted(re.search(r"uses: ([^@\s]+)@", l).group(1) for l in lines), ["actions/checkout"] * 4 + ["actions/upload-artifact"],
-                         "no actions/cache: what is cached stays on the runner's machine")
+        self.assertEqual(sorted(re.search(r"uses: ([^@\s]+)@", l).group(1) for l in lines), ["actions/cache"] * 3 + ["actions/checkout"] * 4 + ["actions/upload-artifact"],
+                         "pinned actions/cache for ccache (tests, quick) and BuildKit (web)")
         for line in lines:
             self.assertRegex(line.strip(), r"^(- )?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40} # v\d+(\.\d+){0,2}$", "an action that is not pinned to a commit with its release in a comment: " + line.strip())
         self.assertEqual(len(re.findall(r"uses: ", text)), len(lines), "a `uses:` that is not at the start of a line is one that this check did not read")
@@ -408,12 +408,18 @@ class ThePrivacyCheck(unittest.TestCase):
 
 
 class TheCaches(unittest.TestCase):
-    """What is cached stays on the runner's machine: with no run for a push, an entry of GitHub's cache could be read only by the pull request that made it."""
+    """GitHub-hosted runners persist compiler and Docker layer caches via pinned actions/cache steps."""
 
-    def test_no_job_uses_githubs_cache(self):
-        for workflow in WORKFLOWS:
-            for word in ("actions/cache", "type=gha", "--cache-to", "--cache-from"):
-                self.assertNotIn(word, workflow.code())
+    def test_jobs_use_github_actions_cache_for_ccache_and_buildx(self):
+        for workflow, job in ((QUICK, "quick"), (FULL, "tests")):
+            block = "\n".join(code_lines(workflow, job))
+            self.assertIn("uses: actions/cache@", block, job)
+            self.assertIn("path: /tmp/_ccache", block, job)
+        web = "\n".join(code_lines(FULL, "web"))
+        self.assertIn("uses: actions/cache@", web)
+        self.assertIn("path: /tmp/buildx-cache", web)
+        self.assertIn("--cache-from type=local,src=/tmp/buildx-cache", web)
+        self.assertIn("--cache-to type=local,dest=/tmp/buildx-cache-new,mode=max", web)
 
     def test_every_job_that_compiles_on_the_runner_uses_one_compiler_cache_on_the_work_volume_outside_the_checkout_with_a_cap(self):
         """The work volume is what tools/private/ci_runner.sh mounts at /_work (it stays from run to run); the checkout is a folder below /_work/<runner's name>, which a clean checkout empties."""

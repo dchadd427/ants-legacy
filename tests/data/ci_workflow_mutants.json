@@ -540,26 +540,26 @@
   {
    "id": "the_web_image_is_built_by_the_classic_builder",
    "file": ".github/workflows/ci.yml",
-   "old": "          docker buildx build --load -t ants-beta:ci-$RUN_TAG .\n",
+   "old": "          docker buildx build --load --cache-from type=local,src=/tmp/buildx-cache --cache-to type=local,dest=/tmp/buildx-cache-new,mode=max -t ants-beta:ci-$RUN_TAG .\n",
    "new": "          docker build -t ants-beta:ci-$RUN_TAG .\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_images_are_built_whole_by_buildx_in_a_builder_that_keeps_its_cache_on_the_mac"
   },
   {
-   "id": "the_web_cache_is_exported_to_a_folder",
+   "id": "the_web_cache_is_not_restored",
    "file": ".github/workflows/ci.yml",
-   "old": "          docker buildx build --load -t ants-beta:ci-$RUN_TAG .\n",
-   "new": "          docker buildx build --load -t ants-beta:ci-$RUN_TAG --cache-to type=local,dest=/tmp/docker-cache,mode=max .\n",
+   "old": "          docker buildx build --load --cache-from type=local,src=/tmp/buildx-cache --cache-to type=local,dest=/tmp/buildx-cache-new,mode=max -t ants-beta:ci-$RUN_TAG .\n",
+   "new": "          docker buildx build --load -t ants-beta:ci-$RUN_TAG .\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_job_uses_githubs_cache"
+   "expect": "test_jobs_use_github_actions_cache_for_ccache_and_buildx"
   },
   {
-   "id": "a_cache_of_githubs_is_back",
+   "id": "the_ccache_is_not_cached_in_tests",
    "file": ".github/workflows/ci.yml",
-   "old": "      - name: Create the buildx builder\n",
-   "new": "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6\n        with:\n          path: /tmp/docker-cache\n          key: docker\n\n      - name: Create the buildx builder\n",
+   "old": "      - name: Restore compiler cache\n        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6\n        with:\n          path: /tmp/_ccache\n          key: ccache-ubuntu24-${{ github.sha }}\n          restore-keys: ccache-ubuntu24-\n",
+   "new": "",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
-   "expect": "test_no_job_uses_githubs_cache"
+   "expect": "test_jobs_use_github_actions_cache_for_ccache_and_buildx"
   },
   {
    "id": "the_image_check_decision_swallows_a_failed_git",

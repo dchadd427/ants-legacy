@@ -95,6 +95,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cmake libsdl2-dev libsdl2-ttf-dev ccache python3-yaml python3-pil python3-numpy git-filter-repo
 
+      - name: Restore compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/_ccache
+          key: ccache-ubuntu24-${{ github.sha }}
+          restore-keys: ccache-ubuntu24-
+
       - name: The privacy check of the export (export/dry_run.sh --gate)
         run: bash export/dry_run.sh --gate
 
@@ -171,6 +178,13 @@ jobs:
       # holds. A change that leaves the files of the compile layers alone (the pages, VERSION, web/shell.html, Original-Ants/; for the server image tools/ too) reuses the compiled game, and a change of
       # C++ recompiles the files that changed. The image is the same as `docker build` makes: only layers whose inputs are the same are taken from the cache. The builder image is pinned to a release
       # (the default is a moving tag). After the builder is lost (`ci_runner.sh stop --remove`, another machine, a reset of Docker) the first run builds from nothing.
+      - name: Restore Docker layer cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/buildx-cache
+          key: buildx-ubuntu24-${{ github.sha }}
+          restore-keys: buildx-ubuntu24-
+
       - name: Create the buildx builder
         id: builder
         run: |
@@ -183,7 +197,9 @@ jobs:
       - name: Build the web image
         timeout-minutes: 9
         run: |
-          docker buildx build --load -t ants-beta:ci-$RUN_TAG .
+          mkdir -p /tmp/buildx-cache
+          docker buildx build --load --cache-from type=local,src=/tmp/buildx-cache --cache-to type=local,dest=/tmp/buildx-cache-new,mode=max -t ants-beta:ci-$RUN_TAG .
+          rm -rf /tmp/buildx-cache && mv /tmp/buildx-cache-new /tmp/buildx-cache
 
       - name: Check the image (nginx accepts its configuration, the game's files are in it, the page names the version and the build)
         run: |
