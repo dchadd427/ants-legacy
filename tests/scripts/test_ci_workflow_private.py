@@ -38,7 +38,7 @@ yaml = ci.yaml
 REQUIRED = ("Quick tier", "Tests", "Web images")
 IMAGE_CHECK = "Image files unchanged by a Dockerfile change"          # (a job of the full checks that is not one of the required names: a person reads it)
 DOCKER_JOBS = ("web", "image_files")                                  # (the jobs that make images, containers and volumes in the host's Docker)
-RUNS_ON = ["self-hosted", "linux", "ants-ci"]                        # (the labels that tools/private/ci_runner.sh gives its runners, on every host)
+RUNS_ON = "ubuntu-24.04"                        # (GitHub-hosted Linux runner)
 TEST_STEP = "./run_tests.sh --jobs 8 --alone 5.2 --suite-limit 900"
 TEST_RUN = TEST_STEP + " 2>&1 | tee build/run_tests.log"              # (as the step has it: what the run prints is kept for a run that fails)
 QUICK_STEP = "./run_tests.sh --fast --suite-limit 900"
@@ -193,7 +193,7 @@ class TheWorkflows(unittest.TestCase):
     def test_every_job_runs_on_the_maintainers_runner_and_on_nothing_else(self):
         for workflow in WORKFLOWS:
             for job in workflow.job_ids():
-                self.assertEqual([l for l in workflow.job_block(job) if l.startswith("    runs-on:")], ["    runs-on: [self-hosted, linux, ants-ci]"], job)
+                self.assertEqual([l for l in workflow.job_block(job) if l.startswith("    runs-on:")], ["    runs-on: ubuntu-24.04"], job)
             if yaml:
                 for job_id, job in workflow.doc["jobs"].items():
                     self.assertEqual(job["runs-on"], RUNS_ON, job_id)
@@ -423,7 +423,7 @@ class TheCaches(unittest.TestCase):
         for workflow, job in ((QUICK, "quick"), (FULL, "tests")):
             block = "\n".join(code_lines(workflow, job))
             found = {name: re.findall(r"(?m)^      %s: (.+)$" % name, block) for name in ("CCACHE_DIR", "CCACHE_MAXSIZE", "CCACHE_BASEDIR")}
-            self.assertEqual(found, {"CCACHE_DIR": ["/_work/_ccache"], "CCACHE_MAXSIZE": ["2G"], "CCACHE_BASEDIR": ["${{ github.workspace }}"]}, job)
+            self.assertEqual(found, {"CCACHE_DIR": ["${{ runner.temp }}/_ccache"], "CCACHE_MAXSIZE": ["2G"], "CCACHE_BASEDIR": ["${{ github.workspace }}"]}, job)
             self.assertIn(" ccache ", block + " ", "ccache is installed")
             self.assertEqual(len(re.findall(r"CCACHE_DIR", block)), 1, "no step says otherwise")
             seen.append(tuple(found["CCACHE_MAXSIZE"]))
@@ -663,8 +663,8 @@ class TheChecksCanFail(unittest.TestCase):
 
     def test_a_release_that_could_look_green_without_its_full_checks_is_found(self):
         ready = "    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n"
-        tests = "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n"
-        web = "    name: Web images\n    runs-on: [self-hosted, linux, ants-ci]\n"
+        tests = "    name: Tests\n    runs-on: ubuntu-24.04\n"
+        web = "    name: Web images\n    runs-on: ubuntu-24.04\n"
         types = "    types: [opened, synchronize, reopened, ready_for_review]\n  workflow_dispatch:\n"
         for workflow, old, new, word in (
                 (FULL, tests + ready, tests + ready.replace(" }}", " && github.actor != 'dependabot[bot]' }}"), "Dependabot's security update into main"),

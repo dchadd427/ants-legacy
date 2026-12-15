@@ -35,12 +35,12 @@ jobs:
   # The suites that finish in seconds, with the repository checks, and the privacy check of the export. It builds what they need.
   quick:
     name: Quick tier
-    runs-on: [self-hosted, linux, ants-ci]
+    runs-on: ubuntu-24.04
     if: ${{ github.base_ref != 'main' || github.event.pull_request.draft }}
     timeout-minutes: 90
     env:
       # One compiler cache for both workflows, on the runner's work volume and outside the checkout (ci.yml says more)
-      CCACHE_DIR: /_work/_ccache
+      CCACHE_DIR: ${{ runner.temp }}/_ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
