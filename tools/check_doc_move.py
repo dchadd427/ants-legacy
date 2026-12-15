@@ -43,7 +43,7 @@ HTML_ATTRIBUTE = re.compile(r'((?:href|src)=")([^"]*)(")')
 FINGERPRINT_LINES = 1
 NAVIGATION_LENGTH = 200
 HEADING_LEVEL = re.compile(r"^ {0,3}(#{1,6})")
-MARKS = re.compile(r"<!--|-->|</?details|</?summary", re.I)
+MARKS = re.compile(r"<!--|--!?>|</?details|</?summary", re.I)
 TABLE_RULE = re.compile(r"^\s*\|[\s:|-]*-[\s:|-]*$")
 OUTSIDE = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//)")
 
