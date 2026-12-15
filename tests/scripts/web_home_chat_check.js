@@ -2369,9 +2369,20 @@ process.env.TZ = 'UTC';       // (the local day and hour of these checks; one of
     pm.s().recv({ t: 'pins', rows: [] });
     check('receiving an empty pins frame hides the pinned bar', pinsBox.hidden && pinsList.hidden);
     const pp = rig({ width: 1280, height: 800 });
-    pp.live(W({ login: true, you: ME, pins: [{ id: 1, at: 1775790000, who: 'dAwGy', text: 'News', by: 'dAwGy', role: 'admin' }] }));
+    pp.live(W({ login: true, you: ME, pins: [{ id: 1, at: 1775790000, who: 'dAwGy', text: 'Join https://legacy.playants.org and www.example.com (not javascript:alert(1))', by: 'dAwGy', role: 'admin' }] }));
+    const prevLinks = one(pp.dock.root, 'gc-pin-preview').findAll((e) => e.tagName === 'a');
+    check('pinned preview renders http/www URLs as safe links and ignores javascript: scheme',
+        prevLinks.length === 2
+        && prevLinks[0].getAttribute('href') === 'https://legacy.playants.org/'
+        && prevLinks[0].getAttribute('target') === '_blank'
+        && prevLinks[0].getAttribute('rel') === 'noopener noreferrer nofollow ugc'
+        && prevLinks[1].getAttribute('href') === 'https://www.example.com/');
     one(pp.dock.root, 'gc-pins-bar').click();
-    check('a regular player sees pinned messages without Unpin buttons', one(pp.dock.root, 'gc-pins-list').findAll((e) => cls(e).indexOf('gc-unpin') !== -1).length === 0);
+    const listLinks = one(pp.dock.root, 'gc-pins-list').findAll((e) => e.tagName === 'a');
+    check('expanded pinned list renders safe clickable links and no Unpin button for regular players',
+        listLinks.length === 2
+        && listLinks[0].getAttribute('href') === 'https://legacy.playants.org/'
+        && one(pp.dock.root, 'gc-pins-list').findAll((e) => cls(e).indexOf('gc-unpin') !== -1).length === 0);
 }
 
 setImmediate(() => {       // (after the promises of the checks above, which are about locks that are let go)
