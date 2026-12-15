@@ -312,6 +312,7 @@ class Presence:
         else:
             self.rooms[peer] = room
         self.chat.follows.room_opened(peer, where)          # (a public room that its host's page says: the people who follow the host are told, hub/follows.py)
+        self.chat.people.room_left(peer.identity.account_id)
 
     # ---- what an account is doing, for invitations ----------------------------------------------------------------------------------------------------------------------------------------
 

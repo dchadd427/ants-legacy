@@ -367,7 +367,7 @@ const buttonsOf = (root, label) => root.findAll((e) => e.tagName === 'button' &&
         const bar = new H.El(env, 'div', ''), menu = new H.El(env, 'button', ''); menu.className = 'btn hmenu'; bar.appendChild(menu);
         const calls = [], sent = [], blocks = [], state = { signedIn: o.signedIn !== false, chat: !!o.chat, taps: [], dockUp: !o.late, convs: [], msgReady: !!o.messages, backs: [] };
         const dock = { tap(fn) { state.taps.push(fn); }, send: o.noSend ? undefined : (obj) => { sent.push(obj); return true; }, onScreen: () => state.chat, note() {}, you: () => (state.signedIn ? { name: 'Maya' } : null),
-            block: o.noBlock ? undefined : (draw, cls) => { const b = { draw, cls, redraws: 0 }; blocks.push(b); return { redraw() { b.redraws++; } }; } };
+            block: o.noBlock ? undefined : (draw, cls) => { const b = { draw, cls, redraws: 0, removed: 0 }; blocks.push(b); return { redraw() { b.redraws++; }, remove() { b.removed++; } }; } };
         const opened = [];
         const win = Object.assign({}, env.win, { AntsHomeChat: Chat, innerHeight: 800, navigator: { userAgent: 'x' }, open: (...a) => { opened.push(a); return null; } });
         const m = A.mount({ doc: env.doc, win, core, ctl: { screen: () => o.screen || 'home', show: (n, how) => calls.push(['show', n, how]), join: (row, back) => { calls.push(['join', row.code, row.from]); return true; }, chat: () => calls.push(['chat']), messages: (h, name, back) => { calls.push(['messages', h, name]); state.backs.push(back); }, seeing: (h) => state.seeing === h, convs: o.messages ? () => state.convs : undefined, messagesReady: o.messages ? () => state.msgReady : undefined },
@@ -456,7 +456,7 @@ const buttonsOf = (root, label) => root.findAll((e) => e.tagName === 'button' &&
     check('its Join does what the toast\'s does', b.calls.pop().join() === 'join,abc234,Clover');
     b.tap('alerts', { rows: [INVITE(7, { o: undefined, code: undefined })] });
     const dim = new H.El(env, 'div', ''); b.blocks[0].draw(dim);
-    check('the hub says the room is gone: the line is drawn again, dim, with no button and the words of the picture', b.blocks[0].redraws === 1 && /The room has closed\./.test(dim.textContent) && dim.findAll((e) => e.tagName === 'button').length === 0 && /dim/.test(dim.className));
+    check('the hub says the room is gone: the join card is removed from chat (and its fallback draw is dim with no button)', b.blocks[0].removed === 1 && /The room has closed\./.test(dim.textContent) && dim.findAll((e) => e.tagName === 'button').length === 0 && /dim/.test(dim.className));
     b.tap('alert', { row: MENTION(9) });
     same('a mention with the chat on the screen is the line\'s own mark: no toast, no second block, the bell has it', [toast(), b.blocks.length, b.marks()], [null, 1, ['2']]);
     // the hub's other two kinds: a room that a person the account follows opened, and a private message (docs/HUB_PEOPLE.md, docs/HUB_MESSAGES.md)

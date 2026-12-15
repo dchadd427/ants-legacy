@@ -365,6 +365,13 @@ class People:
             elif now - live.missing >= self.limits.invite_grace_seconds:
                 self.end(alert_id, live)
 
+    def room_left(self, account):
+        """An account explicitly reported a new state: close live invite/room alerts for rooms it is no longer waiting in right away."""
+        room = self.chat.presence.room_of(account)
+        for alert_id, live in list(self.live.items()):
+            if live.inviter == account and (room is None or room.code != live.code or room.n >= room.of):
+                self.end(alert_id, live)
+
     def end(self, alert_id, live):
         self.live.pop(alert_id, None)
         chat = self.chat

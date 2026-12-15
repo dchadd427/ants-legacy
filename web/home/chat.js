@@ -632,6 +632,12 @@
         function redraw(e) {                                                    // a private block that another part keeps (an invitation) is drawn again where it stands, or with the next repaint
             if (seen() && !stale && e.el && e.el.parentNode) { var old = e.el; e.el = row(e); old.parentNode.replaceChild(e.el, old); } else { stale = true; render(); }
         }
+        function removeBlock(e) {                                               // removes a private block (e.g. an expired room invite card) from the chat log
+            var at = feed.indexOf(e);
+            if (at >= 0) feed.splice(at, 1);
+            if (seen() && !stale && e.el && e.el.parentNode) { unrow(e); days(); } else stale = true;
+            render();
+        }
         function reveal(e) {                                                     // an answer taller than the log is read from its first line, not from its last (a list of commands)
             setTimeout(guard(function () { if (e.el && e.el.getBoundingClientRect && log.getBoundingClientRect && e.el.offsetHeight > log.clientHeight) log.scrollTop += e.el.getBoundingClientRect().top - log.getBoundingClientRect().top; }), 1);
         }
@@ -965,7 +971,7 @@
             you: function () { return you ? { name: you.name, role: you.role, nick: you.nick, tag: you.tag, nickat: you.nickat, nickfree: you.nickfree } : null; }, line: lineById, by: byAuthor, when: clockOf, arrived: function (fn) { arrivalFns.push(fn); }, command: guard(command), mutes: guard(function (done) { command('/mutes', done, true); }), note: guard(function (text) { answer([String(text)]); }), rows: function (fn) { rowFns.push(fn); },
             tap: function (fn) { taps.push(fn); if (hello) { tell1(fn, 'live', hello); if (lastAlerts) tell1(fn, 'alerts', lastAlerts); if (lastFollows) tell1(fn, 'follows', lastFollows); if (lastMsgs) tell1(fn, 'msgs', lastMsgs); } else if (state === 'offline') tell1(fn, 'lost'); },
             send: out,
-            block: guard(function (draw, cls) { var e = answer([], draw, cls); return { redraw: function () { redraw(e); } }; }), call: guard(function (text, done) { command(text, done, false, true); }), onScreen: function () { return seen() && !stale; },
+            block: guard(function (draw, cls) { var e = answer([], draw, cls); return { redraw: function () { redraw(e); }, remove: function () { removeBlock(e); } }; }), call: guard(function (text, done) { command(text, done, false, true); }), onScreen: function () { return seen() && !stale; },
             words: function (m) { try { return cmdsApi && cmdsApi.words ? cmdsApi.words(m) : ''; } catch (e) { return ''; } }, authors: authors, directory: function (fn) { directoryFn = typeof fn === 'function' ? fn : null; }, people: roster,
             shown: guard(function (on) { isHome = !!on; if (!on) menuOn = false; if (seen()) stale = true; render(); tapped('shown', !!on); }), open: guard(setOpen),
             away: guard(function (on) { on = !!on; if (aside === on) return; aside = on; if (seen()) stale = true; render(); })

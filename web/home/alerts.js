@@ -451,7 +451,12 @@
             Object.keys(invitations).forEach(function (id) {
                 var inv = invitations[id], cur = null, was = inv.state.row;
                 hub.forEach(function (r) { if (String(r.id) === id) cur = r; });
-                if (!cur || !cur.open) { inv.state.row = cur || { id: was.id, at: was.at, k: was.k, from: was.from, n: was.n, of: was.of, open: false, code: '', map: was.map, u: false }; if (inv.entry && inv.entry.redraw) inv.entry.redraw(); delete invitations[id]; }
+                if (!cur || !cur.open) {
+                    inv.state.row = cur || { id: was.id, at: was.at, k: was.k, from: was.from, n: was.n, of: was.of, open: false, code: '', map: was.map, u: false };
+                    if (inv.entry && inv.entry.remove) inv.entry.remove();
+                    else if (inv.entry && inv.entry.redraw) inv.entry.redraw();
+                    delete invitations[id];
+                }
             });
         }
         function tap(kind, m) {                            // the chat dock's news: who the visitor is, the list, a new alert
