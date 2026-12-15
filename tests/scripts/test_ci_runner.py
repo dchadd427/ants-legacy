@@ -410,7 +410,7 @@ class TheRunnerScript(Rig):
         names = self.runner_names()
         with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             builder = re.search(r'(?m)^          builder="([^"]+)"$', f.read()).group(1)
-        boxes = ["buildx_buildkit_%s0" % builder.replace("$RUNNER_NAME", name) for name in names]
+        boxes = ["buildx_buildkit_%s0" % builder.replace("$safe_runner", name).replace("$RUNNER_NAME", name) for name in names]
         self.assertEqual(boxes, ["buildx_buildkit_ants-builder-ants-mac-10", "buildx_buildkit_ants-builder-ants-mac-20"])
         others = ["buildx_buildkit_someone-else0", "buildx_buildkit_ants-builder-ants-mac-100", "buildx_buildkit_ants-builder-ants-mac-300"]
         with open(os.path.join(self.fake, "containers"), "a", encoding="utf-8") as f:

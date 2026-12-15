@@ -916,16 +916,16 @@
   {
    "id": "a_draft_into_main_gets_the_full_checks",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
-   "new": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n",
+   "old": "    name: Tests\n    runs-on: ubuntu-24.04\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Tests\n    runs-on: ubuntu-24.04\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
   },
   {
    "id": "dependabot_is_left_out_of_a_release",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
-   "new": "    name: Tests\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}\n",
+   "old": "    name: Tests\n    runs-on: ubuntu-24.04\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Tests\n    runs-on: ubuntu-24.04\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_full_checks_run_once_for_each_release_and_for_a_run_by_hand_and_every_other_pull_request_gets_the_quick_tier"
   },
@@ -1108,7 +1108,7 @@
   {
    "id": "a_job_of_the_private_workflow_runs_on_a_github_machine",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Web images\n    runs-on: [self-hosted, linux, ants-ci]\n",
+   "old": "    name: Web images\n    runs-on: ubuntu-24.04\n",
    "new": "    name: Web images\n    runs-on: ubuntu-latest\n",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_every_job_runs_on_the_maintainers_runner_and_on_nothing_else"
@@ -1212,8 +1212,8 @@
   {
    "id": "the_web_job_keeps_a_flag_that_was_renamed",
    "file": ".github/workflows/ci.yml",
-   "old": "docker buildx prune --builder \"ants-builder-$RUNNER_NAME\" --max-used-space 20gb -f",
-   "new": "docker buildx prune --builder \"ants-builder-$RUNNER_NAME\" --keep-storage 20gb -f",
+   "old": "docker buildx prune --builder \"ants-builder-${RUNNER_NAME// /-}\" --max-used-space 20gb -f",
+   "new": "docker buildx prune --builder \"ants-builder-${RUNNER_NAME// /-}\" --keep-storage 20gb -f",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_last_step_of_each_docker_job_cuts_the_build_cache_to_a_size_whatever_happened"
   },
@@ -1340,8 +1340,8 @@
   {
    "id": "the_image_check_runs_for_a_draft",
    "file": ".github/workflows/ci.yml",
-   "old": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-ci]\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
-   "new": "    name: Image files unchanged by a Dockerfile change\n    runs-on: [self-hosted, linux, ants-ci]\n",
+   "old": "    name: Image files unchanged by a Dockerfile change\n    runs-on: ubuntu-24.04\n    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n",
+   "new": "    name: Image files unchanged by a Dockerfile change\n    runs-on: ubuntu-24.04\n",
    "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
    "expect": "test_the_full_checks_run_once_for_each_release"
   },
@@ -1356,7 +1356,7 @@
   {
    "id": "the_compiler_cache_is_in_the_checkout",
    "file": ".github/workflows/ci.yml",
-   "old": "      CCACHE_DIR: /_work/_ccache\n",
+   "old": "      CCACHE_DIR: /tmp/_ccache\n",
    "new": "      CCACHE_DIR: ${{ github.workspace }}/.ccache\n",
    "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
    "expect": "test_every_job_that_compiles_on_the_runner_uses_one_compiler_cache"
