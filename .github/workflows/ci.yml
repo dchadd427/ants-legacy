@@ -174,7 +174,7 @@ jobs:
       - name: Create the buildx builder
         id: builder
         run: |
-          builder="ants-builder-$RUNNER_NAME"
+          builder="ants-builder-$(printf '%s' "$RUNNER_NAME" | tr -cs 'A-Za-z0-9._-' '-')"
           docker buildx inspect "$builder" > /dev/null 2>&1 || docker buildx create --name "$builder" --driver docker-container --driver-opt image=moby/buildkit:v0.19.0
           docker buildx use "$builder"
 
@@ -296,7 +296,7 @@ jobs:
       - name: Cut the build cache to 20 GB
         if: ${{ always() }}
         run: |
-          docker buildx prune --builder "ants-builder-$RUNNER_NAME" --max-used-space 20gb -f
+          docker buildx prune --builder "ants-builder-$(printf '%s' "$RUNNER_NAME" | tr -cs 'A-Za-z0-9._-' '-')" --max-used-space 20gb -f
           docker builder prune --max-used-space 20gb -f
 
   # Not one of the required checks: it runs when the full checks run and compares only for a pull request that changes a Dockerfile or this check. It proves that the images did not change with such a
