@@ -58,13 +58,13 @@ jobs:
   # the python tests alone (--alone 5.2: they run up to twelve processes side by side, and the suites that wait for a clock must not wait for a busy machine).
   tests:
     name: Tests
-    runs-on: [self-hosted, linux, ants-ci]
+    runs-on: ubuntu-24.04
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 150
     env:
       # The compiler cache of both workflows: a folder of the runner's work volume (tools/private/ci_runner.sh mounts it at /_work), outside the checkout, so that a clean checkout keeps it; ccache
       # keeps it under its cap by itself
-      CCACHE_DIR: /_work/_ccache
+      CCACHE_DIR: /tmp/_ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
@@ -142,7 +142,7 @@ jobs:
   # wrong image would cost). Nothing is measured on the virtual machine yet.
   web:
     name: Web images
-    runs-on: [self-hosted, linux, ants-ci]
+    runs-on: ubuntu-24.04
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 90
     env:
@@ -174,7 +174,8 @@ jobs:
       - name: Create the buildx builder
         id: builder
         run: |
-          builder="ants-builder-$RUNNER_NAME"
+          safe_runner="${RUNNER_NAME// /-}"
+          builder="ants-builder-$safe_runner"
           docker buildx inspect "$builder" > /dev/null 2>&1 || docker buildx create --name "$builder" --driver docker-container --driver-opt image=moby/buildkit:v0.19.0
           docker buildx use "$builder"
 
@@ -296,7 +297,7 @@ jobs:
       - name: Cut the build cache to 20 GB
         if: ${{ always() }}
         run: |
-          docker buildx prune --builder "ants-builder-$RUNNER_NAME" --max-used-space 20gb -f
+          docker buildx prune --builder "ants-builder-${RUNNER_NAME// /-}" --max-used-space 20gb -f
           docker builder prune --max-used-space 20gb -f
 
   # Not one of the required checks: it runs when the full checks run and compares only for a pull request that changes a Dockerfile or this check. It proves that the images did not change with such a
@@ -308,7 +309,7 @@ jobs:
   # intended change of an image makes it red, and only a person can say that a change was meant. It builds with Docker's default builder, which loads what it builds into the host's Docker.
   image_files:
     name: Image files unchanged by a Dockerfile change
-    runs-on: [self-hosted, linux, ants-ci]
+    runs-on: ubuntu-24.04
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 70
     env:
