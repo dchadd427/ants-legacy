@@ -1544,22 +1544,22 @@
   {
    "id": "qj_best_tag_on_the_last_row",
    "file": "web/home/games.js",
-   "old": "rowNode(r, true, n === lead && shown.length - lead > 1, n < lead)",
-   "new": "rowNode(r, true, n === shown.length - 1 && shown.length - lead > 1, n < lead)",
+   "old": "rowNode(r, true, n === lead && shown.length - lead > 1, n < lead, null, n + 1)",
+   "new": "rowNode(r, true, n === shown.length - 1 && shown.length - lead > 1, n < lead, null, n + 1)",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
    "id": "qj_best_tag_on_a_list_of_one",
    "file": "web/home/games.js",
-   "old": "rowNode(r, true, n === lead && shown.length - lead > 1, n < lead)",
-   "new": "rowNode(r, true, n === lead, n < lead)",
+   "old": "rowNode(r, true, n === lead && shown.length - lead > 1, n < lead, null, n + 1)",
+   "new": "rowNode(r, true, n === lead, n < lead, null, n + 1)",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
    "id": "qj_best_tag_on_every_row",
    "file": "web/home/games.js",
-   "old": "rowNode(r, true, n === lead && shown.length - lead > 1, n < lead)",
-   "new": "rowNode(r, true, shown.length - lead > 1, n < lead)",
+   "old": "rowNode(r, true, n === lead && shown.length - lead > 1, n < lead, null, n + 1)",
+   "new": "rowNode(r, true, shown.length - lead > 1, n < lead, null, n + 1)",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
@@ -2846,15 +2846,15 @@
   {
    "id": "locked_cards_not_after_the_open_rooms",
    "file": "web/home/games.js",
-   "old": "                shown.forEach(function (r, n) { popList.appendChild(rowNode(r, true, n === lead && shown.length - lead > 1, n < lead)); });\n                locks.slice(0, LOCKED_SHOWN).forEach(function (l) { var card = rowNode(l.row, true, false, false, l.yours ? 'yours' : 'private'); lockAnchor = lockAnchor || card; popList.appendChild(card); });\n",
-   "new": "                locks.slice(0, LOCKED_SHOWN).forEach(function (l) { var card = rowNode(l.row, true, false, false, l.yours ? 'yours' : 'private'); lockAnchor = lockAnchor || card; popList.appendChild(card); });\n                shown.forEach(function (r, n) { popList.appendChild(rowNode(r, true, n === lead && shown.length - lead > 1, n < lead)); });\n",
+   "old": "                if (filterMode === 'all' || filterMode === 'open') {\n                    shown.forEach(function (r, n) { popList.appendChild(rowNode(r, true, n === lead && shown.length - lead > 1, n < lead, null, n + 1)); });\n                }\n                if (filterMode === 'all') {\n                    shownLocks.forEach(function (l, idx) { var card = rowNode(l.row, true, false, false, l.yours ? 'yours' : 'private', shown.length + idx + 1); lockAnchor = lockAnchor || card; popList.appendChild(card); });\n",
+   "new": "                if (filterMode === 'all') {\n                    shownLocks.forEach(function (l, idx) { var card = rowNode(l.row, true, false, false, l.yours ? 'yours' : 'private', shown.length + idx + 1); lockAnchor = lockAnchor || card; popList.appendChild(card); });\n                }\n                if (filterMode === 'all' || filterMode === 'open') {\n                    shown.forEach(function (r, n) { popList.appendChild(rowNode(r, true, n === lead && shown.length - lead > 1, n < lead, null, n + 1)); });\n                }\n                if (filterMode === 'all') {\n",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
    "id": "locked_cards_are_all_drawn",
    "file": "web/home/games.js",
-   "old": "locks.slice(0, LOCKED_SHOWN).forEach",
-   "new": "locks.forEach",
+   "old": "var shownLocks = locks.slice(0, LOCKED_SHOWN),",
+   "new": "var shownLocks = locks,",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
@@ -3112,7 +3112,7 @@
   {
    "id": "slots_are_not_filled_by_the_rooms",
    "file": "web/home/games.js",
-   "old": "Math.max(0, (hasLive() ? SLOT_PHONE_LIVE : SLOT_PHONE) - taken)",
+   "old": "Math.max(0, (hasLive() ? SLOT_PHONE_LIVE : SLOT_PHONE) - (openCount || 0))",
    "new": "(hasLive() ? SLOT_PHONE_LIVE : SLOT_PHONE)",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
@@ -3133,8 +3133,8 @@
   {
    "id": "slots_with_the_list_off",
    "file": "web/home/games.js",
-   "old": "fitSlots(loaded && !off, shown.length);",
-   "new": "fitSlots(true, shown.length);",
+   "old": "var showSlots = loaded && !off && (filterMode === 'all' || filterMode === 'empty');",
+   "new": "var showSlots = (filterMode === 'all' || filterMode === 'empty');",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
@@ -3159,20 +3159,6 @@
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
-   "id": "slots_not_painted_again_when_the_window_changes",
-   "file": "web/home/games.js",
-   "old": "var repaint = guard(function () { if (isOpen) paintList(); });",
-   "new": "var repaint = guard(function () { });",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
-   "id": "body_changes_are_not_noticed",
-   "file": "web/home/games.js",
-   "old": "gridWatch.observe(popBody); gridWatch.observe(liveBox);",
-   "new": "gridWatch.observe(liveBox);",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
    "id": "list_keeps_its_resize_listener_after_start",
    "file": "web/home/games.js",
    "old": "win.removeEventListener('resize', repaint);",
@@ -3184,20 +3170,6 @@
    "file": "web/home/games.js",
    "old": "if (gridWatch) gridWatch.disconnect();",
    "new": "",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
-   "id": "matches_box_changes_are_not_noticed",
-   "file": "web/home/games.js",
-   "old": "gridWatch.observe(popBody); gridWatch.observe(liveBox);",
-   "new": "gridWatch.observe(popBody);",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
-   "id": "size_changes_do_not_count_again",
-   "file": "web/home/games.js",
-   "old": "if (!win.requestAnimationFrame) return paintList();",
-   "new": "if (!win.requestAnimationFrame) return;",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
@@ -3236,45 +3208,10 @@
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {
-   "id": "empty_cards_may_cause_a_scroll",
+   "id": "lobby_slots_count_wrong",
    "file": "web/home/games.js",
-   "old": "return popBody.scrollHeight <= popBody.clientHeight; }",
-   "new": "return popBody.scrollHeight <= popBody.clientHeight + 120; }",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
-   "id": "empty_cards_leave_a_row_that_fits",
-   "file": "web/home/games.js",
-   "old": "return popBody.scrollHeight <= popBody.clientHeight; }",
-   "new": "return popBody.scrollHeight < popBody.clientHeight; }",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
-   "id": "empty_cards_are_one_short",
-   "file": "web/home/games.js",
-   "old": "            setSlots(lo);\n        }\n        function refit() {",
-   "new": "            setSlots(Math.max(0, lo - 1));\n        }\n        function refit() {",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
-   "id": "rooms_that_scroll_keep_a_row_of_empty_cards",
-   "file": "web/home/games.js",
-   "old": "if (!holds(0)) return;",
-   "new": "if (!holds(0)) return setSlots(1);",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
-   "id": "empty_cards_are_capped_low",
-   "file": "web/home/games.js",
-   "old": "var SLOT_MAX = 150;",
-   "new": "var SLOT_MAX = 30;",
-   "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
-  },
-  {
-   "id": "a_covered_list_loses_its_cards",
-   "file": "web/home/games.js",
-   "old": "            if (!(popBody.clientHeight > 0)) return;       // (no layout to ask: the list is covered, or has none. It is asked again when the body has a size)\n",
-   "new": "",
+   "old": "LOBBY_SLOTS = 25;",
+   "new": "LOBBY_SLOTS = 24;",
    "test": "node tests/scripts/web_home_games_check.js web/lobby.html && node tests/scripts/web_home_games_room_check.js web/lobby.html && node tests/scripts/web_home_games_quickjoin_check.js web/lobby.html && python3 tests/scripts/test_web_home_games.py ThePage TheFolder TheStyle TheWayIntoTheImage"
   },
   {

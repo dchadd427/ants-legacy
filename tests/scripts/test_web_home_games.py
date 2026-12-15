@@ -166,7 +166,7 @@ class TheFolder(unittest.TestCase):
             self.assertNotIn(word, self.code, word)       # (the one channel that answers a watch tab is not a keeping: it is run in web_home_games_live_check.js, "which tab Watch uses")
         self.assertNotIn("localStorage", self.code, "nothing is kept in the browser: the matches in progress always show")
         self.assertNotIn("ants.home.games", self.code, "no stored word (an old one from an earlier version is never read)")
-        self.assertNotRegex(read("web", "home", "games.css"), r"\.gfilter|\.gfrow", "no switch in the list's head")
+        self.assertIn(".gfilters", read("web", "home", "games.css"), "status filter bar in the list's head")
         self.assertIn("var LIST_URL = '/lobbies';", self.js)
         self.assertIn("var LIVE_URL = '/live';", self.js)
         self.assertEqual(len(re.findall(r"win\.fetch\(", self.code)), 1, "one fetch, in look(url), for both addresses")

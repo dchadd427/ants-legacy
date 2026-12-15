@@ -179,14 +179,14 @@ void run_start_menu_app_options_tests() {
         // (this used to compare the 640 x 480 page, centred at (160, 30) over a margin of flat clay, with the 4:3 picture; the page is the wide page now: the frame of the canvas, the tile clay)
         for (const std::pair<int, int>& p : {std::pair<int, int>{2, 2}, {957, 2}, {2, 537}, {957, 537}, {480, 2}, {2, 270}, {957, 270}, {600, 537}}) ASSERT_TRUE(wide.at(p.first, p.second) != clay);    // the frame is at the canvas's edge
         int64_t clay_pixels = 0;
-        const int64_t margin_pixels = int64_t{250} * 410;                                      // the clay left of the controls (x 20 .. 269, y 90 .. 499): the tile is 97 % flat clay with isolated speckles
+        const int64_t margin_pixels = int64_t{200} * 410;                                      // the clay left of the controls & hero portraits (x 20 .. 219, y 90 .. 499): the tile is 97 % flat clay with isolated speckles
         for (int32_t y = 90; y < 500; ++y) {
-            for (int32_t x = 20; x < 270; ++x) clay_pixels += wide.at(x, y) == clay ? 1 : 0;
+            for (int32_t x = 20; x < 220; ++x) clay_pixels += wide.at(x, y) == clay ? 1 : 0;
         }
         ASSERT_TRUE(clay_pixels * 100 >= margin_pixels * 95 && clay_pixels < margin_pixels);   // clay, and not flat: the tile's speckles are there
-        // the plates are the same pixels: the title plate (120, 28, 400 x 44) stays at the top (+160, +0), the four buttons (160, y, 320 x 50) move to the middle (+160, +30); the 1 pixel drop shadow is in
-        for (const ButtonRect& r : {ButtonRect{120, 28, 401, 45}, ButtonRect{160, 118, 321, 51}, ButtonRect{160, 184, 321, 51}, ButtonRect{160, 250, 321, 51}, ButtonRect{160, 316, 321, 51}}) {
-            const int32_t dy = r.y == 28 ? 0 : 30;
+        // the four buttons (160, y, 320 x 50) inside the dark card are the same pixels, shifted to the middle (+160, +30); the 1 pixel drop shadow is in
+        for (const ButtonRect& r : {ButtonRect{160, 118, 321, 51}, ButtonRect{160, 184, 321, 51}, ButtonRect{160, 250, 321, 51}, ButtonRect{160, 316, 321, 51}}) {
+            const int32_t dy = 30;
             int64_t differ = 0;
             for (int32_t y = 0; y < r.h; ++y) {
                 for (int32_t x = 0; x < r.w; ++x) differ += wide.at(r.x + 160 + x, r.y + dy + y) != classic.at(r.x + x, r.y + y) ? 1 : 0;

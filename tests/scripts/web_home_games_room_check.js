@@ -660,7 +660,7 @@ for (const [what, reason, words] of [['full', 1, 'That room is full.'], ['a matc
     await openGames(env);
     const head = first(popOf(env), 'gphead'), link = first(head, 'gcodelink'), box = first(popOf(env), 'gcode'), input = first(box, 'joinbox').children[0], close = first(box, 'gcx');
     check('"Have a code?" is a button in the heading with aria-expanded="false", controlling the box, which is shut and has no label above the field', link.tagName === 'button' && link.textContent === 'Have a code?' && link.getAttribute('aria-expanded') === 'false'
-          && link.getAttribute('aria-controls') === box.id && box.hidden === true && !first(popOf(env), 'gclabel') && popOf(env).children[1] === box && close.getAttribute('aria-label') === 'Close');
+          && link.getAttribute('aria-controls') === box.id && box.hidden === true && !first(popOf(env), 'gclabel') && popOf(env).children[2] === box && close.getAttribute('aria-label') === 'Close');
     tap(link);
     check('pressed: the box is open, aria-expanded is true and the focus is in the field', box.hidden === false && link.getAttribute('aria-expanded') === 'true' && env.focused === input);
     pressEscape(env);

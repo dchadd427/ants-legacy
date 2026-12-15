@@ -1131,7 +1131,7 @@ void draw_menu_picture(RendererRig& rig, const assets::AssetArchive& arc, const 
 constexpr uint64_t kMockLoadingDigest = 0x94eabba28aea947eull;
 constexpr uint64_t kMockQuickHelpDigest = 0x94b71b16f7a70dcdull;
 constexpr uint64_t kMockResultsDigest = 0xe41290211225dd98ull;
-constexpr uint64_t kMockMenuDigest[6] = {0x7ba0d0a4ec7fb2ddull, 0x1702617f6d84b631ull, 0x519d85125827ebc9ull, 0x82c371dda4ca0001ull, 0x8980eaac55423631ull, 0x722ef4cf407305e9ull};
+constexpr uint64_t kMockMenuDigest[6] = {0x9ec54764a08e6a69ull, 0x1702617f6d84b631ull, 0x519d85125827ebc9ull, 0x82c371dda4ca0001ull, 0x8980eaac55423631ull, 0x722ef4cf407305e9ull};
 
 /// --save: the picture as a bitmap (RGBA bytes of a canvas)
 void save_picture(const std::string& name, const std::vector<uint8_t>& px, int32_t w, int32_t h) {
@@ -1880,13 +1880,13 @@ constexpr Golden kGolden[] = {
     {"screen.wide.pages.results.pressed_leave", 0xf59f190d70dfec22, 206ull},
     {"screen.wide.pages.results.big_numbers", 0xa23a391b3c34a713, 206ull},
     {"screen.wide.pages.results.classic_rows", 0x9e0737830f145ffa, 201ull},
-    {"screen.wide.pages.menu_main", 0x0af18420436d3565, 160ull},
+    {"screen.wide.pages.menu_main", 0x985254fa08611fd6, 211ull},
     {"screen.wide.pages.menu_single", 0x1dda6d1c99ab9185, 232ull},
-    {"screen.wide.pages.menu_join", 0x05126529c24f4015, 162ull},
+    {"screen.wide.pages.menu_join", 0x5e0ef0d3422a29b0, 162ull},
     // menu_host moved deliberately in bot games part B (network protocol 13): the panel has a row for each seat after the leader's and the Teams row (see test_view_fingerprint_hud.cpp, screen.menu.host.*),
     // so its draw calls (224 -> 296), its pixels outside the text (the mock-up's digest above is the panel as it is now), its notice state and the control under every pixel changed.
-    {"screen.wide.pages.menu_host", 0x7dc309ccaf93742d, 296ull},
-    {"screen.wide.pages.menu_connecting", 0x872fac204e4a4ec3, 128ull},
+    {"screen.wide.pages.menu_host", 0x695df99a4075a9f0, 296ull},
+    {"screen.wide.pages.menu_connecting", 0x87a52379ec48d4ae, 128ull},
     {"screen.wide.pages.menu_room", 0x06c87b0b905546b1, 164ull},
     {"px.wide.pages.loading.t0", 0xc849e041f5dc9132, 518400ull},
     {"px.wide.pages.loading.t14", 0x94eabba28aea947e, 518400ull},
@@ -1900,7 +1900,7 @@ constexpr Golden kGolden[] = {
     {"px.wide.pages.results.pressed_leave", 0xa6ae63fee7fb5756, 518400ull},
     {"px.wide.pages.results.big_numbers", 0x082fd33bc89c484c, 518400ull},
     {"px.wide.pages.results.four_rows", 0xe06eb62d30f909cc, 518400ull},
-    {"px.wide.pages.menu_main", 0x7ba0d0a4ec7fb2dd, 518400ull},
+    {"px.wide.pages.menu_main", 0x9ec54764a08e6a69, 518400ull},
     {"px.wide.pages.menu_single", 0x1702617f6d84b631, 518400ull},
     {"px.wide.pages.menu_join", 0x519d85125827ebc9, 518400ull},
     {"px.wide.pages.menu_host", 0x82c371dda4ca0001, 518400ull},
@@ -1908,7 +1908,7 @@ constexpr Golden kGolden[] = {
     {"px.wide.pages.menu_room", 0x722ef4cf407305e9, 518400ull},
     {"px.wide.pages.menu_join.notice", 0x86253223cf31f79d, 518400ull},
     {"px.wide.pages.menu_host.notice", 0x1b6b029bb2e065f9, 518400ull},
-    {"px.wide.pages.menu_main.notice", 0xfb2796a527da148d, 518400ull},
+    {"px.wide.pages.menu_main.notice", 0xf26e22be4b894739, 518400ull},
 };
 
 void test_fingerprints(const assets::AssetArchive& arc) {

@@ -46,8 +46,8 @@
   {
    "id": "best_tag_on_the_own_row",
    "file": "web/home/games.js",
-   "old": "n === lead && shown.length - lead > 1, n < lead)",
-   "new": "n === 0 && shown.length - lead > 1, n < lead)",
+   "old": "n === lead && shown.length - lead > 1, n < lead, null, n + 1)",
+   "new": "n === 0 && shown.length - lead > 1, n < lead, null, n + 1)",
    "test": "node tests/scripts/web_home_games_browser.js --server build/src/ants_server/ants_server --maps Original-Ants/Maps"
   },
   {
@@ -237,13 +237,6 @@
    "file": "web/home/home.css",
    "old": "    .quick::before { display: none; }\n}\n/* ---- ... under 773 px the type shrinks again ---- */",
    "new": "    .quick::before { display: none; }\n    .hbar .mine .pill { display: none; }\n}\n/* ---- ... under 773 px the type shrinks again ---- */",
-   "test": "node tests/scripts/web_home_games_browser.js --server build/src/ants_server/ants_server --maps Original-Ants/Maps"
-  },
-  {
-   "id": "empty_cards_may_cause_a_scroll_in_the_browser",
-   "file": "web/home/games.js",
-   "old": "return popBody.scrollHeight <= popBody.clientHeight; }",
-   "new": "return popBody.scrollHeight <= popBody.clientHeight + 120; }",
    "test": "node tests/scripts/web_home_games_browser.js --server build/src/ants_server/ants_server --maps Original-Ants/Maps"
   },
   {

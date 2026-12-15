@@ -634,7 +634,7 @@ void run_start_menu_hosting_tests() {
         render_start_menu(c, archive(), m.menu);
         std::vector<std::string> words;
         for (const Recorder::Text& t : c.texts) words.push_back(t.text);
-        for (const char* w : {"Welcome to Ants!", "Single player", "Join with a code", "Host an online match", "Quit"}) {
+        for (const char* w : {"Single player", "Join with a code", "Host an online match", "Quit"}) {
             ASSERT_TRUE(std::find(words.begin(), words.end(), std::string(w)) != words.end());
         }
         // the lit button has a lighter face than the others (the box fills before its label)

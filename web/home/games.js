@@ -780,7 +780,7 @@
                 if (focusCode) { var again = popList.querySelector('[data-code="' + focusCode + '"]'); if (again && again.focus) again.focus(); }
             }
             var showSlots = loaded && !off && (filterMode === 'all' || filterMode === 'empty');
-            fitSlots(showSlots, occupied, emptyCount);
+            fitSlots(showSlots, occupied, emptyCount, shown.length);
             if (focusSlot !== null && slotsOn) { var slot = popList.querySelector('[data-slot="' + Math.min(Number(focusSlot), slotsOn - 1) + '"]'); if (slot && slot.focus) slot.focus(); }
         }
         // ---- the empty cards (sequentially numbered lobbies up to 25) ----
@@ -802,10 +802,10 @@
                 if (nmEl) nmEl.textContent = TEXT.slotName + ' ' + nVal;
             }
         }
-        function fitSlots(on, occupied, emptyCount) {
+        function fitSlots(on, occupied, emptyCount, openCount) {
             if (!on) return setSlots(0, 1);
             var startNum = (typeof occupied === 'number' ? occupied : 0) + 1;
-            if (!docked) return setSlots(Math.min(emptyCount, Math.max(0, (hasLive() ? SLOT_PHONE_LIVE : SLOT_PHONE) - (occupied || 0))), startNum);
+            if (!docked) return setSlots(Math.max(0, (hasLive() ? SLOT_PHONE_LIVE : SLOT_PHONE) - (openCount || 0)), startNum);
             setSlots(emptyCount, startNum);
         }
         function refit() {
