@@ -291,13 +291,17 @@
         put(head, [title, pill, here, fold]);
         var body = el('div', 'gc-body'); body.id = 'gchat-body';
         var pinsBox = el('div', 'gc-pins'); pinsBox.hidden = true; pinsBox.setAttribute('data-expanded', 'false');
-        var pinsBar = el('button', 'gc-pins-bar'); pinsBar.type = 'button'; pinsBar.setAttribute('aria-expanded', 'false'); pinsBar.setAttribute('aria-controls', 'gchat-pins-list');
-        var pinsBadge = el('span', 'gc-pin-badge'), pinsPreview = el('span', 'gc-pin-preview'), pinsChev = el('span', 'gc-pin-chev', '\u25bc');
-        pinsChev.setAttribute('aria-hidden', 'true');
+        var pinsBar = el('div', 'gc-pins-bar');
+        var pinsBadge = el('span', 'gc-pin-badge'), pinsPreview = el('span', 'gc-pin-preview'), pinsChev = el('button', 'gc-pin-chev', '\u25bc');
+        pinsChev.type = 'button'; pinsChev.setAttribute('aria-expanded', 'false'); pinsChev.setAttribute('aria-controls', 'gchat-pins-list'); pinsChev.setAttribute('aria-label', TEXT.pinsLabel);
         put(pinsBar, [pinsBadge, pinsPreview, pinsChev]);
         var pinsList = el('div', 'gc-pins-list'); pinsList.id = 'gchat-pins-list'; pinsList.setAttribute('role', 'region'); pinsList.setAttribute('aria-label', TEXT.pinsLabel); pinsList.hidden = true;
         put(pinsBox, [pinsBar, pinsList]);
-        pinsBar.addEventListener('click', guard(function () { pinsOpen = !pinsOpen; paintPins(); }));
+        pinsBar.addEventListener('click', guard(function (ev) {
+            var t = ev && ev.target;
+            while (t && t !== pinsBar) { if (String(t.tagName || '').toUpperCase() === 'A') return; t = t.parentNode; }
+            pinsOpen = !pinsOpen; paintPins();
+        }));
         var log = el('div', 'gc-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite'); log.setAttribute('aria-label', TEXT.log); log.setAttribute('tabindex', '0');
         log.appendChild(el('p', 'gc-sys', TEXT.welcome));
         var note = el('p', 'gc-note'); note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite');
@@ -512,12 +516,12 @@
             pinsBox.hidden = !show;
             if (!show) { pinsList.hidden = true; return; }
             pinsBox.setAttribute('data-expanded', pinsOpen ? 'true' : 'false');
-            pinsBar.setAttribute('aria-expanded', pinsOpen ? 'true' : 'false');
+            pinsChev.setAttribute('aria-expanded', pinsOpen ? 'true' : 'false');
             pinsBadge.textContent = pins.length + TEXT.pinned;
             pinsPreview.textContent = '';
             var top = pins[0], topWho = el('bdi', 'gc-pin-who' + (top.role ? ' gc-r-' + top.role : ''), top.who + ': ');
             pinsPreview.appendChild(topWho);
-            pinsPreview.appendChild(doc.createTextNode(top.text));
+            pinsPreview.appendChild(words(top.text));
             pinsList.hidden = !pinsOpen;
             if (!pinsOpen) return;
             pinsList.textContent = '';
@@ -525,7 +529,7 @@
             pins.forEach(function (p) {
                 var r = el('div', 'gc-pin-row'), b = el('div', 'gc-pin-body'), line = el('div', 'gc-pin-txt'), meta = el('div', 'gc-pin-meta');
                 line.appendChild(el('bdi', 'gc-pin-who' + (p.role ? ' gc-r-' + p.role : ''), p.who + ': '));
-                line.appendChild(doc.createTextNode(p.text));
+                line.appendChild(words(p.text));
                 meta.textContent = TEXT.pinnedBy + p.by + (p.at ? ' \u00b7 ' + timeOf(p.at) : '');
                 put(b, [line, meta]);
                 r.appendChild(b);

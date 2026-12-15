@@ -126,7 +126,7 @@
 .gc-pins-bar:hover { background: rgba(240, 201, 77, .06); }
 .gc-pin-badge { flex: none; padding: 1px 7px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #0b1a17; background: var(--gold); border-radius: 10px; }
 .gc-pin-preview { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--cream); }
-.gc-pin-chev { flex: none; font-size: 12px; color: #a8cfc0; transition: transform .15s; }
+.gc-pin-chev { flex: none; font-size: 12px; color: #a8cfc0; background: none; border: 0; padding: 4px; cursor: pointer; transition: transform .15s; }
 .gc-pins[data-expanded="true"] .gc-pin-chev { transform: rotate(180deg); }
 .gc-pins-list { border-top: 1px solid #193b31; max-height: 140px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0; }
 .gc-pin-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 12px; font-size: 14px; line-height: 1.35; border-bottom: 1px solid rgba(25, 59, 49, .55); }
