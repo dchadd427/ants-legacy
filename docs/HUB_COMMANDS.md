@@ -9,7 +9,7 @@ A line that starts with a single `/` is a command, and **a command is never a li
 | Who | Commands |
 |---|---|
 | everybody who is logged in | `/help`, `/invite NAME`, `/msg NAME`, `/follow NAME`, `/unfollow NAME`, `/ignore NAME`, `/unignore NAME` |
-| a moderator (the role comes from Discord: [Roles](HUB_ROLES.md#roles)), and the above | `/mute NAME MINUTES`, `/unmute NAME`, `/del NUMBER`, `/kick NAME`, `/rename NAME`, `/mutes` |
+| a moderator (the role comes from Discord: [Roles](HUB_ROLES.md#roles)), and the above | `/mute NAME MINUTES`, `/unmute NAME`, `/del NUMBER`, `/kick NAME`, `/rename NAME`, `/mutes`, `/pin TEXT \| LINE`, `/unpin NUMBER \| all` |
 | an administrator (the role, or the operator's account), and all the above | `/ban NAME [purge]`, `/unban NAME`, `/bans`, `/nopic NAME`, `/pic NAME`, `/noimages NAME`, `/images NAME`, `/bots ...` |
 | a reader | none: it cannot write, and it is sent no list |
 
@@ -137,6 +137,8 @@ In the chat, an account whose role is `mod` or `admin` ([Roles](HUB_ROLES.md#rol
 | `/unban username` | admin | lifts a ban: by the username, or by the name that the ban was made with when the person's profile is gone (the names that `/bans` shows) |
 | `/bans` | admin | the newest 50 bans, in a private `bans` frame |
 | `/mutes` | mod, admin | the mutes that are on (up to 50, the one that ends first at the top), in a private `mutes` frame: the username, the end time, and the row number when the person is here now |
+| `/pin TEXT \| LINE` | mod, admin | pins a message (custom text or an existing line by `#id`, up to 10 active pins) to the global lobby pins bar and broadcasts `{"t":"pins","rows":[...]}` |
+| `/unpin NUMBER \| all` | mod, admin | removes a pinned message by its pin id, or clears all pinned messages with `all` |
 | `/ban username purge` | admin | a ban that also deletes every line of that account written in the last 60 minutes, from every screen and from the history (the same deletions as `/del`, so the same bounded number of `del` frames, see `deleted_announce_max`); the same power check as `/ban`, and `bad` (nothing deleted) if the person is banned already |
 | `/nopic username` | admin | blocks the person's Discord picture on this site, as the admin page's "hide the picture" does ([HUB_PICTURES.md](HUB_PICTURES.md)): the same change, the same row of the log (`nopic`), the same power check as `/ban`; `bad` if it is blocked already |
 | `/pic username` | admin | lifts that block (the picture then stays off until the person turns it on); the same check as `/unban`; `bad` if it is not blocked |

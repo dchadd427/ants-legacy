@@ -4,7 +4,9 @@ Part of [Workflow](../WORKFLOW.md): the sections about this repository's CI, the
 
 ## CI on the maintainer's runner
 
-This repository is private, and GitHub's own machines are not free for a private repository, so its workflows, `.github/workflows/ci.yml` and `quick.yml`, run on the maintainer's own runner: every job says `runs-on: [self-hosted, linux, ants-ci]` and runs in a Linux container that `tools/private/ci_runner.sh` starts, on a Linux virtual machine that is there for the runner alone (x86-64), or, as the fallback, on a Mac with Docker Desktop (arm64 on Apple silicon). The script's own header says what each container has; this section is the steps and the rules.
+> **Current default (`ants-legacy` public repo):** Because `ants-legacy` is public, `.github/workflows/ci.yml` and `quick.yml` run on GitHub-hosted `ubuntu-24.04` runners by default, with `main` as the single primary branch (protected by required checks **Tests** and **Web images**). The self-hosted runner setup below remains available as an optional fallback when running privately.
+
+Originally, when this repository was private and GitHub's own machines were not free for a private repository, its workflows, `.github/workflows/ci.yml` and `quick.yml`, ran on the maintainer's own runner: every job said `runs-on: [self-hosted, linux, ants-ci]` and ran in a Linux container that `tools/private/ci_runner.sh` starts, on a Linux virtual machine that is there for the runner alone (x86-64), or, as the fallback, on a Mac with Docker Desktop (arm64 on Apple silicon). The script's own header says what each container has; this section is the steps and the rules.
 
 **What it checks, and what it does not.** Linux only, three checks:
 
