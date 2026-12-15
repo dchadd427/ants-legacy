@@ -83,7 +83,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if re.fullmatch(r"[A-Za-z0-9_-]+", name):
             base_real = os.path.realpath(root)
             cand = os.path.realpath(os.path.join(base_real, name + ".html"))
-            if os.path.commonpath([base_real, cand]) == base_real and os.path.isfile(cand):
+            if cand.startswith(base_real + os.sep) and os.path.isfile(cand):
                 return "/" + name + ".html"
         if path.endswith("/") and os.path.isfile(os.path.join(self.translate_path(path), "index.html")):
             return path + "index.html"
@@ -107,7 +107,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         for folder in self.maps:
             base_real = os.path.realpath(folder)
             path = os.path.realpath(os.path.join(base_real, name))
-            if os.path.commonpath([base_real, path]) == base_real and os.path.isfile(path):
+            if path.startswith(base_real + os.sep) and os.path.isfile(path):
                 with open(path, "rb") as f:
                     data = f.read()
                 self.send_response(200)
