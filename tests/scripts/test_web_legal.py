@@ -20,7 +20,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DISCORD = "https://discord.gg/WaWrXQnKPj"                                             # (the Discord button of the site bar)
 GITHUB = "https://github.com/dchadd427/ants-legacy"
 DB_IP = "https://db-ip.com/"                                                          # (the credit of the country list: IP to Country Lite, CC BY 4.0)
-LEGAL_URL = "https://beta.playants.org/legal.html"
+LEGAL_URL = "https://legacy.playants.org/legal"
 
 # The notice, as the owner approved it (the page's panels in order, the first sentence of the fourth; the README's first paragraph of "License")
 NOTICE = (

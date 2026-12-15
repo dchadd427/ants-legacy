@@ -4,10 +4,10 @@ Where everything is in the repository, and how the code fits together. The game 
 
 ## Directory Structure
 
-The root folder is `ants-cross-platform/`. A comment says what a folder or file is for; the file's own header comment says the rest. Counts of files and tests are not kept here, because they go stale; `./run_tests.sh` prints the tests' own.
+The root folder is `ants-legacy/`. A comment says what a folder or file is for; the file's own header comment says the rest. Counts of files and tests are not kept here, because they go stale; `./run_tests.sh` prints the tests' own.
 
 ```text
-ants-cross-platform/
+ants-legacy/
 ├── asset_catalog/                      # The "Sprites and sounds" page: every sprite, sound and animation of
 │                                       # ants.chd (PLAY_PICTURE.md, "Interactive Asset Catalog")
 │   ├── index.html                      # Browser application for asset inspection

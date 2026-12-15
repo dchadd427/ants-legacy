@@ -40,7 +40,7 @@ The game mixes up to 32 sounds in its own mixer, with volume and left / right pa
 
 ## Interactive Asset Catalog
 
-A page that shows every sprite, sound and animation that the game reads from the archive `Original-Ants/ants.chd`, as files you can look at, play and download: **[beta.playants.org/asset_catalog/](https://beta.playants.org/asset_catalog/)**, called "Sprites and sounds" on the site. It is one static page (`asset_catalog/index.html`) with its data (`asset_catalog/catalog_data.js`), the pictures (`asset_catalog/sprites/`) and the sounds (`asset_catalog/sounds/`).
+A page that shows every sprite, sound and animation that the game reads from the archive `Original-Ants/ants.chd`, as files you can look at, play and download: **[legacy.playants.org/asset_catalog/](https://legacy.playants.org/asset_catalog/)**, called "Sprites and sounds" on the site. It is one static page (`asset_catalog/index.html`) with its data (`asset_catalog/catalog_data.js`), the pictures (`asset_catalog/sprites/`) and the sounds (`asset_catalog/sounds/`).
 
 **What it shows.** Three tabs, with a filter box above them that matches an ID or a name (press `/` to reach it, `Esc` to clear it). The page also works on a phone: it scrolls as a document and a table scrolls inside its box.
 

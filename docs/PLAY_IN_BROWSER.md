@@ -1,6 +1,6 @@
 # Play in the browser
 
-The game runs in a modern web browser, as WebAssembly, with nothing to install: **[Play Ants Online at beta.playants.org](https://beta.playants.org)**. This page says what that site does. To build and serve it yourself, see [`BUILD_AND_RUN.md`](BUILD_AND_RUN.md). The game is developed and tested in a Chromium-based browser (the engine of Chrome and Edge); Firefox and Safari have not been tried. A phone can play it too: [`TOUCH.md`](TOUCH.md).
+The game runs in a modern web browser, as WebAssembly, with nothing to install: **[Play Ants Online at legacy.playants.org](https://legacy.playants.org)**. This page says what that site does. To build and serve it yourself, see [`BUILD_AND_RUN.md`](BUILD_AND_RUN.md). The game is developed and tested in a Chromium-based browser (the engine of Chrome and Edge); Firefox and Safari have not been tried. A phone can play it too: [`TOUCH.md`](TOUCH.md).
 
 ## Parts
 
