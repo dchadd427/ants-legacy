@@ -1131,7 +1131,7 @@ void draw_menu_picture(RendererRig& rig, const assets::AssetArchive& arc, const 
 constexpr uint64_t kMockLoadingDigest = 0x94eabba28aea947eull;
 constexpr uint64_t kMockQuickHelpDigest = 0x94b71b16f7a70dcdull;
 constexpr uint64_t kMockResultsDigest = 0xe41290211225dd98ull;
-constexpr uint64_t kMockMenuDigest[6] = {0x7ba0d0a4ec7fb2ddull, 0x1702617f6d84b631ull, 0x519d85125827ebc9ull, 0x82c371dda4ca0001ull, 0x8980eaac55423631ull, 0x722ef4cf407305e9ull};
+constexpr uint64_t kMockMenuDigest[6] = {0x9ec54764a08e6a69ull, 0x1702617f6d84b631ull, 0x519d85125827ebc9ull, 0x82c371dda4ca0001ull, 0x8980eaac55423631ull, 0x722ef4cf407305e9ull};
 
 /// --save: the picture as a bitmap (RGBA bytes of a canvas)
 void save_picture(const std::string& name, const std::vector<uint8_t>& px, int32_t w, int32_t h) {

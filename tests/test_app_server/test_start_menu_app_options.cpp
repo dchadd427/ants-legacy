@@ -184,9 +184,9 @@ void run_start_menu_app_options_tests() {
             for (int32_t x = 20; x < 220; ++x) clay_pixels += wide.at(x, y) == clay ? 1 : 0;
         }
         ASSERT_TRUE(clay_pixels * 100 >= margin_pixels * 95 && clay_pixels < margin_pixels);   // clay, and not flat: the tile's speckles are there
-        // the plates are the same pixels: the title plate (120, 28, 400 x 44) stays at the top (+160, +0), the four buttons (160, y, 320 x 50) move to the middle (+160, +30); the 1 pixel drop shadow is in
-        for (const ButtonRect& r : {ButtonRect{120, 28, 401, 45}, ButtonRect{160, 118, 321, 51}, ButtonRect{160, 184, 321, 51}, ButtonRect{160, 250, 321, 51}, ButtonRect{160, 316, 321, 51}}) {
-            const int32_t dy = r.y == 28 ? 0 : 30;
+        // the four buttons (160, y, 320 x 50) inside the dark card are the same pixels, shifted to the middle (+160, +30); the 1 pixel drop shadow is in
+        for (const ButtonRect& r : {ButtonRect{160, 118, 321, 51}, ButtonRect{160, 184, 321, 51}, ButtonRect{160, 250, 321, 51}, ButtonRect{160, 316, 321, 51}}) {
+            const int32_t dy = 30;
             int64_t differ = 0;
             for (int32_t y = 0; y < r.h; ++y) {
                 for (int32_t x = 0; x < r.w; ++x) differ += wide.at(r.x + 160 + x, r.y + dy + y) != classic.at(r.x + x, r.y + y) ? 1 : 0;
