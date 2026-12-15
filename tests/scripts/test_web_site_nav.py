@@ -23,7 +23,7 @@ import unittest
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DISCORD = "https://discord.gg/WaWrXQnKPj"
 ROW = ["/", "/matches", "/mapmaker", DISCORD]
-SMALL = [("Sprites and sounds", "/asset_catalog/"), ("What’s new", "/changelog"), ("GitHub", "https://github.com/dchadd427/ants-legacy"),
+SMALL = [("Download", "https://github.com/dchadd427/ants-legacy/releases/latest"), ("Sprites and sounds", "/asset_catalog/"), ("What’s new", "/changelog"), ("GitHub", "https://github.com/dchadd427/ants-legacy"),
          ("Feedback", "https://github.com/dchadd427/ants-legacy/issues"), ("Legal", "/legal")]
 sys.path.insert(0, os.path.join(REPO, "tools"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
