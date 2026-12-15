@@ -43,9 +43,10 @@
         shows: 'Chat shows your ', names: ['display name', 'username'], use: 'Show my ',
         administrator: 'administrator', moderator: 'moderator', only: 'Only you', youAre: { mod: 'You are a moderator', admin: 'You are an administrator' }, linkMax: 5, linkCut: 48,
         cmdBad: 'That command is not right. Type /help to see the commands.', cmdRate: 'You are going too fast, try again in a moment', bansHead: 'People who are banned', bansNone: 'Nobody is banned.', noName: '(no name)',
-        kicked: 'A moderator removed you from the chat. You can log in again.', banned: 'You are banned from the chat. You can still read it.', banField: 'You are banned from the chat'
+        kicked: 'A moderator removed you from the chat. You can log in again.', banned: 'You are banned from the chat. You can still read it.', banField: 'You are banned from the chat',
+        pinned: ' pinned', pinnedBy: 'Pinned by ', unpin: 'Unpin', pinsLabel: 'Pinned messages'
     };
-    var DONE = { mute: 'Done: the person is muted.', unmute: 'Done: the person can write again.', del: 'Done: the line is gone.', kick: 'Done: the person was removed.', ban: 'Done: the person is banned.', unban: 'Done: the ban is lifted.', noimages: 'Done: the person cannot post images.', images: 'Done: the person can post images again.', rename: 'Done: the nickname and the tag are reset.' };
+    var DONE = { mute: 'Done: the person is muted.', unmute: 'Done: the person can write again.', del: 'Done: the line is gone.', kick: 'Done: the person was removed.', ban: 'Done: the person is banned.', unban: 'Done: the ban is lifted.', noimages: 'Done: the person cannot post images.', images: 'Done: the person can post images again.', rename: 'Done: the nickname and the tag are reset.', pin: 'Done: the message is pinned.', unpin: 'Done: the pinned message was removed.' };
     var SHEET = ['invite', 'follow', 'unfollow', 'msg', 'ignore', 'unignore'];       // the commands that the person's sheet and the Messages part send: the answer is theirs
     var MAXBANS = 50;                                                    // (the hub sends the newest 50)
     var ABOUT = ['power', 'role', 'who'];                                // the codes that are only for a command (a line is never refused with them)
@@ -235,6 +236,12 @@
         return first.length > 1 && first.charAt(first.length - 1) === '…' ? first.slice(0, -1) : first;
     }
     function addressOf(loc) { return (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + PATH; }
+    function pinOf(raw) {                                                // a pinned lobby message: id, at, who, text, by, role
+        if (!raw || typeof raw !== 'object') return null;
+        var id = count(raw.id), cleaned = typeof raw.text === 'string' ? plain(raw.text) : '', text = cleaned ? clip(cleaned, 500) : '';
+        if (id === null || !text || !shows(text)) return null;
+        return { id: id, at: secondsOf(raw.at), who: nameOf(raw.who) || TEXT.noName, text: text, by: nameOf(raw.by) || TEXT.noName, role: raw.role === 'admin' || raw.role === 'mod' ? raw.role : '' };
+    }
 
     // ---- the dock ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
     // mount({ doc, win, host (Home's div), chip (the bar's login button), screen() ('home' or 'room'), go(url), fetch, now, random, WebSocket, error }) returns { root, slot, field, shown(isHome), open(on), away(on) (another chat has the box: the room's tab), say(text), state() }
@@ -255,6 +262,7 @@
         var picsApi = null, picsAsked = false, postAsked = false, delWait = [];                                  // the readers' part (pics.js), the posters' part (post.js: asked once), the author's deletes that wait
         var cmdsApi = null, cmdsRows = [], cmdsAsked = false, cmdsHeld = [];       // the helper (cmds.js), the hub's `cmds` rows, replies that came before it was there
         var taps = [], hello = null, rowFns = [], arrivalFns = [], lastAlerts = null, lastFollows = null, lastMsgs = null, directoryFn = null;                                             // the players list listens through this socket: fn(kind, frame), kind 'live' (the welcome), 'who', 'lost' or 'shown' (Home shows or not); hello: the open socket's welcome
+        var pins = [], pinsOpen = false;                                         // pinned lobby messages (newest first) and whether the pins drawer is expanded
 
         function el(tag, cls, text) {
             var e = doc.createElement(tag);
@@ -282,6 +290,14 @@
         var fold = el('button', 'btn gc-fold'); fold.type = 'button'; fold.setAttribute('aria-controls', 'gchat-body'); fold.appendChild(el('i', 'gc-mark'));
         put(head, [title, pill, here, fold]);
         var body = el('div', 'gc-body'); body.id = 'gchat-body';
+        var pinsBox = el('div', 'gc-pins'); pinsBox.hidden = true; pinsBox.setAttribute('data-expanded', 'false');
+        var pinsBar = el('button', 'gc-pins-bar'); pinsBar.type = 'button'; pinsBar.setAttribute('aria-expanded', 'false'); pinsBar.setAttribute('aria-controls', 'gchat-pins-list');
+        var pinsBadge = el('span', 'gc-pin-badge'), pinsPreview = el('span', 'gc-pin-preview'), pinsChev = el('span', 'gc-pin-chev', '\u25bc');
+        pinsChev.setAttribute('aria-hidden', 'true');
+        put(pinsBar, [pinsBadge, pinsPreview, pinsChev]);
+        var pinsList = el('div', 'gc-pins-list'); pinsList.id = 'gchat-pins-list'; pinsList.setAttribute('role', 'region'); pinsList.setAttribute('aria-label', TEXT.pinsLabel); pinsList.hidden = true;
+        put(pinsBox, [pinsBar, pinsList]);
+        pinsBar.addEventListener('click', guard(function () { pinsOpen = !pinsOpen; paintPins(); }));
         var log = el('div', 'gc-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite'); log.setAttribute('aria-label', TEXT.log); log.setAttribute('tabindex', '0');
         log.appendChild(el('p', 'gc-sys', TEXT.welcome));
         var note = el('p', 'gc-note'); note.setAttribute('role', 'status'); note.setAttribute('aria-live', 'polite');
@@ -308,7 +324,7 @@
         if (chip) { chipMark = el('i', 'gc-dc'); chipAv = el('span', 'gc-av'); chipName = el('span', 'gc-cn'); chip.textContent = ''; put(chip, [chipMark, chipAv, chipName]); }
         var hint = el('p', 'gc-hint gc-news', TEXT.hint); hint.id = 'gchat-hint';       // (read with the field's name, drawn nowhere: a text area is "multi-line" to a screen reader, and this says that Enter sends)
         put(body, [log, note, news, hint, form, guest]);
-        put(box, [head, body]);
+        put(box, [head, pinsBox, body]);
         host.appendChild(box); if (chip && chip.parentNode && chip.parentNode.insertBefore) chip.parentNode.insertBefore(slot, chip.nextSibling); else (doc.body || host).appendChild(slot);       // (right after the chip: the Tab order and the bar's inert follow)
 
         // ---- what is seen -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -477,11 +493,51 @@
                 if (you) { chip.setAttribute('aria-haspopup', 'true'); chip.setAttribute('aria-controls', slot.id); chip.setAttribute('aria-expanded', menuOn ? 'true' : 'false'); } else { chip.removeAttribute('aria-haspopup'); chip.removeAttribute('aria-controls'); chip.removeAttribute('aria-expanded'); }
             }
             if (stale && seen()) repaint();
+            paintPins();
         }
         function place() {                                                       // the dropdown is under the chip, to its right edge, and no taller than what is left of the window (the rest scrolls inside it)
             if (!chip || !chip.getBoundingClientRect) return;
             var r = chip.getBoundingClientRect(), high = win.innerHeight || 0, top = Math.max(6, Math.min(Math.round(r.bottom + 6), high - 130));       // (a window that is very low moves it up over the bar rather than past the window's edge)
             slot.style.top = top + 'px'; slot.style.maxHeight = Math.max(0, high - top - 10) + 'px';
+        }
+        function setPins(raw) {
+            var next = [];
+            if (Array.isArray(raw)) raw.slice(0, 10).forEach(function (item) { var p = pinOf(item); if (p) next.push(p); });
+            pins = next;
+            if (!pins.length) pinsOpen = false;
+            paintPins();
+        }
+        function paintPins() {
+            var show = open && pins.length > 0;
+            pinsBox.hidden = !show;
+            if (!show) { pinsList.hidden = true; return; }
+            pinsBox.setAttribute('data-expanded', pinsOpen ? 'true' : 'false');
+            pinsBar.setAttribute('aria-expanded', pinsOpen ? 'true' : 'false');
+            pinsBadge.textContent = pins.length + TEXT.pinned;
+            pinsPreview.textContent = '';
+            var top = pins[0], topWho = el('bdi', 'gc-pin-who' + (top.role ? ' gc-r-' + top.role : ''), top.who + ': ');
+            pinsPreview.appendChild(topWho);
+            pinsPreview.appendChild(doc.createTextNode(top.text));
+            pinsList.hidden = !pinsOpen;
+            if (!pinsOpen) return;
+            pinsList.textContent = '';
+            var canUnpin = tools();
+            pins.forEach(function (p) {
+                var r = el('div', 'gc-pin-row'), b = el('div', 'gc-pin-body'), line = el('div', 'gc-pin-txt'), meta = el('div', 'gc-pin-meta');
+                line.appendChild(el('bdi', 'gc-pin-who' + (p.role ? ' gc-r-' + p.role : ''), p.who + ': '));
+                line.appendChild(doc.createTextNode(p.text));
+                meta.textContent = TEXT.pinnedBy + p.by + (p.at ? ' \u00b7 ' + timeOf(p.at) : '');
+                put(b, [line, meta]);
+                r.appendChild(b);
+                if (canUnpin) {
+                    var ub = el('button', 'gc-unpin', TEXT.unpin);
+                    ub.type = 'button';
+                    ub.setAttribute('aria-label', TEXT.unpin + ' #' + p.id);
+                    ub.addEventListener('click', guard(function () { sendLine('/unpin ' + p.id); }));
+                    r.appendChild(ub);
+                }
+                pinsList.appendChild(r);
+            });
         }
         function render() { if (visible()) paint(); else stale = true; }       // (a hidden tab is not painted; the model goes on, and the tab's return paints it all)
         function tell(code) {                                                    // a word for the note, for a few seconds
@@ -596,6 +652,7 @@
             });
             stop('connect'); stop('notice'); notice = ''; stale = true; welcomed = ever = true; state = 'live'; liveSince = now(); hello = m; rx = now();
             lock(); ping();
+            setPins(m.pins);
             render();
             tapped('live', m);
         }
@@ -693,6 +750,7 @@
             else if (m.t === 'cmds') setCmds(you ? m.rows : []);
             else if (m.t === 'reply') onReply(m);
             else if (m.t === 'bye') onBye(m);
+            else if (m.t === 'pins') setPins(m.rows);
             else if (m.t === 'online') { people = count(m.n); render(); }
             else if (m.t === 'who') tapped('who', m);
             else if (m.t === 'alerts') { lastAlerts = m; tapped('alerts', m); }

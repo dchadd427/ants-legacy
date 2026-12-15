@@ -172,6 +172,47 @@ def run_bots(commands, peer, args):
     commands.start_bots(peer, args)
 
 
+PIN_LINE = re.compile(r"#[0-9]{1,9}\Z")
+PIN_ID = re.compile(r"[0-9]{1,9}\Z")
+PIN_MAX = 500
+
+
+def parse_pin(commands, line):
+    """`/pin TEXT` or `/pin #NUMBER`: pin a message to the lobby."""
+    parts = line.split(" ", 1)
+    if len(parts) < 2:
+        return Err("bad")
+    rest = parts[1].strip()
+    if not rest:
+        return Err("bad")
+    if PIN_LINE.match(rest):
+        return ("line", int(rest[1:]))
+    if len(rest) > PIN_MAX:
+        return Err("bad")
+    return ("text", rest)
+
+
+def run_pin(commands, peer, args):
+    commands.chat.pin_command(peer, args)
+
+
+def parse_unpin(commands, line):
+    """`/unpin NUMBER` or `/unpin all`: remove a pinned lobby message."""
+    parts = [w for w in line.split(" ")[1:] if w]
+    if len(parts) != 1:
+        return Err("bad")
+    word = parts[0]
+    if lower(word) == "all":
+        return ("all", None)
+    if PIN_ID.match(word):
+        return ("id", int(word))
+    return Err("bad")
+
+
+def run_unpin(commands, peer, args):
+    commands.chat.unpin_command(peer, args)
+
+
 REGISTRY = (
     Command("help", 0, "", "list your commands", GROUPS[0], "other", parse_help, run_help),
     Command("invite", 0, "NAME", "invite someone to your room", GROUPS[0], "other", parse_person, run_invite),
@@ -186,6 +227,8 @@ REGISTRY = (
     Command("kick", 1, "NAME", "remove a person from the chat", GROUPS[1], None, parse_staff, run_staff),
     Command("rename", 1, "NAME", "reset a person's nickname and tag", GROUPS[1], None, parse_staff, run_staff),
     Command("mutes", 1, "", "list the people who are muted", GROUPS[1], None, parse_staff, run_staff),
+    Command("pin", 1, "TEXT | LINE", "pin a message to the lobby", GROUPS[1], "other", parse_pin, run_pin),
+    Command("unpin", 1, "NUMBER | all", "remove a pinned message", GROUPS[1], "other", parse_unpin, run_unpin),
     Command("ban", 2, "NAME [purge]", "ban a person from writing", GROUPS[2], None, parse_staff, run_staff),
     Command("unban", 2, "NAME", "lift a ban", GROUPS[2], None, parse_staff, run_staff),
     Command("bans", 2, "", "list the people who are banned", GROUPS[2], None, parse_staff, run_staff),

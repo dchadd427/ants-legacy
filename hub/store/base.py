@@ -11,6 +11,9 @@ from ..limits import Limits
 
 Line = collections.namedtuple("Line", "id at account name text mod img tag", defaults=(None, ""))        # img: None, or the Image of the line (docs/HUB_IMAGES.md); tag: the tag that its author had when it wrote the line (docs/HUB_NICKNAMES.md)
 Line.__repr__ = lambda self: "<Line %d>" % self.id                 # (the default shows the account's Discord id: that is like a password and is in no representation)
+Pin = collections.namedtuple("Pin", "id at author text role by")   # a pinned lobby message: newest first in pins(); role is '', 'mod' or 'admin'
+Pin.__repr__ = lambda self: "<Pin %d>" % self.id
+MAX_PINS = 10                                                      # at most this many pinned messages are kept (the oldest goes when a new one is pinned)
 Image = collections.namedtuple("Image", "name x w h tw th anim")     # a posted image: its public name (32 random hex digits), its type (`jpg`, `png` or `gif`), the size of the image and of its thumbnail, and whether it is animated
 Image.__repr__ = lambda self: "<Image>"
 Action = collections.namedtuple("Action", "id at actor action target detail")         # a row of the moderators' log (see StoreBase.actions)
@@ -34,7 +37,7 @@ PICKS = ("display", "username")
 MAX_LINES = 200                                # the store keeps the newest this many chat lines (every line counts, a moderator's and a deleted one too), and no line older than `retention`: whichever limit is smaller deletes first
 MODLOG_DAYS = 30                        # the moderators' log keeps an action this long ...
 MODLOG_ROWS = 10000                     # ... and at most this many rows (the newest)
-ACTIONS = ("mute", "unmute", "del", "kick", "ban", "unban", "nopic", "pic", "noimages", "images", "rename", "del_img", "bots_start", "bots_stop", "report", "report_read", "report_close")     # what the log can say was done
+ACTIONS = ("mute", "unmute", "del", "kick", "ban", "unban", "nopic", "pic", "noimages", "images", "rename", "del_img", "bots_start", "bots_stop", "report", "report_read", "report_close", "pin", "unpin")     # what the log can say was done
 BOTS_DETAILS = {"bots_start": re.compile(r"[0-9]{1,6} every [0-9]{1,5}s\Z"), "bots_stop": re.compile(r"stopped [0-9]{1,6} dropped [0-9]{1,6}\Z")}      # the detail of a `/bots` row: numbers and fixed words, each number short of an id's length
 TERMINAL = "terminal"                   # the actor of an action that the command line did
 REFERENCE = re.compile(r"[0-9a-f]{16}\Z")      # the pseudonymous reference of an account (hub/pseudo.py)
@@ -565,6 +568,24 @@ class StoreBase:
 
     def actions(self, since=0, limit=1000):
         """The rows of the moderators' log, newest first, from time `since` (seconds since 1970) on: Action(id, at, actor, action, target, detail). Actor and target are references, never an id."""
+        raise NotImplementedError
+
+    # ---- pinned lobby messages ----
+
+    def pins(self):
+        """All pinned lobby messages, newest first: [Pin(id, at, author, text, role, by)]."""
+        raise NotImplementedError
+
+    def add_pin(self, author, text, role, by, limit=MAX_PINS, note=None):
+        """Pin a message to the lobby, keeping at most `limit` newest pins, and return it as a Pin. `note` goes into the moderators' log in the same step."""
+        raise NotImplementedError
+
+    def remove_pin(self, pin_id, note=None):
+        """Remove the pinned message with id `pin_id`; returns True if removed, else False. `note` goes into the moderators' log when removed."""
+        raise NotImplementedError
+
+    def clear_pins(self, note=None):
+        """Remove all pinned lobby messages; returns how many were removed. `note` goes into the moderators' log when at least one was removed."""
         raise NotImplementedError
 
 

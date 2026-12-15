@@ -2353,6 +2353,25 @@ process.env.TZ = 'UTC';       // (the local day and hour of these checks; one of
     // the rows are told of to every part that marks them, for a person with no role too
     const w = rig({}); const marked = []; w.dock.rows((id) => marked.push(id)); w.live(W({ login: true, you: ME, history: [HISTORY[0], HISTORY[1]] }));
     check('a person with no role: the sheet of a person is told of every line', marked.length >= 2);
+    // pinned lobby messages: hidden when empty, expandable list, Unpin only for staff
+    const pm = rig({ width: 1280, height: 800 });
+    pm.live(W({ login: true, you: Object.assign({}, ME, { role: 'mod', mod: true }), pins: [
+        { id: 2, at: 1775800000, who: 'dAwGy', text: 'Tournament Saturday', by: 'dAwGy', role: 'admin' },
+        { id: 1, at: 1775790000, who: 'Maple', text: 'Welcome!', by: 'Maple', role: 'mod' }
+    ] }));
+    const pinsBox = one(pm.dock.root, 'gc-pins'), pinsBar = one(pm.dock.root, 'gc-pins-bar'), pinsList = one(pm.dock.root, 'gc-pins-list');
+    check('pinned bar shows when welcome carries pins, collapsed by default with count badge', !pinsBox.hidden && pinsList.hidden && one(pinsBar, 'gc-pin-badge').textContent === '2 pinned');
+    pinsBar.click();
+    const unpins = pinsList.findAll((e) => cls(e).indexOf('gc-unpin') !== -1);
+    check('expanding pinned bar shows all pins and Unpin buttons for staff', !pinsList.hidden && pinsList.children.length === 2 && unpins.length === 2);
+    unpins[0].click();
+    same('clicking Unpin sends /unpin <id>', pm.said().map((m) => m.text), ['/unpin 2']);
+    pm.s().recv({ t: 'pins', rows: [] });
+    check('receiving an empty pins frame hides the pinned bar', pinsBox.hidden && pinsList.hidden);
+    const pp = rig({ width: 1280, height: 800 });
+    pp.live(W({ login: true, you: ME, pins: [{ id: 1, at: 1775790000, who: 'dAwGy', text: 'News', by: 'dAwGy', role: 'admin' }] }));
+    one(pp.dock.root, 'gc-pins-bar').click();
+    check('a regular player sees pinned messages without Unpin buttons', one(pp.dock.root, 'gc-pins-list').findAll((e) => cls(e).indexOf('gc-unpin') !== -1).length === 0);
 }
 
 setImmediate(() => {       // (after the promises of the checks above, which are about locks that are let go)
