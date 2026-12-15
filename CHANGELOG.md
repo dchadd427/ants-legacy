@@ -29,11 +29,12 @@ Work that is not released yet is written in the same template under a heading th
 ## v0.24.6 - 2026-12-14 - Pinned lobby messages and security fixes
 
 **For players:**
-- Added pinned messages to Global chat on Home: an expandable gold-accented bar at the top of chat shows pinned announcements (up to 10, newest first).
-- Admins and moderators can pin and unpin messages via `/pin <text>`, `/pin #<line>`, `/unpin <id>`, `/unpin all`, the moderation sheet (**Pin this message**), and **Unpin** buttons in the pins drawer.
+- Added pinned messages to Global chat on Home: an expandable gold-accented bar at the top of chat shows pinned announcements (up to 10, newest first) with clickable hyperlinks.
 
-**Fixes:**
-- Fixed all production and dev-tool CodeQL security findings (AI tick arithmetic cast, map play-count link sanitization, and local web-server path containment).
+**For operators:**
+- Moderators and staff can pin and unpin messages via `/pin <text>`, `/pin #<line>`, `/unpin <id>`, `/unpin all`, the moderation sheet (**Pin this message**), and **Unpin** buttons in the pins drawer.
+- Fixed production and dev-tool CodeQL security findings (AI tick arithmetic cast, map play-count link sanitization, and local web-server path containment).
+- Switched CI workflows to GitHub-hosted `ubuntu-24.04` runners.
 
 **Details:** [commits](https://github.com/dchadd427/ants-legacy/compare/v0.24.5...v0.24.6)
 
