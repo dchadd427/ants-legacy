@@ -423,7 +423,7 @@ class TheCaches(unittest.TestCase):
         for workflow, job in ((QUICK, "quick"), (FULL, "tests")):
             block = "\n".join(code_lines(workflow, job))
             found = {name: re.findall(r"(?m)^      %s: (.+)$" % name, block) for name in ("CCACHE_DIR", "CCACHE_MAXSIZE", "CCACHE_BASEDIR")}
-            self.assertEqual(found, {"CCACHE_DIR": ["${{ runner.temp }}/_ccache"], "CCACHE_MAXSIZE": ["2G"], "CCACHE_BASEDIR": ["${{ github.workspace }}"]}, job)
+            self.assertEqual(found, {"CCACHE_DIR": ["/tmp/_ccache"], "CCACHE_MAXSIZE": ["2G"], "CCACHE_BASEDIR": ["${{ github.workspace }}"]}, job)
             self.assertIn(" ccache ", block + " ", "ccache is installed")
             self.assertEqual(len(re.findall(r"CCACHE_DIR", block)), 1, "no step says otherwise")
             seen.append(tuple(found["CCACHE_MAXSIZE"]))

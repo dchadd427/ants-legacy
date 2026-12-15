@@ -64,7 +64,7 @@ jobs:
     env:
       # The compiler cache of both workflows: a folder of the runner's work volume (tools/private/ci_runner.sh mounts it at /_work), outside the checkout, so that a clean checkout keeps it; ccache
       # keeps it under its cap by itself
-      CCACHE_DIR: ${{ runner.temp }}/_ccache
+      CCACHE_DIR: /tmp/_ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_BASEDIR: ${{ github.workspace }}
     steps:

@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 90
     env:
       # One compiler cache for both workflows, on the runner's work volume and outside the checkout (ci.yml says more)
-      CCACHE_DIR: ${{ runner.temp }}/_ccache
+      CCACHE_DIR: /tmp/_ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_BASEDIR: ${{ github.workspace }}
     steps:

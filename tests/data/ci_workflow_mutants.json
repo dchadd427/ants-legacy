@@ -1356,7 +1356,7 @@
   {
    "id": "the_compiler_cache_is_in_the_checkout",
    "file": ".github/workflows/ci.yml",
-   "old": "      CCACHE_DIR: ${{ runner.temp }}/_ccache\n",
+   "old": "      CCACHE_DIR: /tmp/_ccache\n",
    "new": "      CCACHE_DIR: ${{ github.workspace }}/.ccache\n",
    "test": "python3 -m unittest tests.scripts.test_ci_workflow_private",
    "expect": "test_every_job_that_compiles_on_the_runner_uses_one_compiler_cache"
