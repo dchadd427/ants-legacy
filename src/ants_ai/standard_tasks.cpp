@@ -686,7 +686,7 @@ void FightTask::run_fight(TaskContext& c, Fight& f, bool& end, std::vector<Attac
             return;
         }
         f.last_alarm = now;
-    } else if (target->tile.chebyshev_dist(f.anchor) > plan.leash_tiles + (wounded ? 4 : 0) || (!by_strength && now > f.last_alarm + plan.fight_linger_ticks * (wounded ? 3u : 1u))) {
+    } else if (target->tile.chebyshev_dist(f.anchor) > plan.leash_tiles + (wounded ? 4 : 0) || (!by_strength && now > f.last_alarm + static_cast<uint64_t>(plan.fight_linger_ticks) * (wounded ? 3u : 1u))) {
         end = true;                                                              // it left the leash, or the fight is over (by_strength: keep_defence says when)
         return;
     }

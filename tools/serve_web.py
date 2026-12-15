@@ -80,8 +80,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             front = self.front()
             return "/" + front if front and "join" not in urllib.parse.parse_qs(query) else "/index.html"
         name = path[1:]
-        if re.fullmatch(r"[A-Za-z0-9_-]+", name) and os.path.isfile(os.path.join(root, name + ".html")):
-            return "/" + name + ".html"
+        if re.fullmatch(r"[A-Za-z0-9_-]+", name):
+            base_real = os.path.realpath(root)
+            cand = os.path.realpath(os.path.join(base_real, name + ".html"))
+            if os.path.commonpath([base_real, cand]) == base_real and os.path.isfile(cand):
+                return "/" + name + ".html"
         if path.endswith("/") and os.path.isfile(os.path.join(self.translate_path(path), "index.html")):
             return path + "index.html"
         return path
@@ -102,8 +105,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def send_map(self, name, head):
         for folder in self.maps:
-            path = os.path.join(folder, name)
-            if os.path.isfile(path):
+            base_real = os.path.realpath(folder)
+            path = os.path.realpath(os.path.join(base_real, name))
+            if os.path.commonpath([base_real, path]) == base_real and os.path.isfile(path):
                 with open(path, "rb") as f:
                     data = f.read()
                 self.send_response(200)

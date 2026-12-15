@@ -207,7 +207,7 @@
   {
    "id": "any_address_is_made_a_link_to_the_matches",
    "file": "web/map_plays.js",
-   "old": "if (matches.indexOf('/matches') === 0) {",
+   "old": "if (/^\\/matches(?:[?#][^<>'\"`\\s]*)?$/.test(matches)) {",
    "new": "if (true) {",
    "test": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -f tests.scripts.test_web_map_library"
   },
