@@ -238,7 +238,7 @@
     function addressOf(loc) { return (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + PATH; }
     function pinOf(raw) {                                                // a pinned lobby message: id, at, who, text, by, role
         if (!raw || typeof raw !== 'object') return null;
-        var id = count(raw.id), text = typeof raw.text === 'string' ? clip(plain(raw.text), 500) : '';
+        var id = count(raw.id), cleaned = typeof raw.text === 'string' ? plain(raw.text) : '', text = cleaned ? clip(cleaned, 500) : '';
         if (id === null || !text || !shows(text)) return null;
         return { id: id, at: secondsOf(raw.at), who: nameOf(raw.who) || TEXT.noName, text: text, by: nameOf(raw.by) || TEXT.noName, role: raw.role === 'admin' || raw.role === 'mod' ? raw.role : '' };
     }

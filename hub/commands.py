@@ -227,7 +227,7 @@ REGISTRY = (
     Command("kick", 1, "NAME", "remove a person from the chat", GROUPS[1], None, parse_staff, run_staff),
     Command("rename", 1, "NAME", "reset a person's nickname and tag", GROUPS[1], None, parse_staff, run_staff),
     Command("mutes", 1, "", "list the people who are muted", GROUPS[1], None, parse_staff, run_staff),
-    Command("pin", 1, "TEXT | #NUMBER", "pin a message to the lobby", GROUPS[1], "other", parse_pin, run_pin),
+    Command("pin", 1, "TEXT | LINE", "pin a message to the lobby", GROUPS[1], "other", parse_pin, run_pin),
     Command("unpin", 1, "NUMBER | all", "remove a pinned message", GROUPS[1], "other", parse_unpin, run_unpin),
     Command("ban", 2, "NAME [purge]", "ban a person from writing", GROUPS[2], None, parse_staff, run_staff),
     Command("unban", 2, "NAME", "lift a ban", GROUPS[2], None, parse_staff, run_staff),

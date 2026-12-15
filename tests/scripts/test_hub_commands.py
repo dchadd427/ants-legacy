@@ -1117,7 +1117,7 @@ class ThePins(unittest.TestCase):
         self.addCleanup(w.close)
         mod = w.join(MOD)
         player = w.join(PLAYER)
-        self.assertEqual(w.chat.welcome(mod)["pins"], [])
+        self.assertEqual(w.chat.welcome(mod).get("pins", []), [])
         w.say(player, "/pin unauthorized")
         self.assertEqual(replies(player)[-1], UNKNOWN)
         w.say(player, "Tournament at 6 PM!")

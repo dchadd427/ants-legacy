@@ -250,7 +250,9 @@ class Chat:
         names = self.usernames([l.account for l in lines]) if you is not None and self.is_mod(you.account_id) else None        # (only a moderator's welcome has the usernames)
         welcome = {"t": "welcome", "v": PROTOCOL, "you": self.you_of(you) if you else None, "login": bool(self.login), "presence": True,
                    "online": self.presence.people(), "history": [self.line_of(l, names) for l in lines]}
-        welcome["pins"] = self.pins_rows()
+        pins = self.pins_rows()
+        if pins:
+            welcome["pins"] = pins
         if you:
             welcome["me"] = self.presence.row_id(you.account_id)       # (the number of the account's own row in the list: the page leaves that row out of its groups)
         return welcome
