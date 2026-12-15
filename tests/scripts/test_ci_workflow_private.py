@@ -542,7 +542,7 @@ class TheImageJob(unittest.TestCase):
     def test_each_runner_has_a_builder_of_its_own_that_a_later_run_finds_again(self):
         """A runner is one container that lives from run to run, and the runners share one Docker: a builder named by the runner is made once (a second `create` of a name fails) and is not another runner's."""
         block = "\n".join(code_lines(FULL, "web"))
-        self.assertIn('builder="ants-builder-$(printf \'%s\' "$RUNNER_NAME" | tr -cs \'A-Za-z0-9._-\' \'-\')"', block)
+        self.assertIn('builder="ants-builder-$safe_runner"', block)
         self.assertIn('docker buildx inspect "$builder" > /dev/null 2>&1 || docker buildx create --name "$builder" --driver docker-container', block)
         self.assertIn('docker buildx use "$builder"', block)
         self.assertEqual(block.count("docker buildx create"), 1)
@@ -579,7 +579,7 @@ class TheImageJob(unittest.TestCase):
     def test_the_last_step_of_each_docker_job_cuts_the_build_cache_to_a_size_whatever_happened(self):
         """The Mac's disk is what the cache of every build fills: the cache of the runner's own builder and Docker's own (what the image check's `docker build` uses) are cut to 20 GB, the part that was
         used last is kept. The flag is `--max-used-space`: the one that BuildKit's own cap is called since `--keep-storage` was renamed (`--reserved-space`, which keeps at least that much)."""
-        for job, expected in (("web", ['docker buildx prune --builder "ants-builder-$(printf \'%s\' "$RUNNER_NAME" | tr -cs \'A-Za-z0-9._-\' \'-\')" --max-used-space 20gb -f', "docker builder prune --max-used-space 20gb -f"]),
+        for job, expected in (("web", ['docker buildx prune --builder "ants-builder-${RUNNER_NAME// /-}" --max-used-space 20gb -f', "docker builder prune --max-used-space 20gb -f"]),
                               ("image_files", ["docker builder prune --max-used-space 20gb -f"])):
             last = FULL.steps_of(job)[-1]
             self.assertIn("        if: ${{ always() }}", last, job)

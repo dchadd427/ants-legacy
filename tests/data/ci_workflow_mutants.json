@@ -1212,8 +1212,8 @@
   {
    "id": "the_web_job_keeps_a_flag_that_was_renamed",
    "file": ".github/workflows/ci.yml",
-   "old": "docker buildx prune --builder \"ants-builder-$(printf '%s' \"$RUNNER_NAME\" | tr -cs 'A-Za-z0-9._-' '-')\" --max-used-space 20gb -f",
-   "new": "docker buildx prune --builder \"ants-builder-$(printf '%s' \"$RUNNER_NAME\" | tr -cs 'A-Za-z0-9._-' '-')\" --keep-storage 20gb -f",
+   "old": "docker buildx prune --builder \"ants-builder-${RUNNER_NAME// /-}\" --max-used-space 20gb -f",
+   "new": "docker buildx prune --builder \"ants-builder-${RUNNER_NAME// /-}\" --keep-storage 20gb -f",
    "test": "python3 tests/scripts/test_ci_workflow_private.py",
    "expect": "test_the_last_step_of_each_docker_job_cuts_the_build_cache_to_a_size_whatever_happened"
   },
