@@ -25,7 +25,7 @@
     var TIMES = [[10, '10 min'], [60, '1 hour'], [1440, '1 day'], [10080, '1 week']];       // the four buttons: minutes and words
     var TEXT = {
         rowHint: 'Moderation: press Enter, the menu key or Shift and F10 on this line for its actions.', logHint: 'For moderators: Up and Down choose a line, Enter opens its actions.',
-        sheet: 'Actions', del: 'Delete this line', delSmall: 'Gone from every screen', mute: 'Mute ', muteSmall: 'Cannot write for a while', kick: 'Kick ', kickSmall: 'Logged out; can log in again',
+        sheet: 'Actions', pin: 'Pin this message', pinSmall: 'Shows in the pinned bar at the top of Global chat', del: 'Delete this line', delSmall: 'Gone from every screen', mute: 'Mute ', muteSmall: 'Cannot write for a while', kick: 'Kick ', kickSmall: 'Logged out; can log in again',
         ban: 'Ban ', banSmall: 'Can read, cannot write', cancel: 'Cancel', back: 'Back', muteFor: ' \u2014 for how long?', custom: 'Custom', minutes: 'minutes', go: 'Mute', customName: 'Custom mute, in minutes',
         hint: 'Or type 1 to 10,080 minutes (1 week).', tooLong: 'The most is 10,080 minutes (1 week).', delTitle: 'Delete this line?', delText: 'It goes from every screen and from the history. This cannot be undone.',
         kickText: ' is logged out of the chat and can log in again at once. Everyone sees ', banText: ' can still read the chat but cannot write until an administrator lifts the ban. Everyone sees ',
@@ -46,6 +46,7 @@
     };
     var ICONS = {                                                         // [element, 'attribute:value;...'] (the same 24 x 24 outline pictures as the chat's other buttons)
         del: [['polyline', 'points:3 6 5 6 21 6'], ['path', 'd:M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'], ['path', 'd:M10 11v6M14 11v6'], ['path', 'd:M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2']],
+        pin: [['path', 'd:M12 17v5'], ['path', 'd:M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z']],
         mute: [['path', 'd:M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'], ['line', 'x1:3;y1:3;x2:21;y2:21']],
         unmute: [['path', 'd:M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z']],
         kick: [['path', 'd:M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'], ['polyline', 'points:16 17 21 12 16 7'], ['line', 'x1:21;y1:12;x2:9;y2:12']],
@@ -67,16 +68,18 @@
         if (line.far) return login ? ['message', 'follow', 'ignore', 'report'] : [];       // (a person that the visitor follows who is not here: no room to invite them to, nothing of a moderator's to do)
         var first = (invite && !line.own ? ['invite'] : []).concat(login && !line.own ? ['message', 'follow'].concat(line.role === 'mod' || line.role === 'admin' ? [] : ['ignore'], ['report']) : []);       // (a person who is logged in: Message, Follow, Ignore and Report on anybody's name, and Invite when they hold a room)
         if (viewer !== 'mod' && viewer !== 'admin') return first;
-        if (line.own) return ['del'];                                     // (anybody with a role may delete a line of their own: that is no power over a person)
+        var canPin = !line.person && !!line.text;
+        if (line.own) return canPin ? ['del', 'pin'] : ['del'];            // (anybody with a role may delete or pin a line of their own: that is no power over a person)
         if (line.role === 'admin') return first;                          // (nobody acts on an administrator here)
         if (line.role === 'mod' && viewer !== 'admin') return first;      // (only an administrator acts on a moderator)
         var all = viewer === 'admin' ? ['del', 'mute', 'kick', 'ban'] : ['del', 'mute', 'kick'];
-        return first.concat(line.person ? all.slice(1) : all);            // (a person of the players list has no line to delete)
+        return first.concat(line.person ? all.slice(1) : (canPin ? all.concat(['pin']) : all));            // (a person of the players list has no line to delete or pin)
     }
     function wordOf(line) { return line.word || (line.person ? 'row:' : '#') + line.id; }       // how the hub is told who: the number of the row of the players list or of the line, or the handle of a person who is not here, never a name
     function inviteCommand(line) { return '/invite ' + (line.person ? 'row:' : '#') + line.id; }       // the hub's command for the invitation: by the number of the row of the players list or of the line, never by a name
     function commandOf(kind, line, minutes) {                             // the hub's command for an action: by the number of the line (`#148`) or of the row of the players list (`row:4`), never by a name
         var n = line.id, who = (line.person ? 'row:' : '#') + n;
+        if (kind === 'pin') return line.person ? '' : '/pin #' + n;
         if (kind === 'del') return line.person ? '' : '/del ' + n;
         if (kind === 'mute') return '/mute ' + who + ' ' + minutes;
         if (kind === 'unmute') return line.person ? '/unmute ' + who : '';
@@ -100,6 +103,7 @@
         return out.join(' ');
     }
     function doneWords(kind, who, minutes, purge) {                       // what an answer `ok` says
+        if (kind === 'pin') return 'Done: the message is pinned.';
         if (kind === 'del') return 'Done: the line is gone.';
         if (kind === 'mute') return 'Done: ' + who + ' is muted for ' + lengthOf(minutes) + '.';
         if (kind === 'kick') return 'Done: ' + who + ' was kicked.';
@@ -333,6 +337,7 @@
                 var nr = l.own || person ? 0 : recentOf(s).length, recent = nr ? act('recent', recentVerb(l, nr), TEXT.recentSmall, false, true, function () { view('recent'); }) : null;       // (not on a line of one's own: Delete only; not on a person of the list: the list has no key of the account, and a name is not one person)
                 var del = acts.indexOf('del') !== -1 ? act('del', TEXT.del, TEXT.delSmall, true, false, ask('del')) : null, mute = acts.indexOf('mute') === -1 ? null : person ? muteRow(s) : act('mute', TEXT.mute + who + '\u2026', TEXT.muteSmall, false, true, function () { view('mute'); });
                 var kick = acts.indexOf('kick') !== -1 ? act('kick', TEXT.kick + who, TEXT.kickSmall, true, false, ask('kick')) : null, ban = acts.indexOf('ban') !== -1 ? act('ban', TEXT.ban + who, TEXT.banSmall, true, false, ask('ban')) : null;
+                var pin = acts.indexOf('pin') !== -1 ? act('pin', TEXT.pin, TEXT.pinSmall, false, false, function (c) { send('pin', 0, false, c); }) : null;
                 s.recent = recent; s.mute = person ? mute : null;
                 if (info) { invite = act('invite', TEXT.invite, info.sub, false, false, function (c) { sendInvite(c); }); if (!info.ok) { invite.setAttribute('aria-disabled', 'true'); invite.classList.add('gm-off'); } }       // (a row that cannot be pressed says why under its title)
                 cancelBtn = button('btn gm-cancel', TEXT.cancel, function () { close(true); });
@@ -344,7 +349,7 @@
                     rep = act('flag', TEXT.report, TEXT.reportSmall, false, false, function (c) { sendSocial('report', c); }); rep.classList.add('gm-flag');
                     rule = el('hr', 'gm-rule');
                 }
-                put(list, [invite, msg, fol, rule, ign, rep, social && (del || mute || kick || ban) ? el('hr', 'gm-rule') : null, del, mute, kick, ban]);
+                put(list, [invite, msg, fol, rule, ign, rep, social && (del || mute || kick || ban || pin) ? el('hr', 'gm-rule') : null, del, mute, kick, ban, pin]);
                 put(box, [head(l, l.who, false, person ? personSub(l) : staff ? undefined : (info && info.where) || ''), quote, recent ? put(el('div', 'gm-acts gm-nav'), [recent]) : null, list, cancelBtn]);
                 first = arg === 'recent' && recent ? recent : arg === 'mute' && mute ? mute : msg || del || mute || (invite && info.ok ? invite : cancelBtn);
             } else if (name === 'recent') {

@@ -55,11 +55,11 @@ const one = (root, c) => byClass(root, c)[0] || null;
 {
     const P = Pure;
     const L = (o) => Object.assign({ id: 148, who: 'Clover', text: 'hi', role: 'none', sys: false, own: false }, o);
-    same('an administrator is offered everything on a person with no role', P.actionsOf('admin', L({})), ['del', 'mute', 'kick', 'ban']);
-    same('a moderator is offered no Ban (the hub keeps it for administrators)', P.actionsOf('mod', L({})), ['del', 'mute', 'kick']);
-    same('an administrator is offered everything on a moderator\'s line (the hub lets an administrator act on a moderator)', P.actionsOf('admin', L({ role: 'mod' })), ['del', 'mute', 'kick', 'ban']);
+    same('an administrator is offered everything on a person with no role', P.actionsOf('admin', L({})), ['del', 'mute', 'kick', 'ban', 'pin']);
+    same('a moderator is offered no Ban (the hub keeps it for administrators)', P.actionsOf('mod', L({})), ['del', 'mute', 'kick', 'pin']);
+    same('an administrator is offered everything on a moderator\'s line (the hub lets an administrator act on a moderator)', P.actionsOf('admin', L({ role: 'mod' })), ['del', 'mute', 'kick', 'ban', 'pin']);
     same('a moderator is offered nothing on a moderator\'s line, and nobody anything on an administrator\'s', [P.actionsOf('mod', L({ role: 'mod' })), P.actionsOf('mod', L({ role: 'admin' })), P.actionsOf('admin', L({ role: 'admin' }))], [[], [], []]);
-    same('on a line of one\'s own: Delete only, for both roles and whatever role the line says', [P.actionsOf('admin', L({ own: true, role: 'admin' })), P.actionsOf('mod', L({ own: true, role: 'mod' })), P.actionsOf('mod', L({ own: true }))], [['del'], ['del'], ['del']]);
+    same('on a line of one\'s own: Delete and Pin, for both roles and whatever role the line says', [P.actionsOf('admin', L({ own: true, role: 'admin' })), P.actionsOf('mod', L({ own: true, role: 'mod' })), P.actionsOf('mod', L({ own: true }))], [['del', 'pin'], ['del', 'pin'], ['del', 'pin']]);
     same('on a line of the hub\'s own: nothing, and for no viewer, a viewer who is nobody, or no line', [P.actionsOf('admin', L({ sys: true })), P.actionsOf('none', L({})), P.actionsOf('', L({})), P.actionsOf('admin', null), P.actionsOf('root', L({}))], [[], [], [], [], []]);
     const named = L({ who: 'Clover', u: 'clover.4782' });
     same('the commands: by the number of the line (the hub\'s own forms)', [P.commandOf('del', named), P.commandOf('mute', named, 60), P.commandOf('kick', named), P.commandOf('ban', named), P.commandOf('banpurge', named), P.commandOf('nothing', named)],
@@ -337,7 +337,7 @@ function rig(o) {
     check('...on the log\'s own empty place, or on the day divider: the browser\'s', r.menu(r.log) === false && r.menu(r.log.children[0]) === false && r.shade() === null);
     check('...on a private answer of the chat: the browser\'s', (() => { r.dock.note('x'); const p = r.log.children.find((c) => cls(c).indexOf('gc-private') !== -1); return r.menu(p) === false && r.shade() === null; })());
     r.menu(150);
-    same('on a line of one\'s own the sheet opens with Delete only', r.names(), ['Delete this line. Gone from every screen', 'Cancel'].map((x, i) => i === 0 ? 'Delete this line' : x));
+    same('on a line of one\'s own the sheet opens with Delete and Pin', r.names(), ['Delete this line', 'Pin this message', 'Cancel']);
     check('a second right click while the sheet is open is held back and opens no second sheet', (() => { r.menu(148); return r.body.children.filter((c) => cls(c).indexOf('gm-shade') !== -1).length === 1; })());
 }
 {   // a long press
@@ -493,7 +493,7 @@ function rig(o) {
     const r = rig();
     r.open(148);
     const box = r.box();
-    same('an administrator on a person\'s line: the recent messages row (with the count of their lines in the log), Delete, Mute, Kick, Ban and Cancel, each named by its verb and the person', r.names(), ['Recent messages from Clover (1)', 'Delete this line', 'Mute Clover\u2026', 'Kick Clover', 'Ban Clover', 'Cancel']);
+    same('an administrator on a person\'s line: the recent messages row (with the count of their lines in the log), Delete, Mute, Kick, Ban, Pin and Cancel, each named by its verb and the person', r.names(), ['Recent messages from Clover (1)', 'Delete this line', 'Mute Clover\u2026', 'Kick Clover', 'Ban Clover', 'Pin this message', 'Cancel']);
     same('...each action says what it does in a few words (the description)', r.buttons().slice(1, 5).map((b) => r.env.elements && b.getAttribute('aria-describedby')).map((id) => id && one(box, 'gm-act') && box.findAll((e) => e.id === id)[0].textContent), ['Gone from every screen', 'Cannot write for a while', 'Logged out; can log in again', 'Can read, cannot write']);
     check('it is a dialog, modal, labelled by its title and described by the line', box.getAttribute('role') === 'dialog' && box.getAttribute('aria-modal') === 'true' && box.getAttribute('aria-labelledby') === 'gm-title' && box.findAll((e) => e.id === 'gm-title')[0].textContent === 'Clover' && box.getAttribute('aria-describedby') === 'gm-quote' && box.findAll((e) => e.id === 'gm-quote')[0].textContent === 'FREE ant gold!!! see my page');
     same('the header: the author, then the username where the hub sent one and the number of the line', one(box, 'gm-sub').textContent, '@clover.4782 \u00b7 line #148');
@@ -503,17 +503,17 @@ function rig(o) {
     r.press('Cancel');
     check('Cancel: the sheet and the mark and the inert are gone, and nothing was sent', r.shade() === null && r.marked().length === 0 && !r.host.hasAttribute('inert') && r.said().length === 0 && r.privates().length === 0);
     r.open(143);
-    same('an administrator on a moderator\'s line: all four, and the header says what the author is', [r.names().length, one(r.box(), 'gm-sub').textContent, cls(one(r.box(), 'gm-name')).indexOf('gc-r-mod') !== -1], [6, '@sage.moss \u00b7 moderator \u00b7 line #143', true]);
+    same('an administrator on a moderator\'s line: all actions, and the header says what the author is', [r.names().length, one(r.box(), 'gm-sub').textContent, cls(one(r.box(), 'gm-name')).indexOf('gc-r-mod') !== -1], [7, '@sage.moss \u00b7 moderator \u00b7 line #143', true]);
     r.press('Cancel');
     r.open(150);
-    same('on the viewer\'s own line: Delete and Cancel, and the header says "you"', [r.names(), one(r.box(), 'gm-sub').textContent], [['Delete this line', 'Cancel'], '@me.r \u00b7 administrator \u00b7 line #150 \u00b7 you']);
+    same('on the viewer\'s own line: Delete, Pin and Cancel, and the header says "you"', [r.names(), one(r.box(), 'gm-sub').textContent], [['Delete this line', 'Pin this message', 'Cancel'], '@me.r \u00b7 administrator \u00b7 line #150 \u00b7 you']);
     r.press('Cancel');
     r.open(141);
     check('a line whose author has no username in the frame: no @ in the header', one(r.box(), 'gm-sub').textContent === 'line #141');
     r.press('Cancel');
     const m = rig({ role: 'mod' });
     m.open(148);
-    same('a moderator on a person\'s line: no Ban', m.names(), ['Recent messages from Clover (1)', 'Delete this line', 'Mute Clover\u2026', 'Kick Clover', 'Cancel']);
+    same('a moderator on a person\'s line: no Ban', m.names(), ['Recent messages from Clover (1)', 'Delete this line', 'Mute Clover\u2026', 'Kick Clover', 'Pin this message', 'Cancel']);
     const l = rig({ history: [line(148, 'Clover', 'x'.repeat(2000), { u: 'clover.4782' })] });
     l.open(148);
     check('a very long line is cut for the quote (the style sheet keeps three lines of it)', one(l.box(), 'gm-quote').textContent.length <= Pure.LIMIT.quote);
@@ -530,7 +530,7 @@ function rig(o) {
 {   // focus, Escape, Tab, the dark part
     const r = rig();
     r.open(148);
-    const first = r.buttons()[0], last = r.buttons()[5];
+    const first = r.buttons()[0], last = r.buttons()[6];
     check('Tab goes to the next control, and from the last to the first (the sheet keeps the focus)', (() => { first.focus(); const stopped = r.event(r.shade(), 'keydown', { key: 'Tab', shiftKey: false }); const second = r.doc.activeElement === r.buttons()[1]; last.focus(); r.event(r.shade(), 'keydown', { key: 'Tab' }); return stopped && second && r.doc.activeElement === first; })());
     check('Shift and Tab goes back, and from the first to the last', (() => { first.focus(); r.event(r.shade(), 'keydown', { key: 'Tab', shiftKey: true }); return r.doc.activeElement === last; })());
     r.event(r.shade(), 'keydown', { key: 'Escape' });
@@ -760,7 +760,7 @@ function rig(o) {
     check('an administrator on a moderator\'s line: the row too', rowName(r) === 'Recent messages from Sage (1)');
     r.press('Cancel');
     r.open(150);
-    check('a line of one\'s own: Delete only, no row (that sheet stays what it was)', r.names().join('|') === 'Delete this line|Cancel');
+    check('a line of one\'s own: Delete and Pin, no row (that sheet stays what it was)', r.names().join('|') === 'Delete this line|Pin this message|Cancel');
     r.press('Cancel');
     const m = rig({ role: 'mod', history: hist() });
     m.open(148);
@@ -769,7 +769,7 @@ function rig(o) {
     check('a moderator on a moderator\'s line: no sheet at all (so no row)', m.menu(143) === false && m.shade() === null);
     const nk = rig({ history: [line(1, 'Fern', 'a line from a hub that sent no key', { k: '' }), line(2, 'Fern', 'and another', { k: '' })] });
     nk.open(1);
-    check('a line that carries no key: no row (nobody to match), the sheet is the old one', nk.names().join('|') === 'Delete this line|Mute Fern…|Kick Fern|Ban Fern|Cancel');
+    check('a line that carries no key: no row (nobody to match), the sheet is the old one', nk.names().join('|') === 'Delete this line|Mute Fern…|Kick Fern|Ban Fern|Pin this message|Cancel');
     const pl = rig({ role: 'none', history: hist() });
     check('a person with no role never sees it: no sheet, no marks, the browser\'s own menu, nothing of the recent messages is asked of the dock', pl.menu(148) === false && pl.shade() === null && pl.acts().length === 0 && pl.dock.by(148).length === 0);
     pl.you('mod');

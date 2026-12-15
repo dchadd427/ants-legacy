@@ -13,7 +13,7 @@ import re
 import sqlite3
 import time
 
-from .base import AI_DIGEST, AI_KEY_ID, AI_SCOPES, ALERT_BODY_MAX, ALERT_KINDS, IMAGE_NAME, IMAGE_TYPES, MAX_LINES, NOIMAGES_MAX, PICKS, PICTURE_DAYS, PICTURE_NAME, PROFILE_DAYS, PUBLIC, REFERENCE, REPORT_REASONS, SHOW_BLOCKED, SHOW_OFF, SHOW_ON, Action, AiKey, Alert, Image, ImageGone, Line, Message, Nick, Profile, Report, StoreBase, StoreError, Usage, check_note
+from .base import AI_DIGEST, AI_KEY_ID, AI_SCOPES, ALERT_BODY_MAX, ALERT_KINDS, IMAGE_NAME, IMAGE_TYPES, MAX_LINES, MAX_PINS, NOIMAGES_MAX, PICKS, PICTURE_DAYS, PICTURE_NAME, PROFILE_DAYS, PUBLIC, REFERENCE, REPORT_REASONS, SHOW_BLOCKED, SHOW_OFF, SHOW_ON, Action, AiKey, Alert, Image, ImageGone, Line, Message, Nick, Pin, Profile, Report, StoreBase, StoreError, Usage, check_note
 from ..pseudo import reference
 
 SCHEMA = 4
@@ -148,6 +148,7 @@ class Store(StoreBase):
         # (the keys of a person's AI and the log of their calls are additive tables as well, made when the first key is made, so a hub that never has a key holds nothing of them: an older hub never looks at
         # them, and rolling the hub back needs no step; docs/MAP_AI.md)
         self.ai_tables = self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_keys'").fetchone() is not None
+        self.pin_tables = self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pins'").fetchone() is not None
 
     def close(self):
         self.db.close()
@@ -1099,6 +1100,7 @@ class Store(StoreBase):
         """Whether the tables of the AI keys are in the file (they are made by the first key; another process that made them is noticed here)."""
         if not self.ai_tables:
             self.ai_tables = self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_keys'").fetchone() is not None
+        self.pin_tables = self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pins'").fetchone() is not None
         return self.ai_tables
 
     def ensure_ai(self):
@@ -1280,6 +1282,50 @@ class Store(StoreBase):
     def last_restriction(self):
         row = self.db.execute("SELECT v FROM meta WHERE k = 'restrict_seq'").fetchone()
         return row[0] if row else 0
+
+    # ---- pinned lobby messages -----------------------------------------------------------------------------------------------------------
+
+    def make_pin_tables(self):
+        if self.pin_tables:
+            return
+        self.db.execute("CREATE TABLE IF NOT EXISTS pins (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, role TEXT NOT NULL DEFAULT '', by TEXT NOT NULL)")
+        self.pin_tables = True
+
+    def pins(self):
+        if not self.pin_tables:
+            return []
+        rows = self.db.execute("SELECT id, at, author, text, role, by FROM pins ORDER BY id DESC").fetchall()
+        return [Pin(*r) for r in rows]
+
+    def add_pin(self, author, text, role, by, limit=MAX_PINS, note=None):
+        now = int(self.clock())
+        role = role if role in ("", "mod", "admin") else ""
+        cap = max(1, int(limit))
+        with self.transaction():
+            self.make_pin_tables()
+            cur = self.db.execute("INSERT INTO pins (at, author, text, role, by) VALUES (?, ?, ?, ?, ?)", (now, author, text, role, by))
+            pin_id = cur.lastrowid
+            self.db.execute("DELETE FROM pins WHERE id NOT IN (SELECT id FROM pins ORDER BY id DESC LIMIT ?)", (cap,))
+            self.write_note(note)
+        return Pin(pin_id, now, author, text, role, by)
+
+    def remove_pin(self, pin_id, note=None):
+        if not self.pin_tables:
+            return False
+        with self.transaction():
+            removed = self.db.execute("DELETE FROM pins WHERE id = ?", (int(pin_id),)).rowcount == 1
+            if removed:
+                self.write_note(note)
+            return removed
+
+    def clear_pins(self, note=None):
+        if not self.pin_tables:
+            return 0
+        with self.transaction():
+            count = self.db.execute("DELETE FROM pins").rowcount
+            if count > 0:
+                self.write_note(note)
+            return count
 
 
 for _name in PUBLIC + ("checkpoint",):          # (every operation of the contract, and the one that only this file has, speaks StoreError, whatever the file does)

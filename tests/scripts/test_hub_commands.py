@@ -45,7 +45,7 @@ OTHER = session.Identity(OTHER_ID, "pine.cone", False)
 OWNER = session.Identity(OWNER_ID, "the.boss", False)
 UNKNOWN = {"t": "reply", "c": "unknown", "r": "unknown"}
 EVERYONE = ["/help", "/invite", "/msg", "/follow", "/unfollow", "/ignore", "/unignore"]
-MODERATORS = ["/mute", "/unmute", "/del", "/kick", "/rename", "/mutes"]
+MODERATORS = ["/mute", "/unmute", "/del", "/kick", "/rename", "/mutes", "/pin", "/unpin"]
 ADMINISTRATORS = ["/ban", "/unban", "/bans", "/nopic", "/pic", "/noimages", "/images", "/bots"]
 LIMITS = limitmod.Limits()
 FAST = dataclasses.replace(LIMITS, door_seconds=1.0, door_connect_seconds=0.5, roles_urgent_actor_burst=100)
@@ -85,7 +85,7 @@ class TheTable(unittest.TestCase):
                 self.assertTrue(row["w"].startswith("/") and row["d"] and len(row["d"]) <= 40, row)
         groups = {r["w"]: r["g"] for r in cmds.lines_for("admin")}
         self.assertEqual([groups[w] for w in EVERYONE], ["Everyone"] * len(EVERYONE))
-        self.assertEqual([groups[w] for w in MODERATORS], ["Moderators"] * 6)
+        self.assertEqual([groups[w] for w in MODERATORS], ["Moderators"] * len(MODERATORS))
         self.assertEqual([groups[w] for w in ADMINISTRATORS], ["Administrators"] * len(ADMINISTRATORS))
 
     def test_the_group_of_a_row_is_the_rank_that_the_table_of_powers_reads(self):
@@ -1109,6 +1109,37 @@ class TheLiveHub(unittest.TestCase):
             admin.say("/bots 5")
             time.sleep(0.2)
         self.assertEqual(rig.hub.chat.commands.flights, {})                                        # (the hub's stop ended the call that waited)
+
+
+class ThePins(unittest.TestCase):
+    def test_pin_and_unpin_persist_and_broadcast_for_staff_only(self):
+        w = world()
+        self.addCleanup(w.close)
+        mod = w.join(MOD)
+        player = w.join(PLAYER)
+        self.assertEqual(w.chat.welcome(mod)["pins"], [])
+        w.say(player, "/pin unauthorized")
+        self.assertEqual(replies(player)[-1], UNKNOWN)
+        w.say(player, "Tournament at 6 PM!")
+        line_id = player.kinds("line")[-1]["id"]
+        w.say(mod, "/pin #%d" % line_id)
+        self.assertEqual(mod.kinds("ok")[-1], {"t": "ok", "c": "pin"})
+        pins_frame = player.kinds("pins")[-1]
+        self.assertEqual(len(pins_frame["rows"]), 1)
+        self.assertEqual(pins_frame["rows"][0]["text"], "Tournament at 6 PM!")
+        self.assertEqual(pins_frame["rows"][0]["who"], "maple.leaf")
+        self.assertEqual(pins_frame["rows"][0]["by"], "sage")
+        pin1 = pins_frame["rows"][0]["id"]
+        w.say(mod, "/pin Welcome to Ants Legacy!")
+        pins_frame2 = player.kinds("pins")[-1]
+        self.assertEqual([r["text"] for r in pins_frame2["rows"]], ["Welcome to Ants Legacy!", "Tournament at 6 PM!"])
+        newcomer = w.join(OTHER)
+        self.assertEqual([r["text"] for r in w.chat.welcome(newcomer)["pins"]], ["Welcome to Ants Legacy!", "Tournament at 6 PM!"])
+        w.say(mod, "/unpin %d" % pin1)
+        self.assertEqual(mod.kinds("ok")[-1], {"t": "ok", "c": "unpin"})
+        self.assertEqual([r["text"] for r in player.kinds("pins")[-1]["rows"]], ["Welcome to Ants Legacy!"])
+        w.say(mod, "/unpin all")
+        self.assertEqual(player.kinds("pins")[-1]["rows"], [])
 
 
 if __name__ == "__main__":

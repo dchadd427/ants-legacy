@@ -250,6 +250,7 @@ class Chat:
         names = self.usernames([l.account for l in lines]) if you is not None and self.is_mod(you.account_id) else None        # (only a moderator's welcome has the usernames)
         welcome = {"t": "welcome", "v": PROTOCOL, "you": self.you_of(you) if you else None, "login": bool(self.login), "presence": True,
                    "online": self.presence.people(), "history": [self.line_of(l, names) for l in lines]}
+        welcome["pins"] = self.pins_rows()
         if you:
             welcome["me"] = self.presence.row_id(you.account_id)       # (the number of the account's own row in the list: the page leaves that row out of its groups)
         return welcome
@@ -301,6 +302,70 @@ class Chat:
 
     def online(self):
         self.broadcast({"t": "online", "n": self.presence.people()})
+
+    # ---- pinned lobby messages -------------------------------------------------------------------------------------------------------------
+
+    def pins_rows(self):
+        try:
+            pins = self.store.pins()
+        except StoreError as e:
+            if self.on_store_error:
+                self.on_store_error(e)
+            return []
+        rows = []
+        for p in pins:
+            row = {"id": p.id, "at": p.at, "who": p.author, "text": p.text, "by": p.by}
+            if p.role:
+                row["role"] = p.role
+            rows.append(row)
+        return rows
+
+    def broadcast_pins(self):
+        self.broadcast({"t": "pins", "rows": self.pins_rows()})
+
+    def pin_command(self, peer, args):
+        me = peer.identity
+        actor = self.roles.role_of(me.account_id)
+        if not allowed("pin", actor, None, False):
+            return self.mistake(peer, "power")
+        kind, val = args
+        if kind == "line":
+            found = next((l for l in self.ring if l.id == val and l.account), None)
+            if found is None or not found.text:
+                return self.mistake(peer, "bad")
+            author = found.name
+            text = found.text
+            role = "admin" if found.mod >= RANK["admin"] else ("mod" if found.mod else "")
+            detail = str(val)
+        else:
+            author = me.name
+            text = val
+            role = actor if actor in ("mod", "admin") else ""
+            detail = ""
+        try:
+            self.store.add_pin(author, text, role, me.name, note=(self.ref(me.account_id), "pin", "", detail))
+        except StoreError as e:
+            return self.trouble(peer, e, "bad")
+        peer.send_text(dumps({"t": "ok", "c": "pin"}))
+        self.broadcast_pins()
+
+    def unpin_command(self, peer, args):
+        me = peer.identity
+        actor = self.roles.role_of(me.account_id)
+        if not allowed("unpin", actor, None, False):
+            return self.mistake(peer, "power")
+        kind, val = args
+        try:
+            if kind == "all":
+                done = self.store.clear_pins(note=(self.ref(me.account_id), "unpin", "", "all")) > 0
+            else:
+                done = self.store.remove_pin(val, note=(self.ref(me.account_id), "unpin", "", str(val)))
+        except StoreError as e:
+            return self.trouble(peer, e, "bad")
+        if not done:
+            return self.mistake(peer, "bad")
+        peer.send_text(dumps({"t": "ok", "c": "unpin"}))
+        self.broadcast_pins()
 
     # ---- messages from a peer -------------------------------------------------------------------------------------------------------------
 

@@ -28,14 +28,14 @@
   {
    "id": "a_line_of_ones_own_gets_every_action",
    "file": "web/home/mod.js",
-   "old": "if (line.own) return ['del'];",
+   "old": "if (line.own) return canPin ? ['del', 'pin'] : ['del'];",
    "new": "if (line.own) return ['del', 'mute', 'kick', 'ban'];",
    "test": "python3 tests/scripts/test_web_home_mod.py ThePageAndTheOtherPages TheFolderAndTheScript TheStyle TheWayIntoTheImage && node tests/scripts/web_home_mod_check.js web/lobby.html"
   },
   {
    "id": "a_line_of_ones_own_has_none",
    "file": "web/home/mod.js",
-   "old": "if (line.own) return ['del'];",
+   "old": "if (line.own) return canPin ? ['del', 'pin'] : ['del'];",
    "new": "if (line.own) return [];",
    "test": "python3 tests/scripts/test_web_home_mod.py ThePageAndTheOtherPages TheFolderAndTheScript TheStyle TheWayIntoTheImage && node tests/scripts/web_home_mod_check.js web/lobby.html"
   },
@@ -1260,7 +1260,7 @@
   {
    "id": "a_person_is_offered_delete",
    "file": "web/home/mod.js",
-   "old": "return first.concat(line.person ? all.slice(1) : all);",
+   "old": "return first.concat(line.person ? all.slice(1) : (canPin ? all.concat(['pin']) : all));",
    "new": "return first.concat(all);",
    "test": "python3 tests/scripts/test_web_home_mod.py ThePageAndTheOtherPages TheFolderAndTheScript TheStyle TheWayIntoTheImage && node tests/scripts/web_home_mod_check.js web/lobby.html"
   },
