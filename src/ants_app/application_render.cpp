@@ -234,8 +234,13 @@ void Application::render_loading_screen() {
 }
 
 void Application::render_quick_help_screen() {
-    // qh_screen and the START button animations qh_start1 / qh_start2 (hover) / qh_start3 (pressed): the original's page, or the wide one (page_layout.hpp)
-    draw_quick_help_screen(*renderer_, assets_, wide_pages(), quick_help_start_.pressed() ? QuickHelpStart::Pressed : (quick_help_start_.hovered() ? QuickHelpStart::Hover : QuickHelpStart::Up));
+    // qh_screen and the START button animations qh_start1 / qh_start2 (hover) / qh_start3 (pressed): New HUD art when available, else the original's page (page_layout.hpp)
+    const QuickHelpStart start = quick_help_start_.pressed() ? QuickHelpStart::Pressed : (quick_help_start_.hovered() ? QuickHelpStart::Hover : QuickHelpStart::Up);
+    if (hud_.quick_help_start_ready(assets_)) {
+        draw_quick_help_screen_new(*renderer_, *hud_.art(), hud_.kept_pictures(), wide_pages(), start);
+        return;
+    }
+    draw_quick_help_screen(*renderer_, assets_, wide_pages(), start);
 }
 
 // The pointer is one global in the original (GetCursorPos): every screen's events record it, and the next screen replays it into its buttons

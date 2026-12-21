@@ -117,4 +117,16 @@ void draw_quick_help_screen(IRenderer& renderer, const ants::assets::AssetArchiv
     draw_animation_frame0(renderer, archive, start_animation(start), kWidePageDx, kWidePageDy);
 }
 
+void draw_quick_help_screen_new(IRenderer& renderer, const hud_art::Art& art, const window_art::KeptPictures& kept, bool wide, QuickHelpStart start) {
+    const LayoutRect panel = wide ? LayoutRect{0, 0, hud_art::Art::kReferenceWidth, hud_art::Art::kReferenceHeight} : window_art::kQuickHelpRect;
+    const int32_t content_dx = wide ? 160 : 0;
+    const int32_t content_dy = wide ? 30 : 0;
+    const int32_t btn_dx = wide ? kWidePageDx : 0;
+    const int32_t btn_dy = wide ? kWidePageDy : 0;
+    hud_art::draw_all(renderer, art, hud_art::panel_draws(art, panel));
+    hud_art::draw_all(renderer, art, hud_art::animation_draws_at(art, "qh_window", 0, content_dx, content_dy));
+    kept.draw(renderer, content_dx, content_dy);
+    hud_art::draw_all(renderer, art, hud_art::animation_draws_at(art, start_animation(start), 0, btn_dx, btn_dy));
+}
+
 }  // namespace ants::app

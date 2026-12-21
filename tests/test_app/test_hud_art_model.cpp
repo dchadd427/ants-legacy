@@ -698,6 +698,9 @@ void test_window_pieces(const assets::AssetArchive& arc, const Art& art) {
         check(others == 3, std::string("without ") + d.what + ": the other three windows stay");
     }
     check(!pieces_of(without_record(text, "sprite panel_c "), arc).dialogs && !pieces_of(without_record(text, "sprite panel_c "), arc).quick_help, "without the panel no window has the new look");
+    check(pieces_of(text, arc).quick_help_start, "the shipped art has the pre-match Quick Help START! button");
+    check(!pieces_of(without_anim(text, "qh_start2"), arc).quick_help_start && pieces_of(without_anim(text, "qh_start2"), arc).quick_help,
+          "without qh_start2, pre-match Quick Help falls back to original while in-match Quick Help stays New");
     {   // the settings menu's panel needs the panel, the wells, the small steel buttons, the switches and the thumb: a set without one draws plain rectangles
         for (const char* gone : {"sprite panel_c ", "sprite sc_well_tl ", "sprite sc_sm_m_hover ", "sprite op_on_chosen_hover ", "sprite op_off_down ", "sprite op_thumb_held "}) {
             Art damaged_set;

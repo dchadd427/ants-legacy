@@ -25,7 +25,7 @@ PEDESTALS = (('qh_pedestal_move', 'pedestal_move_up', (217, 201)), ('qh_pedestal
 PEDESTAL_SIZE = (41, 56)
 QH_CURSORS = (('cursor_curfd01', (226, 344)), ('cursor_c_normal', (244, 236)), ('cursor_c_normal', (501, 439)))     # the HUD's own cursor sprites that the quick help shows
 DIALOG_CORNER = (100, 100)           # the dialogs' own numbers start here in the original's 640 x 480 picture
-DIALOG_PLACE = {'yes': (180, 260), 'no': (292, 260), 'accept': (152, 260), 'decline': (284, 260), 'withdraw': (220, 260), 'return': (529, 437)}
+DIALOG_PLACE = {'yes': (180, 260), 'no': (292, 260), 'accept': (152, 260), 'decline': (284, 260), 'withdraw': (220, 260), 'return': (529, 437), 'start': (529, 437)}
 RETURN_DRAWN_AT = (351, 425)         # the Return button is drawn as if it stood here (where the original's options window had it): its pixels depend on the place, so the place stays what it was
 BUTTON_ANIMS = (        # the original's button animations: (button, (names of the up, hover and down pictures), place)
     ('yes', ('yes1', 'yes2', 'yes3'), (180, 260)), ('yes', ('dyn_byes1', 'dyn_byes2', 'dyn_byes3'), (180, 260)),
@@ -33,6 +33,7 @@ BUTTON_ANIMS = (        # the original's button animations: (button, (names of t
     ('accept', ('dad_bacc1', 'dad_bacc2', 'dad_bacc3'), (152, 260)), ('decline', ('dad_bdec1', 'dad_bdec2', 'dad_bdec3'), (284, 260)),
     ('withdraw', ('dw_bwith1', 'dw_bwith2', 'dw_bwith3'), (220, 260)),
     ('return', ('qh_return1', 'qh_return2', 'qh_return3'), (529, 437)),
+    ('start', ('qh_start1', 'qh_start2', 'qh_start3'), (529, 437)),
 )
 THUMB_STATES = ('up', 'hover', 'held')
 
@@ -73,9 +74,10 @@ def _drawings():
     card = lambda x, y: (x - DW.CARD[0], y - DW.CARD[1])                      # a place in the window's numbers as a place from the drawings' corner (dialog_windows.CARD)
     for kind in DP.DIALOG_BUTTONS:
         x, y = DIALOG_PLACE[kind]
-        origin = card(*RETURN_DRAWN_AT) if kind == 'return' else (x - DIALOG_CORNER[0], y - DIALOG_CORNER[1])
+        origin = card(*RETURN_DRAWN_AT) if kind in ('return', 'start') else (x - DIALOG_CORNER[0], y - DIALOG_CORNER[1])
+        into = card_one if kind == 'start' else None
         for st in DP.STATES:
-            add('dlg_btn_%s_%s' % (kind, st), DP.button_drawing(kind, st, origin), x, y)
+            add('dlg_btn_%s_%s' % (kind, st), DP.button_drawing(kind, st, origin), x, y, into)
     for st in ('up', 'down'):
         add('dlg_btn_fullscreen_' + st, DP.fullscreen_drawing(st, DW.FULLSCREEN_AT), 0, 0, card_one)
     for word, switch in (('On', 'chat_on'), ('Off', 'chat_off')):

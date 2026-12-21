@@ -32,13 +32,20 @@ const window_art::Pieces& HUD::window_pieces(const assets::AssetArchive& assets)
         pieces_ = art_ != nullptr ? window_art::check(*art_, assets) : window_art::Pieces{};
         if (pieces_.quick_help) {                         // the new quick help keeps pictures of the original's: without them it is the original's
             kept_pictures_built_ = true;
-            if (!kept_pictures_.build(assets)) pieces_.quick_help = false;
+            if (!kept_pictures_.build(assets)) {
+                pieces_.quick_help = false;
+                pieces_.quick_help_start = false;
+            }
         }
         pieces_archive_ = &assets;
         pieces_generation_ = generation;
         pieces_known_ = true;
     }
     return pieces_;
+}
+
+bool HUD::quick_help_start_ready(const assets::AssetArchive& assets) {
+    return art_ != nullptr && window_pieces(assets).quick_help_start;
 }
 
 void HUD::draw_dialog_frame(IRenderer& renderer, const assets::AssetArchive& assets) {

@@ -71,7 +71,7 @@ inline constexpr int32_t kHubFaceW = 156;           // "Back to Ants & Uncles"
 /// The ant's picture, as the page counts on it (the game's own sprites: the width and height of the first frame's box)
 inline constexpr int32_t kAntW = 25;
 inline constexpr int32_t kAntH = 42;
-inline constexpr int32_t kAntHeadH = 24;            // the part of an ant that a ranked row shows
+inline constexpr int32_t kOtherAntH = 36;           // the height of a full ant in a ranked row (42-44 units tall)
 
 /// How the page sits on the canvas: `k` device pixels to a unit, `f` canvas pixels to a unit (k over how many device pixels a canvas pixel is), the HUD art's sheet whose pixels are whole device pixels at that
 /// scale (1, 2 or 3: a unit of 4 draws the 3x sheet scaled, as the countdown card does), and the canvas in units (the page is all of it)
@@ -147,8 +147,8 @@ struct OtherRow {
     LayoutRect box;                     // the row (its hairline is at the top, for the second row on)
     int32_t rank_x{0};                  // the middle of the rank number, and its baseline
     int32_t rank_base{0};
-    int32_t head_x{0};                  // where the first ant's head stands (the second is 27 further right), and the row's own top for the head
-    int32_t head_y{0};
+    int32_t ant_x{0};                   // where the first ant stands (scaled to kOtherAntH), and its top inside the row
+    int32_t ant_y{0};
     int32_t name_x{0};                  // the name's left edge and the right edge that it and the score share (the score ends at score_right)
     int32_t name_base{0};
     int32_t name_right{0};

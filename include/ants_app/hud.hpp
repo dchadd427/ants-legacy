@@ -132,6 +132,9 @@ public:
     /// original's own art exactly as it always was. Not owned: the art outlives the HUD, or is taken away (null) first. Look only: no rectangle, no hit zone and no timing of the game changes.
     void set_art(const hud_art::Art* art);
     const hud_art::Art* art() const noexcept { return art_; }
+    /// True when the active HUD art can draw the pre-match Quick Help screen (qh_window, KeptPictures, and qh_start1..3)
+    bool quick_help_start_ready(const assets::AssetArchive& assets);
+    const window_art::KeptPictures& kept_pictures() const noexcept { return kept_pictures_; }
 
     /// The Fullscreen button right of Quit (docs/VIEW_AND_HUD.md, "The Fullscreen button"): a small button in both looks, where the three buttons of the top bar stand 8 pixels further left to make room
     /// for it. It exists in every picture but the original's own (the classic 640 x 480 picture with the original's art, which stays exactly as it was). `set_fullscreen_state` tells it whether the game is

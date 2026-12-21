@@ -160,8 +160,8 @@ Podium podium_at(const PodiumInput& in, int32_t dy, int32_t& bottom) {
             r.box = LayoutRect{ox, t, ow, rh};
             r.rank_x = ox + 9;
             r.rank_base = t + 26;
-            r.head_x = ox + 20;
-            r.head_y = t + 2;
+            r.ant_x = ox + 20;
+            r.ant_y = t + (rh - kOtherAntH) / 2;
             r.name_x = ox + 26 + std::max(1, in.other_ants[static_cast<size_t>(i)]) * (kAntW + 2);
             r.name_base = t + 17;
             r.name_right = ox + ow - 18;

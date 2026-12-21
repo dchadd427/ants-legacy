@@ -5,6 +5,7 @@
 //   [pieces]   the pieces that change with what is happening (the pedestal, the rim flash, Stop, the eggs, the buttons) are the art's, in their places, and every hit zone is where it was
 // Look only: the same layout, the same rectangles, the same clicks.
 #include "hud_art_fixtures.hpp"
+#include "ants_app/page_layout.hpp"
 
 namespace {
 
@@ -541,6 +542,34 @@ void test_windows_more(const assets::AssetArchive& arc, const Art& art) {
         plain.hud.open_quick_help();
         const ArtSpy original = render_once(plain, arc);
         check(panel_copies(original, art) == 0 && original.blended.size() == 2 /* (the Classic corner's plate and button, no picture of the quick help) */ && [&] { for (const ArtSpy::Ev& e : original.events) if (e.name == "breturn1.bmp" && e.x == 529 && e.y == 437) return true; return false; }(), "quick help without the art: the original's two bitmaps and Return button");
+    }
+
+    // ---- the pre-match quick help in the new look (classic 640 x 480 and wide 960 x 540)
+    {
+        window_art::KeptPictures kept;
+        check(kept.build(arc), "pre-match quick help: KeptPictures builds");
+        for (const bool is_wide : {false, true}) {
+            const int32_t dx = is_wide ? 160 : 0;
+            const int32_t dy = is_wide ? 30 : 0;
+            const int32_t bx = is_wide ? 849 : 529;
+            const int32_t by = is_wide ? 497 : 437;
+            ArtSpy spy_up(arc);
+            draw_quick_help_screen_new(spy_up, art, kept, is_wide, QuickHelpStart::Up);
+            check(panel_copies(spy_up, art) > 0 && copies_with_prefix(spy_up, art, "qh_part_") >= 1,
+                  std::string("pre-match quick help (") + (is_wide ? "wide" : "classic") + "): new panel and qh_window pieces");
+            check(once_at(spy_up, art, "qh_pedestal_move", 217 + dx, 201 + dy) && once_at(spy_up, art, "dlg_btn_start_up", bx, by),
+                  std::string("pre-match quick help (") + (is_wide ? "wide" : "classic") + "): content offset and START! button up");
+            bool shifted = spy_up.blended.size() == kept.pictures().size();
+            for (size_t i = 0; shifted && i < spy_up.blended.size(); ++i) {
+                shifted = spy_up.blended[i].x == kept.pictures()[i].x + dx && spy_up.blended[i].y == kept.pictures()[i].y + dy;
+            }
+            check(shifted, std::string("pre-match quick help (") + (is_wide ? "wide" : "classic") + "): kept pictures shifted by content offset");
+            ArtSpy spy_hover(arc), spy_down(arc);
+            draw_quick_help_screen_new(spy_hover, art, kept, is_wide, QuickHelpStart::Hover);
+            draw_quick_help_screen_new(spy_down, art, kept, is_wide, QuickHelpStart::Pressed);
+            check(once_at(spy_hover, art, "dlg_btn_start_hover", bx, by) && once_at(spy_down, art, "dlg_btn_start_down", bx, by),
+                  std::string("pre-match quick help (") + (is_wide ? "wide" : "classic") + "): START! hover and pressed states");
+        }
     }
 
     // ---- the countdown card: the new look (countdown_card.hpp: 480 x 236 units at a scale of its own), the pieces in the card's units, the writing in the game's faces
