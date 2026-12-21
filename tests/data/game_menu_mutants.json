@@ -380,13 +380,6 @@
       "test": "node tests/scripts/web_game_menu_check.js web/game_menu.js tests/data"
     },
     {
-      "id": "new_tag_missing",
-      "file": "web/game_menu.js",
-      "old": "if (row.new) lab.appendChild(el('span', 'gm-new', 'NEW'));",
-      "new": "",
-      "test": "node tests/scripts/web_game_menu_check.js web/game_menu.js tests/data"
-    },
-    {
       "id": "hint_missing",
       "file": "web/game_menu.js",
       "old": "if (row.hint) lab.appendChild(el('div', 'gm-hint', row.hint));",
@@ -615,16 +608,6 @@
       "test": "./build/tests/test_app/test_game_menu"
     },
     {
-      "id": "table_new_tag_lost",
-      "file": "src/ants_app/game_menu.cpp",
-      "old": "{kMute, \"mute\", Section::Sound, Kind::Switch, 0, 1, 0, kBoth | kShowWatch | kShowNew,",
-      "new": "{kMute, \"mute\", Section::Sound, Kind::Switch, 0, 1, 0, kBoth | kShowWatch,",
-      "build": [
-        "test_game_menu"
-      ],
-      "test": "./build/tests/test_app/test_game_menu"
-    },
-    {
       "id": "table_game_section_in_recordings",
       "file": "src/ants_app/game_menu.cpp",
       "old": "{Section::Game, \"game\", \"Game\", false},",
@@ -637,8 +620,8 @@
     {
       "id": "table_master_not_live",
       "file": "src/ants_app/game_menu.cpp",
-      "old": "kBoth | kShowWatch | kShowLive | kShowNew, \"Master volume\"",
-      "new": "kBoth | kShowWatch | kShowNew, \"Master volume\"",
+      "old": "kBoth | kShowWatch | kShowLive, \"Master volume\"",
+      "new": "kBoth | kShowWatch, \"Master volume\"",
       "build": [
         "test_game_menu"
       ],
@@ -1207,20 +1190,10 @@
       "test": "./build/tests/test_app/test_game_menu"
     },
     {
-      "id": "health_not_new_tagged",
-      "file": "src/ants_app/game_menu.cpp",
-      "old": "Kind::Choice, 0, 1, static_cast<int>(health::Style::Bar), kBoth | kShowWatch | kShowNew,",
-      "new": "Kind::Choice, 0, 1, static_cast<int>(health::Style::Bar), kBoth | kShowWatch,",
-      "build": [
-        "test_game_menu"
-      ],
-      "test": "./build/tests/test_app/test_game_menu"
-    },
-    {
       "id": "health_not_in_recordings",
       "file": "src/ants_app/game_menu.cpp",
-      "old": "static_cast<int>(health::When::Hurt), kBoth | kShowWatch | kShowNew",
-      "new": "static_cast<int>(health::When::Hurt), kBoth | kShowNew",
+      "old": "static_cast<int>(health::When::Hurt), kBoth | kShowWatch",
+      "new": "static_cast<int>(health::When::Hurt), kBoth",
       "build": [
         "test_game_menu"
       ],
@@ -1741,8 +1714,8 @@
     {
       "id": "ping_row_in_recordings",
       "file": "src/ants_app/game_menu.cpp",
-      "old": "kBoth | kShowNew, \"Show ping\"",
-      "new": "kBoth | kShowWatch | kShowNew, \"Show ping\"",
+      "old": "kBoth, \"Show ping\"",
+      "new": "kBoth | kShowWatch, \"Show ping\"",
       "build": [
         "test_game_menu"
       ],
@@ -1832,8 +1805,8 @@
     {
       "id": "show_fps_row_not_in_recordings",
       "file": "src/ants_app/game_menu.cpp",
-      "old": "{kShowFps, \"show_fps\", Section::Video, Kind::Switch, 0, 1, 0, kBoth | kShowWatch | kShowNew,",
-      "new": "{kShowFps, \"show_fps\", Section::Video, Kind::Switch, 0, 1, 0, kBoth | kShowNew,",
+      "old": "{kShowFps, \"show_fps\", Section::Video, Kind::Switch, 0, 1, 0, kBoth | kShowWatch,",
+      "new": "{kShowFps, \"show_fps\", Section::Video, Kind::Switch, 0, 1, 0, kBoth,",
       "build": [
         "test_game_menu"
       ],

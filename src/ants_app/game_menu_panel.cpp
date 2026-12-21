@@ -416,11 +416,6 @@ void GameMenuPanel::paint(IRenderer* renderer, const hud_art::Art* art, std::vec
             const bool text_row = row->kind == game_menu::Kind::Text;
             if (renderer != nullptr && shown) {
                 t.text(row->label, left, top + 16, text_row ? kGold : kCream, text_row ? 15.0 : 14.0);
-                if ((row->show & game_menu::kShowNew) != 0 && !text_row) {
-                    const int32_t nx = left + static_cast<int32_t>(t.width(row->label, 14.0) / s.f) + 6;
-                    t.fill(nx, top + 6, 28, 11, kGold);
-                    t.text("NEW", nx + 14, top + 15, ColorRGBA{31, 23, 51, 255}, 8.0, 1);
-                }
                 for (size_t i = 0; i < hint.size() && !text_row; ++i) t.text(hint[i], left, top + 31 + static_cast<int32_t>(i) * kHintLine, kDim, 10.0);
             }
             const int32_t cy = top + 10;                           // the controls' top

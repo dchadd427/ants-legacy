@@ -58,7 +58,6 @@ enum Show : uint8_t {
     kShowWeb = 2,           // the browser build
     kShowDesktop = 4,       // the desktop build
     kShowLive = 8,          // a slider that acts while it is dragged (the others act at the release, as the original's do)
-    kShowNew = 16,          // a row that did not exist before the menu: the skin tags it
     kShowPage = 32,         // its value is the page's: the page's own function does it, the game is not asked
 };
 
