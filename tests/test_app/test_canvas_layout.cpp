@@ -876,11 +876,16 @@ void test_centred_pixels() {
     check(bar_pixels(wide.app, 834, 527, 118, 13) > 20, "16:9: the sparkline is in the canvas's bottom right corner (rows 527 .. 539)");
     check(bar_pixels(wide.app, 514, 467, 118, 13) == 0, "16:9: and not where the 4:3 picture's corner is (the original's place of the plate)");
     check(bar_pixels(classic.app, 514, 467, 118, 13) > 20, "4:3: it is in the picture's corner, as it was");
-    // the quick help at the start: the 16:9 page is the whole canvas (the wide frame, flat clay: tests/test_app/test_wide_pages.cpp), and its two columns are the 4:3 page's own pixels, moved by
-    // (160, 30) (this used to compare the whole page, centred, with the 4:3 application's: the frame around the columns is the wide frame now). START! is left out: it is anchored to the
-    // bottom right corner of the wide page (+320, +60), not moved with the columns.
-    AppFixture classic_setup("", config_of(Aspect::Classic4x3, true, 640, 480), false);
-    AppFixture wide_setup("", config_of(Aspect::Wide16x9, true, 960, 540), false);
+    // the quick help at the start (Classic HUD art: flat clay, two opaque bitmaps): the 16:9 page is the whole canvas (the wide frame, flat clay: tests/test_app/test_wide_pages.cpp), and its two columns
+    // are the 4:3 page's own pixels, moved by (160, 30). START! is left out: it is anchored to the bottom right corner of the wide page (+320, +60), not moved with the columns.
+    auto classic_qh_cfg = config_of(Aspect::Classic4x3, true, 640, 480);
+    auto wide_qh_cfg = config_of(Aspect::Wide16x9, true, 960, 540);
+    classic_qh_cfg.hud_art_new = false;
+    classic_qh_cfg.hud_art_given = true;
+    wide_qh_cfg.hud_art_new = false;
+    wide_qh_cfg.hud_art_given = true;
+    AppFixture classic_setup("", classic_qh_cfg, false);
+    AppFixture wide_setup("", wide_qh_cfg, false);
     check(classic_setup.ok && wide_setup.ok, "both applications show the quick help");
     if (classic_setup.ok && wide_setup.ok) {
         classic_setup.app.finish_loading();
