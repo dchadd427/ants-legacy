@@ -76,6 +76,7 @@ Pieces check(const hud_art::Art& art, const assets::AssetArchive& assets) {
                                           {"dw_bwith1", "dw_bwith1", kD, kD}, {"dw_bwith2", "dw_bwith1", kD, kD}, {"dw_bwith3", "dw_bwith1", kD, kD}});
     p.quick_help = art.find_animation("qh_window") != nullptr && all_replace(art, assets, {{"qh_return1", "qh_return1", 0, 0}, {"qh_return2", "qh_return1", 0, 0}, {"qh_return3", "qh_return1", 0, 0}}) &&
                    assets.find_sprite_id("qh1.bmp") >= 0 && assets.find_sprite_id("qh2.bmp") >= 0;
+    p.quick_help_start = p.quick_help && all_replace(art, assets, {{"qh_start1", "qh_start1", 0, 0}, {"qh_start2", "qh_start1", 0, 0}, {"qh_start3", "qh_start1", 0, 0}});
     p.countdown = art.find_animation("cd_card") != nullptr && art.find_animation("cd_row") != nullptr &&
                   has_sprites(art, {"cd_dot_0", "cd_dot_1", "cd_dot_2", "cd_dot_3", "dlg_btn_fullscreen_up", "dlg_btn_fullscreen_down"});
     p.fullscreen = has_fullscreen_button(art);
@@ -268,8 +269,8 @@ bool KeptPictures::build(const assets::AssetArchive& assets) {
     return !pictures_.empty();
 }
 
-void KeptPictures::draw(IRenderer& renderer) const {
-    for (const Picture& p : pictures_) renderer.draw_rgba_blended(p.x, p.y, p.w, p.h, p.rgba.data());
+void KeptPictures::draw(IRenderer& renderer, int32_t dx, int32_t dy) const {
+    for (const Picture& p : pictures_) renderer.draw_rgba_blended(p.x + dx, p.y + dy, p.w, p.h, p.rgba.data());
 }
 
 // ---- the Classic look's corner ------------------------------------------------------------------------------------------------------------------------------------

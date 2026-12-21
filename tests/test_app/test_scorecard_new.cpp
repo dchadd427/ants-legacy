@@ -205,7 +205,8 @@ void check_podium(const hud_art::Art& art, const Case& c) {
             const std::string row = at + ": the others' row " + std::to_string(i + 1);
             check(contains(p.others_well, r.box) && r.box.h >= 38, row + " is in the well and tall enough (" + str(r.box) + ")");
             if (i > 0) check(r.box.y >= p.other[i - 1].box.bottom(), row + " is under the one before it");
-            check(r.rank_x < r.head_x && r.head_x + std::max(1, c.ants[i + 1]) * (sl::kAntW + 2) <= r.name_x, row + " has the rank, the heads and then the name");
+            check(r.rank_x < r.ant_x && r.ant_x + std::max(1, c.ants[i + 1]) * (sl::kAntW + 2) <= r.name_x, row + " has the rank, the ants and then the name");
+            check(r.ant_y >= r.box.y && r.ant_y + sl::kOtherAntH <= r.box.bottom(), row + " fits the full scaled ant vertically inside the row");
             check(r.name_right - r.name_x >= 70 && r.name_right <= r.score_right && r.score_right <= r.box.right(), row + " has room for its name (" + std::to_string(r.name_right - r.name_x) + ") before its score");
             check(r.name_base < r.bar.y && r.bar.bottom() < r.small_base && r.small_base <= r.box.bottom() && r.bar.right() <= r.box.right() && r.bar.x == r.name_x, row + ": the name, the bar and the small numbers are in order, in the row");
             check(r.rank_base <= r.box.bottom() && r.score_base < r.bar.y, row + ": the rank and the score are in the row");

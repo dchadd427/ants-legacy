@@ -58,6 +58,7 @@ DIALOG_BUTTONS = {
     'yes': (46, 20, ['Yes'], 11.5, None), 'no': (46, 20, ['No'], 11.5, None),
     'accept': (77, 20, ['Accept'], 11.5, None), 'decline': (77, 20, ['Decline'], 11.5, None), 'withdraw': (77, 20, ['Withdraw'], 11.5, None),
     'return': (95, 23, ['Return to', 'Game'], 9.6, 9.4),
+    'start': (95, 23, ['START!'], 11.5, None),
 }
 FULLSCREEN_FACE = (94, 22)                        # the countdown card's own button (the sprite is 3 wider and 4 higher: the cast shadow)
 SWITCH_FACE = (46, 20)

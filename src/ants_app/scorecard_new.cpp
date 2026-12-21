@@ -193,8 +193,8 @@ void ink(const Ctx& c, const std::string& text, int32_t x, int32_t baseline, dou
 }
 
 /// One AntSlot as the new page draws it: the animation agst301 in the color of the team, running since the screen was created, its first frame's box (the whole picture of the ant) put at (ux, uy) units
-/// and drawn `a` times its own size (1: a pixel of the ant is a unit); `head` shows only the top of it (a ranked row)
-void draw_ant(const Ctx& c, uint8_t team, double ux, double uy, double a, bool head) {
+/// and drawn `a` times its own size (1: a pixel of the ant is a unit)
+void draw_ant(const Ctx& c, uint8_t team, double ux, double uy, double a) {
     const auto* anim = c.assets.find_animation("agst301");
     if (anim == nullptr || anim->subitems.empty()) return;
     int32_t bx = INT32_MAX, by = INT32_MAX;
@@ -205,21 +205,6 @@ void draw_ant(const Ctx& c, uint8_t team, double ux, double uy, double a, bool h
     const size_t frame = Renderer::get_anim_subitem_by_time(*anim, static_cast<uint32_t>(c.m.clock_ms()));
     const auto& parts = anim->subitems[frame].frames;
     const auto edge = [&](double u) { return static_cast<int32_t>(std::lround(u * c.s.f)); };
-    if (head) {
-        // The cut keeps the ant's whole top whatever frame is up: the frames of the animation do not all start where the first one does (some reach a unit higher, some a unit further left), and a cut at the
-        // first frame's edge shaved a unit off the feelers' tips, which at 4 device pixels to the unit is a flat top. The bottom stays where it was: only the head is shown.
-        int32_t up = 0, left = 0, right = kAntW + 2;
-        for (const auto& item : anim->subitems) {
-            for (const auto& part : item.frames) {
-                up = std::max(up, by - static_cast<int32_t>(part.dy));
-                left = std::max(left, bx - static_cast<int32_t>(part.dx));
-                right = std::max(right, static_cast<int32_t>(part.dx) - bx + static_cast<int32_t>(c.assets.get_sprite(part.sprite_index).width));
-            }
-        }
-        const int32_t cx = static_cast<int32_t>(std::lround(ux)), cy = static_cast<int32_t>(std::lround(uy));
-        const LayoutRect clip = c.s.rect(cx - left, cy - up, left + right, up + kAntHeadH);
-        c.r.set_clip_rect(clip.x, clip.y, clip.w, clip.h);
-    }
     c.r.set_hud_team(team);
     for (size_t k = parts.size(); k-- > 0;) {
         const assets::Sprite& sp = c.assets.get_sprite(parts[k].sprite_index);
@@ -230,14 +215,13 @@ void draw_ant(const Ctx& c, uint8_t team, double ux, double uy, double a, bool h
         c.r.draw_sprite_region(parts[k].sprite_index, x0, y0, w, h, 0, 0, static_cast<int32_t>(sp.width), static_cast<int32_t>(sp.height));
     }
     c.r.set_hud_team(0);
-    if (head) c.r.clear_clip_rect();
 }
 
 /// The ants of a row at (ux, uy): one, or two side by side `pitch` units apart
-void draw_team(const Ctx& c, const ScorecardModal::Row& row, double ux, double uy, double a, bool head) {
+void draw_team(const Ctx& c, const ScorecardModal::Row& row, double ux, double uy, double a) {
     const double pitch = (kAntW * a) + 2.0;
-    draw_ant(c, row.first, ux, uy, a, head);
-    if (row.has_second()) draw_ant(c, row.second, ux + pitch, uy, a, head);
+    draw_ant(c, row.first, ux, uy, a);
+    if (row.has_second()) draw_ant(c, row.second, ux + pitch, uy, a);
 }
 
 /// A button made of a strip and a word: the wide page's small one (face 22 high, the word on the baseline 15 below its top), or the narrow page's big one (the word's baseline is given)
@@ -354,7 +338,7 @@ void draw_honors(const Ctx& c, const Podium& p) {
         }
         const std::string name = fit_pen(c, c.m.seat_name(h.seat), c.W(w.w - 8), 11.5);
         const double ant_scale = static_cast<double>(p.honor_ant_h) / static_cast<double>(kAntH);
-        draw_ant(c, h.seat, w.x + w.w / 2.0 - kAntW * ant_scale / 2.0, w.y + p.honor_ant_y, ant_scale, false);
+        draw_ant(c, h.seat, w.x + w.w / 2.0 - kAntW * ant_scale / 2.0, w.y + p.honor_ant_y, ant_scale);
         c.pen.draw(name, c.X(w.x + w.w / 2), c.Y(w.y + p.honor_name_base), kCream, 11.5, 1);
         c.pen.draw(fit_pen(c, cards[i].detail, c.W(w.w - 6), kHonorDetailEm), c.X(w.x + w.w / 2), c.Y(w.y + p.honor_detail_base), kDim, kHonorDetailEm, 1);
     }
@@ -440,7 +424,7 @@ void draw_play(const Ctx& c, const Podium& p) {
     c.r.fill_rect(pic.x, pic.y, pic.w, pic.h, kPicture);
     const double a = static_cast<double>(p.play_picture.h) / static_cast<double>(kAntH);
     const double ant_w = kAntW * a;
-    draw_ant(c, play.seat, p.play_picture.x + (p.play_picture.w - ant_w) / 2.0, p.play_picture.y, a, false);
+    draw_ant(c, play.seat, p.play_picture.x + (p.play_picture.w - ant_w) / 2.0, p.play_picture.y, a);
     c.sheet.lettering("sc_k_play", p.play_text_x, p.play_label_base);
     const int32_t room = c.W(p.play.right() - 8 - p.play_text_x);
     const std::string when = "at " + clock_of(play.turn);
@@ -477,7 +461,7 @@ void draw_podium(const Ctx& c) {
     const ScorecardModal::Row& win = rows[0];
     c.sheet.well(p.winner_well);
     c.sheet.lettering(is_187 && c.m.result().standing < sim::MAX_PLAYERS ? "sc_k_colony" : "sc_k_winner", p.winner_label_x, p.winner_label_base);
-    draw_team(c, win, p.ants_x, p.ants_y, 2.0, false);
+    draw_team(c, win, p.ants_x, p.ants_y, 2.0);
     if (win.has_second()) {                                        // an alliance: the two names on two lines, the first ends in " &", each cut with dots when it is long (two long names never fit one line)
         c.pen.draw(fit_pen(c, win.name_first + " &", c.W(p.name_w), 17.0), c.X(p.name_x), c.Y(p.name_pair_base[0]), kCream, 17.0, 0);
         c.pen.draw(fit_pen(c, win.name_second, c.W(p.name_w), 17.0), c.X(p.name_x), c.Y(p.name_pair_base[1]), kCream, 17.0, 0);
@@ -518,7 +502,8 @@ void draw_podium(const Ctx& c) {
                 c.r.fill_rect(hair.x, hair.y, hair.w, std::max(1, hair.h), kDivider);
             }
             c.pen.draw(std::to_string(i + 2), c.X(o.rank_x), c.Y(o.rank_base), kDim, 13.0, 1);
-            draw_team(c, r, o.head_x, o.head_y, 1.0, true);
+            const double other_ant_scale = static_cast<double>(kOtherAntH) / static_cast<double>(kAntH);
+            draw_team(c, r, o.ant_x, o.ant_y, other_ant_scale);
             const int32_t score_w = c.pen.width(r.numbers[0], 16.0);
             const bool you = c.m.viewer_rank() == static_cast<int>(i) + 1;
             const std::string name = r.name + (you ? " (you)" : "");
@@ -613,7 +598,7 @@ void draw_stats(const Ctx& c) {
         }
         ScorecardModal::Row single;
         single.first = seats[q];
-        draw_team(c, single, seat.ant_x, seat.ant_y, 1.0, false);
+        draw_team(c, single, seat.ant_x, seat.ant_y, 1.0);
         const double em = s.narrow ? 16.0 : 15.0;
         c.pen.draw(fit_pen(c, c.m.seat_name(seats[q]), c.W(seat.name_w), em), c.X(seat.name_x), c.Y(seat.name_base), kCream, em, 0);
         for (size_t i = 0; i < s.columns; ++i) {

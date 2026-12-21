@@ -18,6 +18,7 @@ namespace ants::app::window_art {
 struct Pieces {
     bool dialogs{false};        // the quit question, the three alliance questions, "Get ready to play!"
     bool quick_help{false};
+    bool quick_help_start{false};      // pre-match quick help (qh_window + qh_start1..3)
     bool countdown{false};      // the countdown card of a room
     bool fullscreen{false};     // the Fullscreen button of the HUD
 };
@@ -65,7 +66,7 @@ public:
     /// False when the archive has not the two bitmaps
     bool build(const assets::AssetArchive& assets);
     bool ready() const noexcept { return !pictures_.empty(); }
-    void draw(IRenderer& renderer) const;
+    void draw(IRenderer& renderer, int32_t dx = 0, int32_t dy = 0) const;
     struct Picture {
         const char* name;
         int32_t x{0}, y{0}, w{0}, h{0};

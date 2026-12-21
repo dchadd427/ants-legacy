@@ -24,9 +24,11 @@
 #include <cstdint>
 #include <string>
 
+#include "ants_app/hud_art.hpp"
 #include "ants_app/renderer.hpp"
 #include "ants_app/screen_layout.hpp"
 #include "ants_app/wide_page.hpp"
+#include "ants_app/window_art.hpp"
 #include "ants_assets/asset_archive.hpp"
 
 namespace ants::app {
@@ -87,5 +89,8 @@ struct QuickHelpLayout {
 /// Draws the quick help at the start with the button in the given state: the classic page (the animation qh_screen and the button's, at the original's own numbers) when `wide` is false, the wide page
 /// otherwise. The pointer is the application's.
 void draw_quick_help_screen(IRenderer& renderer, const ants::assets::AssetArchive& archive, bool wide, QuickHelpStart start);
+
+/// Draws the pre-match quick help in the New HUD art look (panel_draws + qh_window + KeptPictures + qh_start1..3), centred on the wide panel when `wide` is true.
+void draw_quick_help_screen_new(IRenderer& renderer, const hud_art::Art& art, const window_art::KeptPictures& kept, bool wide, QuickHelpStart start);
 
 }  // namespace ants::app

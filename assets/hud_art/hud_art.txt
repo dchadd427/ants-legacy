@@ -1,6 +1,6 @@
 ants-hud-art 1
 canvas 960 540
-sheetsize 988 1319
+sheetsize 988 1350
 derive2x 665
 sheet 1 sheet_1x.png
 sheet 2 sheet_2x.png
@@ -182,6 +182,9 @@ sprite dlg_btn_withdraw_down 80 24 334 512 220 260 left top
 sprite dlg_btn_return_up 98 27 881 378 529 437 left top
 sprite dlg_btn_return_hover 98 27 881 347 529 437 left top
 sprite dlg_btn_return_down 98 27 881 316 529 437 left top
+sprite dlg_btn_start_up 98 27 2 1321 529 437 left top
+sprite dlg_btn_start_hover 98 27 104 1321 529 437 left top
+sprite dlg_btn_start_down 98 27 206 1321 529 437 left top
 sprite op_on_up 49 24 108 541 103 290 left top
 sprite op_on_hover 49 24 55 541 103 290 left top
 sprite op_on_down 49 24 2 541 103 290 left top
@@ -800,6 +803,12 @@ anim qh_return2
 frame 1000 dlg_btn_return_hover 529 437
 anim qh_return3
 frame 1000 dlg_btn_return_down 529 437
+anim qh_start1
+frame 1000 dlg_btn_start_up 529 437
+anim qh_start2
+frame 1000 dlg_btn_start_hover 529 437
+anim qh_start3
+frame 1000 dlg_btn_start_down 529 437
 anim qh_window
 frame 1000 qh_part_00 72 9 qh_part_01 14 53 qh_part_02 273 54 qh_part_03 14 159 qh_part_04 14 302 qh_pedestal_move 217 201 qh_pedestal_special 474 404 cursor_curfd01 226 344 cursor_c_normal 244 236 cursor_c_normal 501 439
 anim cd_card
