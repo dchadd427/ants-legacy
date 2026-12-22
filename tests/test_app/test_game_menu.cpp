@@ -147,7 +147,7 @@ void test_table() {
     }
     check(gm::find_row(0) == nullptr && gm::find_row(13) == nullptr && gm::find_row(25) == nullptr && gm::find_row(-1) == nullptr, "no other id is a row (13 was the original's options window: it is gone)");
     check(gm::find_row(gm::kMaster)->def == 100 && gm::find_row(gm::kMusic)->def == 65 && gm::find_row(gm::kEffects)->def == 100 && gm::find_row(gm::kScroll)->def == 50, "the defaults are the original's (Master 100: nothing changes)");
-    check((gm::find_row(gm::kMaster)->show & gm::kShowNew) && (gm::find_row(gm::kMute)->show & gm::kShowNew) && (gm::find_row(gm::kAntHealth)->show & gm::kShowNew) && (gm::find_row(gm::kHealthStyle)->show & gm::kShowNew) && (gm::find_row(gm::kHealthChanges)->show & gm::kShowNew) && (gm::find_row(gm::kShowPing)->show & gm::kShowNew) && (gm::find_row(gm::kHudArt)->show & gm::kShowNew) && !(gm::find_row(gm::kMusic)->show & gm::kShowNew), "exactly the five new rows carry the new tag");
+    check(gm::describe_json(false, true).find("\"new\":") == std::string::npos, "no settings menu row carries a NEW badge");
     {   // Damage & heal numbers: one On / Off row in Video right after "Show health as", on by default, in a match and while watching, in both skins
         const gm::Row* row = gm::find_row(gm::kHealthChanges);
         check(row != nullptr && std::string(row->key) == "health_changes" && std::string(row->label) == "Damage & heal numbers" && row->section == gm::Section::Video && row->kind == gm::Kind::Switch &&
@@ -165,8 +165,8 @@ void test_table() {
     {   // Show FPS: one On / Off switch in Video right after the damage and heal numbers, Off by default, in a match and in a recording (a recording has a corner), in both skins
         const gm::Row* row = gm::find_row(gm::kShowFps);
         check(row != nullptr && std::string(row->key) == "show_fps" && std::string(row->label) == "Show FPS" && row->section == gm::Section::Video && row->kind == gm::Kind::Switch &&
-                  row->def == 0 && row->min == 0 && row->max == 1 && std::string(row->words) == "On|Off" && (row->show & gm::kShowWatch) && (row->show & gm::kShowWeb) && (row->show & gm::kShowDesktop) && (row->show & gm::kShowNew),
-              "the Show FPS row: a switch in Video, Off by default, in both skins, tagged new, and in a recording");
+                  row->def == 0 && row->min == 0 && row->max == 1 && std::string(row->words) == "On|Off" && (row->show & gm::kShowWatch) && (row->show & gm::kShowWeb) && (row->show & gm::kShowDesktop),
+              "the Show FPS row: a switch in Video, Off by default, in both skins, and in a recording");
         size_t n_rows = 0;
         const gm::Row* all = gm::rows(n_rows);
         size_t changes_at = n_rows, row_at = n_rows;
@@ -210,8 +210,8 @@ void test_table() {
     {   // Show ping: one On / Off switch in Video right after Show FPS, Off by default, in a match of a seat and not in a recording, in both skins
         const gm::Row* row = gm::find_row(gm::kShowPing);
         check(row != nullptr && std::string(row->key) == "show_ping" && std::string(row->label) == "Show ping" && row->section == gm::Section::Video && row->kind == gm::Kind::Switch &&
-                  row->def == 0 && row->min == 0 && row->max == 1 && std::string(row->words) == "On|Off" && !(row->show & gm::kShowWatch) && (row->show & gm::kShowWeb) && (row->show & gm::kShowDesktop) && (row->show & gm::kShowNew),
-              "the Show ping row: a switch in Video, Off by default, in both skins, tagged new, and not in a recording");
+                  row->def == 0 && row->min == 0 && row->max == 1 && std::string(row->words) == "On|Off" && !(row->show & gm::kShowWatch) && (row->show & gm::kShowWeb) && (row->show & gm::kShowDesktop),
+              "the Show ping row: a switch in Video, Off by default, in both skins, and not in a recording");
         check(row != nullptr && std::string(row->hint).find("in network games") != std::string::npos, "...and its hint says that it is for network games");
         size_t n_rows = 0;
         const gm::Row* all = gm::rows(n_rows);

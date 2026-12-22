@@ -26,6 +26,17 @@ Work that is not released yet is written in the same template under a heading th
 `tools/release.py X.Y.Z "title"` turns that heading into "## vX.Y.Z - date - title" and refuses when there is no "## Next" or it is empty.
 -->
 
+## v0.24.7 - 2026-12-21 - Crisp Quick Help, full results ants, and cleaner Settings menu
+
+**For players:**
+- Pre-match Quick Help now renders crisp New HUD art with a matching `START!` button when HUD art is set to New, keeping the original 1998 bitmaps for Classic.
+- Removed the `NEW` badges from items in the Settings menu.
+
+**Fixes:**
+- Game Results "other players..." rows now display the full ant body instead of clipping the bottom half.
+
+**Details:** [commits](https://github.com/dchadd427/ants-legacy/compare/v0.24.6...v0.24.7)
+
 ## v0.24.6 - 2026-12-14 - Pinned lobby messages and security fixes
 
 **For players:**

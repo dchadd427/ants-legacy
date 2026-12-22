@@ -229,7 +229,6 @@
             var line = el('div', 'gm-row gm-k-' + row.key + (row.kind === 'button' && !row.hint ? ' gm-btnrow' : '')), lab = el('div', 'gm-lab'), name = el('span', 'gm-name', row.label), id = 'gm-l-' + n, control;
             name.id = id;
             lab.appendChild(name);
-            if (row.new) lab.appendChild(el('span', 'gm-new', 'NEW'));
             if (row.hint) lab.appendChild(el('div', 'gm-hint', row.hint));
             line.appendChild(lab);
             var own = row.page ? PAGE_ROWS[row.key] : null;
