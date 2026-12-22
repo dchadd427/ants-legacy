@@ -429,9 +429,9 @@ class TheTable(unittest.TestCase):
         match = json.loads(read(os.path.join(DATA, "game_menu_match.json")))
         self.assertEqual([r["key"] for r in match["rows"]], table_keys(), "a match shows every row, in the order of the table")
 
-    def test_the_new_rows_are_tagged_and_only_they(self):
+    def test_no_row_is_tagged_new_and_page_live_flags_hold(self):
         match = json.loads(read(os.path.join(DATA, "game_menu_match.json")))
-        self.assertEqual([r["key"] for r in match["rows"] if r["new"]], ["master", "mute", "ant_health", "ant_health_style", "health_changes", "show_fps", "show_ping", "hud_art"])
+        self.assertTrue(all("new" not in r for r in match["rows"]))
         self.assertEqual([r["key"] for r in match["rows"] if r["page"]], ["fullscreen", "picture", "lockmouse"])
         self.assertEqual([r["key"] for r in match["rows"] if r["live"]], ["master"])
 
